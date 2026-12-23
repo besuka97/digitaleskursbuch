@@ -70,6 +70,9 @@ interface Props {
   /** Tagesarten und Tagesgruppen ab Beginn des Fahrplanzeitraums statt ab heute. */
   vergangen: boolean;
   onVergangen: (wert: boolean) => void;
+  /** Überholungen in der Tabelle zeigen; ohne `onUeberholungen` entfällt der Schalter (Bildfahrplan). */
+  ueberholungen?: boolean;
+  onUeberholungen?: (wert: boolean) => void;
   /** Weiterer Inhalt am Ende der erweiterten Einstellungen. */
   erweitert?: ReactNode;
   /** Weitere Bedienelemente am Ende der Knopfzeile. */
@@ -90,6 +93,8 @@ export function Tagesauswahl({
   onBetrieb,
   vergangen,
   onVergangen,
+  ueberholungen = false,
+  onUeberholungen,
   children,
 }: Props) {
   // Die fortlaufende Ansicht liest nur der Browser; sie ist keine der Auswahlen des Servers.
@@ -353,6 +358,22 @@ export function Tagesauswahl({
               </span>
             </span>
           </label>
+          {onUeberholungen && (
+            <label className={`${stil.gruppe} ${stil.schalter}`}>
+              <input
+                type="checkbox"
+                checked={ueberholungen}
+                onChange={(e) => onUeberholungen(e.target.checked)}
+              />
+              <span>
+                <span className={stil.gruppenText}>Überholungen anzeigen</span>
+                <span className={stil.gruppenInfo}>
+                  Wo eine Fahrt eine andere überholt, tauschen die beiden die
+                  Spalten; dazwischen kreuzen sich ihre Bahnen
+                </span>
+              </span>
+            </label>
+          )}
           {gruppenFehler && <p className={stil.fehler}>{gruppenFehler}</p>}
           {!gruppen && !gruppenFehler && (
             <p className={stil.erklaerung}>Tagesgruppen werden geladen …</p>

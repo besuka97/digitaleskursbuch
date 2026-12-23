@@ -135,6 +135,28 @@ function useBildStufe(schluessel: string): [number, (stufe: number) => void] {
 
 const prozent = (faktor: number) => `${Math.round(faktor * 100)} %`;
 
+const UEBERHOLUNGEN_SCHLUESSEL = 'kursbuch.ueberholungen';
+
+/** Überholungen in der Tabelle zeigen (Spalten tauschen an der Überholstelle); die Wahl bleibt auf dem Gerät. */
+function useUeberholungen(): [boolean, (wert: boolean) => void] {
+  const [wert, setWert] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(UEBERHOLUNGEN_SCHLUESSEL) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setze = (neu: boolean) => {
+    setWert(neu);
+    try {
+      localStorage.setItem(UEBERHOLUNGEN_SCHLUESSEL, neu ? '1' : '0');
+    } catch {
+      // ohne Speicher gilt die Wahl nur für diese Ansicht
+    }
+  };
+  return [wert, setze];
+}
+
 const ZEITACHSE_SCHLUESSEL = 'kursbuch.zeitachse';
 
 /** Lauf der Zeit im Bildfahrplan; die Wahl bleibt auf dem Gerät gespeichert. Üblich ist in Deutschland senkrecht. */
@@ -220,6 +242,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
       // Wer die letzte sichtbare Richtung ausblendet, bekommt die andere zurück.
       return o[richtung] ? { ...o, [richtung]: false } : { hin: false, gegen: false, [richtung]: true, [andere]: false };
     });
+  const [ueberholungen, setUeberholungen] = useUeberholungen();
   const [zeitStufe, setZeitStufe] = useBildStufe('kursbuch.bild.zeit');
   const [streckenStufe, setStreckenStufe] = useBildStufe('kursbuch.bild.strecke');
   // Gilt für alle Tabellen, bis der Tab geschlossen wird; steht deshalb nicht in der Adresse.
@@ -598,6 +621,8 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
             onBetrieb={setzeBetrieb}
             vergangen={vergangen}
             onVergangen={setzeVergangen}
+            ueberholungen={ueberholungen}
+            onUeberholungen={bild ? undefined : setUeberholungen}
           >
             {tabelle.geschwister.length > 2 && (
               <label className={stil.weitere}>
@@ -790,6 +815,8 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
             schrift={SCHRIFTEN[schrift]}
             wahl={wahl}
             onWahl={setzeWahl}
+            ueberholungen={ueberholungen}
+            tafelDatum={istFortlaufend ? tagLinks : /^\d{4}-\d{2}-\d{2}$/.test(gezeigt) ? gezeigt : null}
           />
         )}
       </main>
@@ -798,7 +825,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
         <footer className={stil.fuss}>
           {legendeOffen && (
             <section id="legende" className={stil.anmerkungen} aria-label="Anmerkungen">
-              {bild && <p>Durchgezogen: fährt an allen gewählten Tagen. Gestrichelt: nicht an allen. Ein Klick auf eine Linie zeigt die Fahrt.</p>}
+              {bild && <p>Punkt: Ankunft oder Abfahrt; ohne Punkt fährt die Fahrt durch. Durchgezogen: fährt an allen gewählten Tagen. Gestrichelt: nicht an allen. Ein Klick auf eine Linie zeigt die Fahrt.</p>}
               {!bild && tabelle.sondertage.length > 0 && (
                 <p>
                   Abweichender Fahrplan am{' '}

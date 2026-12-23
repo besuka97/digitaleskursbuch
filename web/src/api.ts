@@ -1,3 +1,4 @@
+import type { Abfahrtstafel } from '@kursbuch/shared';
 import type { FahrtDetail, GesamtSeite, LinienSeite, Quellenangaben, Tabelle, Tagesgruppe, Uebersicht, VerkehrsmittelId } from '@kursbuch/shared';
 
 export class ApiFehler extends Error {
@@ -120,4 +121,9 @@ export function ladeFahrt(id: string, signal?: AbortSignal): Promise<FahrtDetail
 
 export function ladeTagesgruppen(id: string, vergangen: boolean): Promise<Tagesgruppe[]> {
   return hole<Tagesgruppe[]>(`/api/tagesgruppen/${encodeURIComponent(id)}${vergangen ? '?vergangen=1' : ''}`);
+}
+
+/** Abfahrtstafel einer Station für einen Tag; `halte`: Bahnhofskennungen, durch Komma getrennt. */
+export function ladeTafel(halte: string, datum: string, signal?: AbortSignal): Promise<Abfahrtstafel> {
+  return hole<Abfahrtstafel>(`/api/tafel?halte=${encodeURIComponent(halte)}&datum=${encodeURIComponent(datum)}`, { signal });
 }

@@ -1,3 +1,4 @@
+import { erstelleTafel } from '../tafel/tafel.js';
 import { existsSync } from 'node:fs';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
@@ -149,6 +150,20 @@ export function baueApp(o: AppOptionen): FastifyInstance {
         meldung: ergebnis.fehler === 'gruppe-unbekannt' ? 'Diese Tagesgruppe gibt es nicht mehr.' : 'Diese Fahrplantabelle gibt es nicht.',
       });
     }
+    return ergebnis;
+  });
+
+  // Abfahrtstafel einer Station: `halte` sind Bahnhofskennungen, durch Komma getrennt (dieselbe Station in mehreren Feeds).
+  const tafelJeDb = new WeakMap<Db, ReturnType<typeof erstelleTafel>>();
+  app.get<{ Querystring: { halte?: string; datum?: string } }>('/api/tafel', async (anfrage, antwort) => {
+    const halte = (anfrage.query.halte ?? '').split(',').filter((h) => h !== '').slice(0, 12);
+    const datum = anfrage.query.datum ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(datum) || Number.isNaN(Date.parse(datum))) return antwort.code(400).send({ meldung: 'Ungültiges Datum.' });
+    const d = db();
+    let tafel = tafelJeDb.get(d);
+    if (!tafel) tafelJeDb.set(d, (tafel = erstelleTafel({ db: d, feedVon: meta().von, signet: o.verzeichnis.signet })));
+    const ergebnis = tafel(halte, datum);
+    if (!ergebnis) return antwort.code(404).send({ meldung: 'Diese Station gibt es nicht.' });
     return ergebnis;
   });
 

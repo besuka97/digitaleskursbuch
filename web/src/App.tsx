@@ -1,3 +1,4 @@
+import { Tafel } from './seiten/Tafel';
 import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router';
 import { Start } from './seiten/Start';
@@ -8,6 +9,7 @@ import { Lizenzen } from './seiten/Lizenzen';
 import { TabelleSeite } from './seiten/TabelleSeite';
 import { Hinweis } from './komponenten/Hinweis';
 import { Kopf } from './komponenten/Kopf';
+import { Reiseplan } from './komponenten/Reiseplan';
 import { useScrollMerker } from './scrollmerker';
 
 // Eigener Chunk: Fahrgäste laden die Verwaltung nicht mit.
@@ -18,6 +20,8 @@ const EigeneBereich = lazy(() => import('./eigene/EigeneBereich'));
 export function App() {
   useScrollMerker();
   return (
+    <>
+    <Reiseplan />
     <Routes>
       <Route path="/" element={<Start />} />
       <Route path="/v/:verkehrsmittel" element={<Linien />} />
@@ -28,6 +32,7 @@ export function App() {
       <Route path="/l/:land/u/:unternehmen" element={<Linien />} />
       <Route path="/l/:land/gesamt" element={<Gesamt />} />
       <Route path="/tabelle/:vorlageId" element={<TabelleSeite />} />
+      <Route path="/tafel" element={<Tafel />} />
       <Route path="/lizenzen" element={<Lizenzen />} />
       <Route path="/impressum" element={<Impressum />} />
       <Route
@@ -56,5 +61,6 @@ export function App() {
         }
       />
     </Routes>
+    </>
   );
 }

@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, expect, test } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import type { Tabelle } from '@kursbuch/shared';
 import { bereiteAdminAppVor } from '../../../server/src/testdaten/adminApp';
 import { verbinde } from '../admin/testhilfe';
@@ -35,7 +36,13 @@ beforeAll(async () => {
 
 afterEach(cleanup);
 
-const zeige = () => render(<Bildfahrplan hin={hin} gegen={gegen} startZeit={null} zeitachse="senkrecht" massstab={1} />);
+// Das Fahrtfenster verlinkt die Abfahrtstafeln der Halte und braucht dafür den Router.
+const zeige = () =>
+  render(
+    <MemoryRouter>
+      <Bildfahrplan hin={hin} gegen={gegen} startZeit={null} zeitachse="senkrecht" massstab={1} />
+    </MemoryRouter>,
+  );
 
 test('jede Fahrt beider Richtungen ist eine Linie; ein Klick öffnet ihr Fahrtfenster', async () => {
   const { container } = zeige();

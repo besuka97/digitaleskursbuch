@@ -1,9 +1,13 @@
+import { Link } from 'react-router';
+import { tafelPfad } from '../tafelPfad';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Tabelle, TabellenSpalte } from '@kursbuch/shared';
 import { Fahrtfenster } from './Fahrtfenster';
 import { linienStil } from '../farben';
 import { zellenTage, type LaufendeSpalte, type Messung } from '../laufend';
 import { laufhinweise, type Laufhinweis } from '../laufhinweise';
+import { mitUeberholungen, wechselGruppen, type Platzwechsel } from '../ueberholung';
+import { merkeAbschnitt } from '../reiseplan';
 import type { StartZiel } from '../startZiel';
 import { bezugsZeile, ersteZeit, formatZeit, spalteZurZeit, stundenMarken, tagKurz } from '../zeit';
 import stil from './Fahrplantabelle.module.css';
@@ -44,6 +48,10 @@ interface Props {
   wahl?: StartZiel;
   /** Ohne Angabe (Vorschau im Editor) gibt es kein Kontextmenü. */
   onWahl?: (wahl: StartZiel) => void;
+  /** Tag, an dem die Abfahrtstafel einer Station aus der Haltespalte aufgeht; ohne Angabe heute. */
+  tafelDatum?: string | null;
+  /** Überholungen zeigen: Die Fahrten tauschen an der Überholstelle die Spalten, dazwischen kreuzen sich ihre Bahnen. */
+  ueberholungen?: boolean;
 }
 
 /** Kontextmenü einer Haltestelle: `x`/`y` im Fenster, `kopf` bekommt beim Schließen per Taste den Fokus zurück. */
@@ -55,6 +63,14 @@ interface Menue {
   /** Lage des Rahmens beim Öffnen: Erst wenn sie sich ändert, wurde wirklich verschoben. */
   links: number;
   oben: number;
+  /** Rechtsklick auf eine Zeit statt auf die Haltestelle: Platz und Zeile der Zelle. */
+  zelle?: { si: number; zi: number };
+}
+
+/** Als Einstieg gewählte Zelle: die Fahrt (Tag und Kennungen) und die Zeile. */
+interface Einstieg {
+  fahrt: string;
+  zi: number;
 }
 
 const KEINE_WAHL: StartZiel = { von: null, nach: null };
@@ -93,7 +109,11 @@ export function Fahrplantabelle(props: Props) {
   return <Tafel {...props} tabelle={stand.tabelle} laufend={{ ...laufend, links: stand.links, rechts: stand.rechts, onLage }} balken={balken.current} />;
 }
 
-function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl, balken }: Props & { balken?: (unten: boolean) => void }) {
+const KEIN_WECHSEL = new Map<number, Platzwechsel[]>();
+
+function Tafel({ tabelle: geladen, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl, balken, ueberholungen = false, tafelDatum }: Props & { balken?: (unten: boolean) => void }) {
+  // Mit Überholungen ist jede Spalte ein Platz; alles Weitere zeichnet diese umgestellte Tabelle.
+  const { tabelle, wechsel, quellen } = useMemo(() => (ueberholungen ? mitUeberholungen(geladen) : { tabelle: geladen, wechsel: KEIN_WECHSEL, quellen: null }), [geladen, ueberholungen]);
   const rahmen = useRef<HTMLDivElement | null>(null);
   /** Geöffnete Einzelheiten einer Fahrt; `kopf` bekommt beim Schließen den Fokus zurück. */
   const [fahrt, setFahrt] = useState<{ spalte: TabellenSpalte; kopf: HTMLElement } | null>(null);
@@ -166,18 +186,42 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
   // Rechtsklick (oder Menütaste, Umschalt+F10) auf eine Haltestelle: Start und Ziel wählen.
   const [menue, setMenue] = useState<Menue | null>(null);
   const menueRef = useRef<HTMLDivElement | null>(null);
-  const oeffneMenue = (e: React.MouseEvent<HTMLElement>, name: string) => {
+  const oeffneMenue = (e: React.MouseEvent<HTMLElement>, name: string, zelle?: Menue['zelle']) => {
     e.preventDefault();
+    e.stopPropagation();
     setTipp(null);
     const kopf = e.currentTarget;
     // Per Tastatur ausgelöst gibt es keine Mausposition: Das Menü hängt dann an der Zeile.
     const r = kopf.getBoundingClientRect();
     const mitMaus = e.clientX !== 0 || e.clientY !== 0;
-    setMenue({ name, x: mitMaus ? e.clientX : r.left + 12, y: mitMaus ? e.clientY : r.bottom, kopf, links: rahmen.current?.scrollLeft ?? 0, oben: rahmen.current?.scrollTop ?? 0 });
+    setMenue({ name, x: mitMaus ? e.clientX : r.left + 12, y: mitMaus ? e.clientY : r.bottom, kopf, links: rahmen.current?.scrollLeft ?? 0, oben: rahmen.current?.scrollTop ?? 0, zelle });
   };
   const schliesseMenue = (fokusZurueck: boolean) => {
     if (fokusZurueck) menue?.kopf.focus();
     setMenue(null);
+  };
+  // Reiseplan: Rechtsklick auf eine Zeit wählt den Einstieg, auf eine spätere Zeit derselben Fahrt den Ausstieg.
+  const [einstieg, setEinstieg] = useState<Einstieg | null>(null);
+  /** Die Fahrt, deren Zeit in dieser Zelle steht: Mit Überholungen wechselt sie von Zeile zu Zeile den Platz. */
+  const fahrtIn = (zi: number, si: number) => geladen.spalten[quellen?.[zi]?.[si] ?? si]!;
+  const fahrtKennung = (s: TabellenSpalte) => (s.fahrten?.length ? `${(s as LaufendeSpalte).datum ?? ''}|${s.fahrten.map((f) => f.id).join('|')}` : null);
+  const planhalt = (s: TabellenSpalte, zi: number) => {
+    const z = tabelle.zeilen[zi]!;
+    return { name: z.name, zeit: s.zellen[zi] as number, steig: s.zellenSteige?.[zi] ?? z.steig ?? null, bahnhoefe: z.bahnhoefe ?? [] };
+  };
+  const steigeAus = (zi: number, si: number) => {
+    const s = fahrtIn(zi, si);
+    if (!einstieg) return;
+    merkeAbschnitt({
+      linie: s.linie,
+      zugnummer: s.zugnummer,
+      fahrten: s.fahrten.map((f) => f.id),
+      datum: (s as LaufendeSpalte).datum ?? tafelDatum ?? null,
+      von: planhalt(s, einstieg.zi),
+      nach: planhalt(s, zi),
+    });
+    setEinstieg(null);
+    schliesseMenue(false);
   };
   const waehle = (neu: StartZiel) => {
     schliesseMenue(true);
@@ -231,6 +275,77 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
     </span>
   );
   const laufMarken = (liste: Laufhinweis[]) => (liste.length === 0 ? null : <span className={stil.marken}>{liste.map((h) => marke(h.zeichen, h.text))}</span>);
+  /**
+   * Zwischen zwei Zeilen: Wo Fahrten den Platz wechseln, ist das Spaltenraster unterbrochen, und jede läuft als
+   * schräge Bahn zu ihrem neuen Platz. Wer nach rechts rückt, ist überholt worden (helle Bahn, unten); wer nach
+   * links rückt, hat überholt (Bahn in der Linienfarbe, darüber).
+   */
+  const ueberholZeile = (liste: Platzwechsel[]) => {
+    const gruppen = new Map(wechselGruppen(liste).map((g) => [g[0], g[1]]));
+    const zellen: React.ReactNode[] = [];
+    for (let p = 0; p < tabelle.spalten.length; p++) {
+      if (istLeer(p)) continue;
+      const bis = gruppen.get(p);
+      if (bis === undefined) {
+        zellen.push(<td key={sk(p)} className={`${stil.zelle}${linieVor(p)}`} />);
+        continue;
+      }
+      const hier = liste.filter((w) => w.von >= p && w.von <= bis);
+      const breite = bis - p + 1;
+      const raender = (w: Platzwechsel) => `M${w.von - p},0L${w.nach - p},1M${w.von - p + 1},0L${w.nach - p + 1},1`;
+      const farbe = (w: Platzwechsel) => {
+        const l = tabelle.linien[w.linieNr];
+        return l ? linienStil(l.farbe, l.textfarbe, l.verkehrsmittel) : undefined;
+      };
+      const bahn = (w: Platzwechsel, zugabe = 0) => `${w.von - p - zugabe},0 ${w.von - p + 1 + zugabe},0 ${w.nach - p + 1 + zugabe},1 ${w.nach - p - zugabe},1`;
+      zellen.push(
+        <td key={sk(p)} colSpan={bis - p + 1} className={stil.kreuzung}>
+          <div className={stil.kreuzFlaeche} aria-hidden="true">
+            <svg viewBox={`0 0 ${breite} 1`} preserveAspectRatio="none">
+              {hier.filter((w) => w.nach > w.von).map((w, i) => (
+                <g key={`u${i}`} className={stil.ueberholt}>
+                  <polygon points={bahn(w)} />
+                  <path d={raender(w)} />
+                </g>
+              ))}
+              {hier.filter((w) => w.nach < w.von).map((w, i) => (
+                <g key={`s${i}`} className={stil.ueberholer} style={farbe(w)}>
+                  <polygon points={bahn(w, 0.09)} className={stil.saum} />
+                  <polygon points={bahn(w)} />
+                  <path d={raender(w)} />
+                </g>
+              ))}
+            </svg>
+            {/* Der Pfeil liegt über der gestreckten Zeichnung und dreht sich nach der wirklichen Neigung der Bahn:
+                Die ergibt sich erst aus der gemessenen Breite der Spalten. */}
+            {hier.filter((w) => w.nach < w.von).map((w, i) => (
+              <span
+                key={i}
+                className={stil.pfeil}
+                style={{ ...farbe(w), left: `${((w.von + w.nach + 1 - 2 * p) / 2 / breite) * 100}%` }}
+                ref={(pfeil) => {
+                  const flaeche = pfeil?.parentElement;
+                  if (!pfeil || !flaeche) return;
+                  const dx = ((w.nach - w.von) / breite) * flaeche.clientWidth;
+                  const dy = flaeche.clientHeight;
+                  pfeil.style.width = `${Math.hypot(dx, dy) * 0.46}px`;
+                  pfeil.style.transform = `translate(-50%, -50%) rotate(${Math.atan2(dy, dx)}rad)`;
+                }}
+              />
+            ))}
+          </div>
+          <span className={stil.unsichtbar}>Überholung: Die Fahrten wechseln hier die Spalte.</span>
+        </td>,
+      );
+      p = bis;
+    }
+    return (
+      <tr className={stil.ueberholung} data-ueberholung>
+        <th scope="row" className={stil.halt} />
+        {zellen}
+      </tr>
+    );
+  };
   // Die Zeile „Linie“ erscheint, sobald die Tabelle Fahrten mehrerer Linien enthält.
   const mitLinie = tabelle.linien.length > 1;
 
@@ -414,13 +529,45 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
         <Fahrtfenster
           spalte={fahrt.spalte}
           inTabelle={zeilenNamen}
+          tafelDatum={tafelDatum}
           onZu={() => {
             setFahrt(null);
             fahrt.kopf.focus();
           }}
         />
       )}
-      {menue && (
+      {menue?.zelle && (
+        <div ref={menueRef} role="menu" aria-label={`${menue.name} ${formatZeit(fahrtIn(menue.zelle.zi, menue.zelle.si).zellen[menue.zelle.zi] as number)}`} className={stil.menue} onKeyDown={menueTaste}>
+          {einstieg && einstieg.fahrt === fahrtKennung(fahrtIn(menue.zelle.zi, menue.zelle.si)) && menue.zelle.zi > einstieg.zi && (
+            <button type="button" role="menuitem" onClick={() => steigeAus(menue.zelle!.zi, menue.zelle!.si)}>
+              Ausstieg hier
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setEinstieg({ fahrt: fahrtKennung(fahrtIn(menue.zelle!.zi, menue.zelle!.si))!, zi: menue.zelle!.zi });
+              schliesseMenue(false);
+            }}
+          >
+            Einstieg hier
+          </button>
+          {einstieg && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setEinstieg(null);
+                schliesseMenue(false);
+              }}
+            >
+              Einstieg aufheben
+            </button>
+          )}
+        </div>
+      )}
+      {menue && !menue.zelle && (
         <div ref={menueRef} role="menu" aria-label={menue.name} className={stil.menue} onKeyDown={menueTaste}>
           {/* Dieselbe Haltestelle kann nicht beides sein: Die neue Wahl verdrängt die alte. */}
           <button type="button" role="menuitem" onClick={() => waehle({ von: menue.name, nach: wahl.nach === menue.name ? null : wahl.nach })}>
@@ -535,14 +682,24 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
             {mitZugnummer && zusatzZeile('Zugnummer', mitVon ? '' : stil.zusatzOben, (si) => tabelle.spalten[si].zugnummer)}
             {mitVon && zusatzZeile('kommt von', stil.zusatzOben, (si) => laufMarken(hinweise.jeSpalte[si].von))}
             {tabelle.zeilen.map((z, zi) => (
-              <tr key={zi} className={[z.trennlinie && stil.trennlinie, (z.name === wahl.von || z.name === wahl.nach) && stil.gewaehlt].filter(Boolean).join(' ') || undefined}>
+              <React.Fragment key={zi}>
+              {wechsel.has(zi) && ueberholZeile(wechsel.get(zi)!)}
+              <tr className={[z.trennlinie && stil.trennlinie, (z.name === wahl.von || z.name === wahl.nach) && stil.gewaehlt].filter(Boolean).join(' ') || undefined}>
                 <th
                   scope="row"
                   className={stil.halt}
                   style={z.einrueckung > 0 ? { paddingInlineStart: `${0.75 + z.einrueckung}rem` } : undefined}
                   {...(onWahl ? { tabIndex: 0, 'aria-haspopup': 'menu' as const, onContextMenu: (e: React.MouseEvent<HTMLElement>) => oeffneMenue(e, z.name) } : {})}
                 >
-                  <span className={stil.haltName}>{z.name}</span>
+                  <span className={stil.haltName}>
+                    {z.bahnhoefe?.length ? (
+                      <Link to={tafelPfad(z.bahnhoefe, tafelDatum)} data-tipp={`Abfahrtstafel ${z.name}`}>
+                        {z.name}
+                      </Link>
+                    ) : (
+                      z.name
+                    )}
+                  </span>
                   {z.name === wahl.von && <span className={stil.wahlMarke}>Start</span>}
                   {z.name === wahl.nach && <span className={stil.wahlMarke}>Ziel</span>}
                   {z.steig && <span className={stil.anAb}>Steig {z.steig}</span>}
@@ -553,7 +710,7 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
                   if (istLeer(si)) {
                     // Ein Tag ohne Fahrt: eine Zelle über alle Halte.
                     return zi === 0 ? (
-                      <td key={sk(si)} rowSpan={tabelle.zeilen.length} className={`${stil.keinVerkehr} ${stil.neuerTag}`}>
+                      <td key={sk(si)} rowSpan={tabelle.zeilen.length + wechsel.size} className={`${stil.keinVerkehr} ${stil.neuerTag}`}>
                         <span>kein Verkehr</span>
                       </td>
                     ) : null;
@@ -576,8 +733,15 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
                       </td>
                     );
                   }
+                  const kennung = onWahl ? fahrtKennung(fahrtIn(zi, si)) : null;
+                  const istEinstieg = kennung !== null && einstieg?.fahrt === kennung && einstieg.zi === zi;
                   return (
-                    <td key={sk(si)} className={klasse}>
+                    <td
+                      key={sk(si)}
+                      className={istEinstieg ? `${klasse} ${stil.einstieg}` : klasse}
+                      {...(istEinstieg ? { 'data-einstieg': '' } : {})}
+                      {...(kennung !== null ? { 'aria-haspopup': 'menu' as const, onContextMenu: (e: React.MouseEvent<HTMLElement>) => oeffneMenue(e, z.name, { si, zi }) } : {})}
+                    >
                       {s.zellenHinweise?.[zi] && (
                         <sup className={stil.zellenHinweis} data-tipp={hinweisText.get(s.zellenHinweise[zi]!)}>
                           {s.zellenHinweise[zi]}
@@ -594,6 +758,7 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
                   );
                 })}
               </tr>
+              </React.Fragment>
             ))}
             {mitNach && zusatzZeile('weiter nach', stil.zusatzUnten, (si) => laufMarken(hinweise.jeSpalte[si].nach), true)}
           </tbody>

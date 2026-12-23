@@ -332,6 +332,39 @@ export interface TabellenZeile {
   art: 'an' | 'ab' | 'beide';
   einrueckung: number;
   trennlinie: boolean;
+  /** Kennungen der Bahnhöfe dieser Zeile, für die Abfahrtstafel der Station. */
+  bahnhoefe?: string[];
+}
+
+/** Eine Fahrt an der Station der Abfahrtstafel. Zeiten in Sekunden seit Mitternacht des gezeigten Tags. */
+export interface TafelFahrt {
+  id: string;
+  /** Index in `Abfahrtstafel.linien`. */
+  linieNr: number;
+  zugnummer: string | null;
+  steig: string | null;
+  /** null: Die Fahrt beginnt hier oder niemand darf aussteigen. */
+  an: number | null;
+  /** null: Die Fahrt endet hier oder niemand darf einsteigen. */
+  ab: number | null;
+  /** Erster Halt der Fahrt; null ohne Ankunft. */
+  von: string | null;
+  /** Letzter Halt der Fahrt; null ohne Abfahrt. */
+  nach: string | null;
+  /** Index in `Abfahrtstafel.richtungen`; null bei reinen Ankünften. */
+  richtung: number | null;
+}
+
+export interface Abfahrtstafel {
+  name: string;
+  datum: string;
+  /** Alle Steige der Fahrten dieses Tags, geordnet; leer steht für „ohne Steigangabe“. */
+  steige: string[];
+  linien: LinienSignet[];
+  /** Große Richtungen: je der fernste Halt, den fast alle ihrer Abfahrten erreichen. */
+  richtungen: string[];
+  /** Nach Abfahrt (sonst Ankunft) geordnet. */
+  fahrten: TafelFahrt[];
 }
 
 /** Durchbindung: dasselbe Fahrzeug kommt als diese Linie von dort bzw. fährt als diese Linie dorthin weiter. */
@@ -414,6 +447,8 @@ export interface FahrtKette {
 
 export interface FahrtHalt {
   name: string;
+  /** Kennung des Bahnhofs, für seine Abfahrtstafel; fehlt bei Halten ohne Bahnhof. */
+  bahnhof?: string;
   /** Sekunden seit Mitternacht des Betriebstags; ab 86 400 am Folgetag. */
   an: number | null;
   ab: number | null;

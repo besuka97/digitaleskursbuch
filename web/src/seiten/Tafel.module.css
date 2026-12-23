@@ -1,0 +1,182 @@
+.inhalt {
+  max-width: var(--breite);
+  margin: 0 auto;
+  padding: var(--raum-4) var(--raum-4) var(--raum-8);
+}
+
+.titel {
+  font-size: clamp(1.5rem, 5.5vw, 2.5rem);
+  margin: var(--raum-4) 0 var(--raum-3);
+}
+
+.steuerung {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-3) var(--raum-6);
+  margin-bottom: var(--raum-4);
+}
+
+.steuerung button,
+.steuerung input[type='date'] {
+  padding: 0.3em 0.7em;
+  border: 1px solid var(--tinte);
+  border-radius: var(--rund);
+  background: var(--papier);
+  color: var(--tinte);
+  font: inherit;
+}
+
+.steuerung button {
+  cursor: pointer;
+}
+
+.steuerung button[aria-pressed='true'] {
+  background: var(--tinte);
+  color: var(--papier);
+}
+
+.tag,
+.ordnung {
+  display: flex;
+  align-items: center;
+  gap: var(--raum-1);
+}
+
+.tagText {
+  margin-left: var(--raum-2);
+  color: var(--tinte-leise);
+}
+
+.steige {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--raum-1) var(--raum-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.steige legend {
+  float: left;
+  margin-right: var(--raum-3);
+  padding: 0;
+  color: var(--tinte-leise);
+}
+
+.steige label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+.richtung {
+  margin: var(--raum-6) 0 var(--raum-2);
+  font-size: 1.25rem;
+}
+
+.alt {
+  opacity: 0.5;
+}
+
+.tafel {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--papier);
+  font-variant-numeric: tabular-nums;
+}
+
+.tafel th {
+  padding: var(--raum-1) var(--raum-2);
+  border-bottom: 2px solid var(--tinte);
+  color: var(--tinte-leise);
+  font-size: 0.8125em;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tafel td {
+  padding: 0.3em var(--raum-2);
+  border-bottom: 1px solid var(--linie-fein);
+  white-space: nowrap;
+}
+
+.tafel tbody tr:nth-child(even) td {
+  background: var(--zebra);
+}
+
+/* Die linke Hälfte ist gespiegelt: Sie läuft auf den Steig in der Mitte zu. */
+.tafel th:nth-child(-n + 3),
+.tafel .links {
+  text-align: right;
+}
+
+.tafel .ort {
+  width: 40%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tafel .zeit {
+  font-weight: 600;
+}
+
+.tafel .steig {
+  min-width: 3.5em;
+  border-inline: 2px solid var(--tinte);
+  background: var(--tinte);
+  color: var(--papier);
+  font-weight: 700;
+  text-align: center;
+}
+
+.tafel th.steig {
+  color: var(--papier);
+}
+
+.tafel tbody tr:nth-child(even) td.steig {
+  background: var(--tinte);
+}
+
+.tafel .linie {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tafel .linie:hover .zugnummer,
+.tafel .linie:focus-visible .zugnummer {
+  color: var(--fokus);
+  text-decoration: underline;
+}
+
+.zugnummer {
+  color: var(--tinte-leise);
+  font-size: 0.8125em;
+}
+
+.meldung {
+  color: var(--tinte-leise);
+}
+
+.zurueck {
+  margin-top: var(--raum-6);
+}
+
+.unsichtbar {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

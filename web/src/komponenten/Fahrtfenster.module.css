@@ -121,3 +121,14 @@
 .gliedTage {
   font-weight: 400;
 }
+
+/* Haltenamen führen zur Abfahrtstafel; sie unterstreichen sich erst beim Zeigen. */
+.halte th a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.halte th a:hover,
+.halte th a:focus-visible {
+  text-decoration: underline;
+}

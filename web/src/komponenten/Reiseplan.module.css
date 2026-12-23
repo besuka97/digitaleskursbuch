@@ -1,0 +1,189 @@
+.griff {
+  position: fixed;
+  right: 0;
+  top: 40%;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: var(--raum-2);
+  padding: var(--raum-3) var(--raum-2);
+  border: 0;
+  border-radius: var(--rund) 0 0 var(--rund);
+  background: var(--tinte);
+  color: var(--papier);
+  font: inherit;
+  font-weight: 600;
+  writing-mode: vertical-rl;
+  cursor: pointer;
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 25%);
+  transition: right 0.2s ease;
+}
+
+.griffOffen {
+  right: min(22rem, 100vw - 2.5rem);
+}
+
+.griff:focus-visible,
+.fenster button:focus-visible,
+.fenster a:focus-visible {
+  outline: 2px solid var(--fokus);
+  outline-offset: 2px;
+}
+
+.anzahl {
+  min-width: 1.5em;
+  padding: 0.15em 0;
+  border-radius: 1em;
+  background: var(--gelb);
+  color: var(--gelb-tinte);
+  text-align: center;
+  writing-mode: horizontal-tb;
+}
+
+.fenster {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  width: min(22rem, 100vw - 2.5rem);
+  padding: var(--raum-4);
+  background: var(--papier);
+  color: var(--tinte);
+  box-shadow: -0.5rem 0 2rem rgb(0 0 0 / 25%);
+  overflow-y: auto;
+  animation: herein 0.2s ease;
+}
+
+.fenster[hidden] {
+  display: none;
+}
+
+@keyframes herein {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fenster {
+    animation: none;
+  }
+
+  .griff {
+    transition: none;
+  }
+}
+
+.kopf {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.kopf h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.zu,
+.weg {
+  border: 0;
+  background: none;
+  color: var(--tinte-leise);
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.liste {
+  flex: 1;
+  margin: var(--raum-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag {
+  margin: var(--raum-4) 0 var(--raum-2);
+  color: var(--tinte-leise);
+  font-weight: 600;
+}
+
+.umstieg {
+  margin: 0;
+  padding: var(--raum-2) 0 var(--raum-2) var(--raum-3);
+  border-left: 2px dotted var(--tinte-leise);
+  margin-left: var(--raum-3);
+  color: var(--tinte-leise);
+  font-size: 0.875rem;
+}
+
+.verpasst {
+  color: var(--fehler);
+  border-left-color: var(--fehler);
+}
+
+.abschnitt {
+  padding: var(--raum-2) var(--raum-3);
+  border: 1px solid var(--linie-fein);
+  border-radius: var(--rund);
+  background: var(--zebra);
+}
+
+.zug {
+  display: flex;
+  align-items: baseline;
+  gap: var(--raum-2);
+}
+
+.zugKnopf {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.dauer {
+  flex: 1;
+  color: var(--tinte-leise);
+  font-size: 0.875rem;
+}
+
+.halte {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--raum-3);
+  margin-top: var(--raum-1);
+}
+
+.zeit {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ort a {
+  color: inherit;
+}
+
+.steig {
+  color: var(--tinte-leise);
+  font-size: 0.875rem;
+}
+
+.leeren {
+  align-self: flex-start;
+  padding: var(--raum-2) var(--raum-3);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: none;
+  color: var(--tinte);
+  font: inherit;
+  cursor: pointer;
+}

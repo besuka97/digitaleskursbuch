@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FahrtDetail, FahrtGlied, FahrtHalt, FahrtKette, TabellenSpalte } from '@kursbuch/shared';
+import { Link } from 'react-router';
 import { ladeFahrt } from '../api';
+import { tafelPfad } from '../tafelPfad';
 import { formatDatum, formatZeit } from '../zeit';
 import stil from './Fahrtfenster.module.css';
 
 interface Props {
-  spalte: TabellenSpalte;
+  spalte: Pick<TabellenSpalte, 'linie' | 'zugnummer' | 'fahrten' | 'durchVon' | 'durchNach'>;
+  /** Tag, an dem die Abfahrtstafeln der Halte aufgehen; ohne Angabe heute. */
+  tafelDatum?: string | null;
   /** Namen der Zeilen der Tabelle: Diese Halte sind im Laufweg hervorgehoben. */
   inTabelle: Set<string>;
   onZu: () => void;
@@ -18,8 +22,11 @@ const VERBOT = ['', 'nur Ausstieg', 'nur Einstieg', 'kein Ein- und Ausstieg'];
 const zeit = (t: number | null) => (t === null ? '' : formatZeit(t));
 const name = (f: { linie: string; zugnummer: string | null }) => `${f.linie}${f.zugnummer ? ` ${f.zugnummer}` : ''}`.trim() || 'Fahrt';
 
+/** Wohin die Haltenamen führen: zur Abfahrtstafel an diesem Tag; das Fenster schließt sich dabei. */
+interface Tafelziel { datum?: string | null; onZu: () => void }
+
 /** Laufweg einer Fahrt: Halt, Ankunft (nur bei Aufenthalt), Abfahrt, Steig. */
-function Haltetabelle({ halte, inTabelle }: { halte: FahrtHalt[]; inTabelle: Set<string> }) {
+function Haltetabelle({ halte, inTabelle, tafel }: { halte: FahrtHalt[]; inTabelle: Set<string>; tafel: Tafelziel }) {
   const mitSteig = halte.some((h) => h.steig);
   return (
     <table className={stil.halte}>
@@ -27,7 +34,13 @@ function Haltetabelle({ halte, inTabelle }: { halte: FahrtHalt[]; inTabelle: Set
         {halte.map((h, hi) => (
           <tr key={hi} className={inTabelle.has(h.name) ? stil.inTabelle : undefined}>
             <th scope="row">
-              {h.name}
+              {h.bahnhof ? (
+                <Link to={tafelPfad([h.bahnhof], tafel.datum)} onClick={tafel.onZu} title={`Abfahrtstafel ${h.name}`}>
+                  {h.name}
+                </Link>
+              ) : (
+                h.name
+              )}
               {h.verbot > 0 && <span className={stil.verbot}> {VERBOT[h.verbot]}</span>}
             </th>
             <td>{hi > 0 && h.an !== h.ab ? zeit(h.an) : ''}</td>
@@ -41,14 +54,14 @@ function Haltetabelle({ halte, inTabelle }: { halte: FahrtHalt[]; inTabelle: Set
 }
 
 /** Eine durchgebundene Fahrt davor oder danach: Hinweis, woher oder wohin, und ihr Laufweg. */
-function Glied({ glied, kopf, tage, inTabelle }: { glied: FahrtGlied; kopf: string; tage: string | null; inTabelle: Set<string> }) {
+function Glied({ glied, kopf, tage, inTabelle, tafel }: { glied: FahrtGlied; kopf: string; tage: string | null; inTabelle: Set<string>; tafel: Tafelziel }) {
   return (
     <div role="group" aria-label={kopf} className={stil.glied}>
       <p className={stil.gliedKopf}>
         {kopf}
         {tage && <span className={stil.gliedTage}> ({tage})</span>}
       </p>
-      <Haltetabelle halte={glied.halte} inTabelle={inTabelle} />
+      <Haltetabelle halte={glied.halte} inTabelle={inTabelle} tafel={tafel} />
     </div>
   );
 }
@@ -58,7 +71,8 @@ function Glied({ glied, kopf, tage, inTabelle }: { glied: FahrtGlied; kopf: stri
  * Tabelle, dazu die Fahrten, als die das Fahrzeug vorher unterwegs war und danach weiterfährt (Durchbindung, auch
  * über mehrere Fahrten). Stehen hinter der Spalte mehrere Fahrten, die sich außerhalb der Tabelle unterscheiden, stehen sie nebeneinander.
  */
-export function Fahrtfenster({ spalte, inTabelle, onZu }: Props) {
+export function Fahrtfenster({ spalte, inTabelle, onZu, tafelDatum }: Props) {
+  const tafel: Tafelziel = { datum: tafelDatum, onZu };
   const [stand, setStand] = useState<Stand>({ art: 'laedt' });
   const zu = useRef<HTMLButtonElement | null>(null);
   const ids = spalte.fahrten.map((f) => f.id).join('\u0001');
@@ -125,14 +139,14 @@ export function Fahrtfenster({ spalte, inTabelle, onZu }: Props) {
                   <p className={stil.unternehmen}>{f.unternehmen || 'Unternehmen nicht genannt'}</p>
                   {ketten.map((k, ki) =>
                     k.davor.map((g) => (
-                      <Glied key={`v${ki}|${g.id}`} glied={g} kopf={`kommt als ${name(g)} von ${g.halte[0]?.name ?? ''}`} tage={tageDer(k)} inTabelle={inTabelle} />
+                      <Glied key={`v${ki}|${g.id}`} glied={g} kopf={`kommt als ${name(g)} von ${g.halte[0]?.name ?? ''}`} tage={tageDer(k)} inTabelle={inTabelle} tafel={tafel} />
                     )),
                   )}
                   {ketten.length > 0 && <p className={stil.gliedKopf}>{name(f)}</p>}
-                  <Haltetabelle halte={f.halte} inTabelle={inTabelle} />
+                  <Haltetabelle halte={f.halte} inTabelle={inTabelle} tafel={tafel} />
                   {ketten.map((k, ki) =>
                     k.danach.map((g) => (
-                      <Glied key={`n${ki}|${g.id}`} glied={g} kopf={`fährt weiter als ${name(g)} nach ${g.halte[g.halte.length - 1]?.name ?? ''}`} tage={tageDer(k)} inTabelle={inTabelle} />
+                      <Glied key={`n${ki}|${g.id}`} glied={g} kopf={`fährt weiter als ${name(g)} nach ${g.halte[g.halte.length - 1]?.name ?? ''}`} tage={tageDer(k)} inTabelle={inTabelle} tafel={tafel} />
                     )),
                   )}
                 </section>

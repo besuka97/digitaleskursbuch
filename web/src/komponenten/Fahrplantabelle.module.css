@@ -357,6 +357,13 @@ tbody .zusatz:nth-child(n) .zelle {
   outline-offset: -2px;
 }
 
+/* Reiseplan: die als Einstieg gewählte Zeit. */
+.einstieg {
+  background: var(--gelb);
+  color: var(--gelb-tinte);
+  font-weight: 600;
+}
+
 .menue {
   position: fixed;
   z-index: 30;
@@ -423,4 +430,104 @@ tbody .zusatz:nth-child(n) .zelle {
 
 .signet.kreis {
   text-align: center;
+}
+
+/* Überholung: Zwischen zwei Zeilen kreuzen sich die Bahnen der Fahrten, die den Platz wechseln. */
+.ueberholung {
+  --kreuz-hoehe: 1.7em;
+}
+
+.ueberholung .halt,
+.ueberholung .zelle {
+  padding-block: 0;
+  height: var(--kreuz-hoehe);
+}
+
+/* Die Zwischenzeile gehört zu keiner Haltestelle: ohne Streifen, damit die Bahnen ruhig liegen. */
+tbody .ueberholung:nth-child(n) .halt,
+tbody .ueberholung:nth-child(n) .zelle {
+  background: var(--papier);
+}
+
+.kreuzung {
+  padding: 0;
+  height: var(--kreuz-hoehe);
+}
+
+.kreuzFlaeche {
+  position: relative;
+  height: var(--kreuz-hoehe);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--tinte) 9%, var(--papier));
+}
+
+.kreuzFlaeche svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.kreuzFlaeche path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Überholt: helle Bahn mit feinem, gestricheltem Rand, sie liegt unten. */
+.ueberholt polygon {
+  fill: var(--papier);
+}
+
+.ueberholt path {
+  stroke: var(--tinte-leise);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+/* Überholer: in der Linienfarbe getönt, mit hellem Saum von der Bahn darunter abgesetzt. */
+.ueberholer polygon {
+  fill: color-mix(in srgb, var(--kennzeichen, var(--tinte)) 16%, var(--papier));
+}
+
+.ueberholer .saum {
+  fill: var(--papier);
+}
+
+.ueberholer path {
+  stroke: var(--kennzeichen, var(--tinte));
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.pfeil {
+  --farbe: var(--kennzeichen, var(--tinte));
+  position: absolute;
+  top: 50%;
+  width: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(to right, color-mix(in srgb, var(--farbe) 0%, transparent), var(--farbe) 45%);
+}
+
+.pfeil::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-top: 2px solid var(--farbe);
+  border-right: 2px solid var(--farbe);
+  border-radius: 1px;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+/* Der Haltename führt zur Abfahrtstafel der Station; er sieht aus wie zuvor und unterstreicht sich erst beim Zeigen. */
+.haltName a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.haltName a:hover,
+.haltName a:focus-visible {
+  text-decoration: underline;
 }

@@ -517,6 +517,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           art: zeile.stationRowMode === 'ARRIVAL' ? 'an' : zeile.stationRowMode === 'DEPARTURE' ? 'ab' : 'beide',
           einrueckung: abschnitt.indentationLevel,
           trennlinie: zeile.separatorAfter === true,
+          bahnhoefe: [...new Set((plaetzeRoh[platz].bezuege ?? [plaetzeRoh[platz]]).map((b) => b.bahnhofId))],
         });
         sortierZeilen.push({ art: zeilen[zeilen.length - 1].art, platz, inSortierung: zeile.inSortingArea !== false });
         gruppenJeZeile.push(zeile.requiredInGroups ?? []);
@@ -1093,7 +1094,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
   }
 
   const detailHalte = (halte: HaltDerFahrt[]): FahrtHalt[] =>
-    halte.map((h) => ({ name: bahnhofName(h.bahnhofId), an: h.an, ab: h.ab, steig: steigVon(h.stopId), verbot: h.verbot ?? 0 }));
+    halte.map((h) => ({ name: bahnhofName(h.bahnhofId), ...(bahnhofFuer(h.stopId) !== null ? { bahnhof: h.bahnhofId } : {}), an: h.an, ab: h.ab, steig: steigVon(h.stopId), verbot: h.verbot ?? 0 }));
   const sqlFahrtUmlauf = sqlUmlauf ? db.prepare('SELECT trip_id, route_id, service_id, short_name, block_id FROM trips WHERE trip_id = ?') : null;
   /** Durchbindungen einer Fahrt für ihre Einzelansicht, nach denselben Regeln wie in den Tabellen. */
   function kettenDer(id: string): FahrtKette[] {

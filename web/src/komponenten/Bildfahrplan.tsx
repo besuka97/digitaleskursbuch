@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Tabelle } from '@kursbuch/shared';
 import { abstaende, fahrtlinien, gegenJeFahrt, haltLagen, halteAus, tageZwischen, zeilenZuHalt, type FesteAbstaende, type Fahrtlinie } from '../bild';
 import { linienStil } from '../farben';
@@ -150,14 +150,20 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t0, t1, px, breit, lagen, senkrecht, tage.length]);
 
+  // Ein Punkt an jeder Ankunft und Abfahrt: So sieht man, wo eine Fahrt hält und wo sie durchfährt. Die Punkte sind
+  // Marken an den Ecken des Linienzugs, je Farbe eine – einzelne Kreise wären bei dichten Linien Zehntausende.
+  const markenId = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const farben = useMemo(() => [...new Set(linien.map(farbe))], [linien]);
+  const marke = (l: Fahrtlinie) => `url(#${markenId}-${farben.indexOf(farbe(l))})`;
   const fahrten = useMemo(
     () =>
       linien.map((l, nr) => {
         if (ohne?.[l.richtung]) return null;
         const d = pfad(l);
+        const punkt = marke(l);
         return (
           <g key={nr} data-fahrt={nr} data-richtung={l.richtung} className={stil.fahrt}>
-            <path d={d} fill="none" stroke={farbe(l)} strokeWidth={1.6} strokeDasharray={l.gestrichelt ? '6 4' : undefined} strokeLinejoin="round" />
+            <path d={d} fill="none" stroke={farbe(l)} strokeWidth={1.6} strokeDasharray={l.gestrichelt ? '6 4' : undefined} strokeLinejoin="round" markerStart={punkt} markerMid={punkt} markerEnd={punkt} />
             {/* Breite, unsichtbare Trefferfläche: Die Linie selbst ist zum Zeigen und Antippen zu schmal. */}
             <path d={d} fill="none" stroke="transparent" strokeWidth={12} pointerEvents="stroke" />
           </g>
@@ -363,12 +369,19 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
         <div className={stil.inhalt} style={{ gridTemplateColumns: spalten, gridTemplateRows: zeilen }}>
           <div className={stil.flaeche} style={{ width: flaecheBreite, height: flaecheHoehe }}>
             <svg width={flaecheBreite} height={flaecheHoehe} aria-hidden="true" onPointerOver={zeige} onPointerLeave={() => !finger.current && setTipp(null)} onClick={klick}>
+              <defs>
+                {farben.map((f, i) => (
+                  <marker key={f} id={`${markenId}-${i}`} markerUnits="userSpaceOnUse" markerWidth={6} markerHeight={6} refX={3} refY={3}>
+                    <circle cx={3} cy={3} r={2.4} fill={f} />
+                  </marker>
+                ))}
+              </defs>
               <path d={raster.fein} className={stil.fein} />
               <path d={raster.halteLinien} className={stil.haltLinie} />
               <path d={raster.stunde} className={stil.stunde} />
               <path d={raster.tag} className={stil.tag} />
               {fahrten}
-              {hervorLinie && <path d={pfad(hervorLinie)} fill="none" stroke={farbe(hervorLinie)} strokeWidth={4} strokeLinejoin="round" pointerEvents="none" data-gewaehlt={gewaehlt !== null ? '' : undefined} />}
+              {hervorLinie && <path d={pfad(hervorLinie)} fill="none" stroke={farbe(hervorLinie)} strokeWidth={4} strokeLinejoin="round" pointerEvents="none" markerStart={marke(hervorLinie)} markerMid={marke(hervorLinie)} markerEnd={marke(hervorLinie)} data-gewaehlt={gewaehlt !== null ? '' : undefined} />}
             </svg>
             {laufend && randKasten(laufend.links, 'links')}
             {laufend && randKasten(laufend.rechts, 'rechts')}
