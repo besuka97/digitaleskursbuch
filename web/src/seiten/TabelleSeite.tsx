@@ -143,11 +143,17 @@ interface AnsichtProps {
   kopierbar?: string;
 }
 
+/** Die Verkehrstage einer Adresse ohne Angabe; sie stehen deshalb auch nicht in der Adresse. */
+const STANDARD_TAGE = 'laufend';
+
 /** Die Tabellenseite, unabhängig davon, woher die Tabelle kommt. */
 export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   const [parameter, setParameter] = useSearchParams();
   const navigate = useNavigate();
-  const tage = parameter.get('tage') ?? 'mo-fr';
+  // Ohne Angabe gilt der fortlaufende Fahrplan ab jetzt. Er braucht den Fahrplanzeitraum aus der Übersicht;
+  // ist sie nicht zu bekommen, zeigt die Seite stattdessen Mo–Fr.
+  const [ohneUebersicht, setOhneUebersicht] = useState(false);
+  const tage = parameter.get('tage') ?? (ohneUebersicht ? 'mo-fr' : STANDARD_TAGE);
   // Betriebsfahrt-Stücke (Halte ohne Ein- und Ausstieg am Anfang und Ende der Fahrten) sind nur auf Wunsch zu sehen.
   const betrieb = parameter.get('betrieb') === '1';
   // Gilt für alle Tabellen, bis der Tab geschlossen wird; steht deshalb nicht in der Adresse.
@@ -169,7 +175,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   const [legendeOffen, setLegendeOffen] = useGemerkt('kursbuch.legende', () => false);
 
   useEffect(() => {
-    ladeUebersicht().then(setUebersicht, () => {});
+    ladeUebersicht().then(setUebersicht, () => setOhneUebersicht(true));
   }, []);
 
   // „Bearbeiten“ ändert die gezeigte Tabelle. Eine Vorlage des Servers ändern nur Angemeldete; alle anderen
@@ -262,7 +268,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   useSeitentitel(tabelle ? `${tabelle.art === 'linie' ? tabelle.linie.name : 'Gesamtfahrplan'} ${tabelle.vorlage.titel}` : null);
 
   // Die Wahl der Tage ersetzt den Verlaufseintrag: „Zurück“ verlässt die Tabelle, statt Tage zurückzublättern.
-  const adresse = (t: string, b: boolean) => ({ ...(t === 'mo-fr' ? {} : { tage: t }), ...(b ? { betrieb: '1' } : {}) });
+  const adresse = (t: string, b: boolean) => ({ ...(t === STANDARD_TAGE ? {} : { tage: t }), ...(b ? { betrieb: '1' } : {}) });
   // Start und Ziel stehen in der Adresse und gelten für diese Tabelle: Tage und Betriebsfahrten behalten sie,
   // Links zu anderen Tabellen nicht.
   const vonParameter = parameter.get('von');

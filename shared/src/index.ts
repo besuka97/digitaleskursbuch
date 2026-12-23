@@ -435,6 +435,8 @@ export interface Tagesgruppe {
   text: string;
   anzahl: number;
   beispielTag: string;
+  /** Alle Tage der Gruppe im gezeigten Zeitraum, aufsteigend (JJJJ-MM-TT). */
+  tage: string[];
 }
 
 /** Stand der Anmeldung an der Verwaltung. */

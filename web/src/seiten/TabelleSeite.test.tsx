@@ -99,7 +99,7 @@ test('Start und Ziel per Kontextmenü: nur Fahrten über beide Halte; die Wahl s
   const { id, von, nach, alle, bleiben } = fall!;
 
   render(
-    <MemoryRouter initialEntries={[`/tabelle/${id}`]}>
+    <MemoryRouter initialEntries={[`/tabelle/${id}?tage=mo-fr`]}>
       <App />
       <Ort />
     </MemoryRouter>,
@@ -137,7 +137,7 @@ test('Start und Ziel per Kontextmenü: nur Fahrten über beide Halte; die Wahl s
     .getAllByRole('button')
     .find((k) => k.getAttribute('aria-pressed') === 'false')!;
   await nutzer.click(andere);
-  await waitFor(() => expect(adresse).toContain('tage='));
+  await waitFor(() => expect(adresse).not.toContain('tage=mo-fr'));
   expect(gewaehlt()).toEqual({ von, nach: null });
 });
 

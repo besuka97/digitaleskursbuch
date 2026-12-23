@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { datumAusIndex, tagIndex } from '../kalender/datum.js';
 import { feiertage } from '../kalender/feiertage.js';
 import { beschreibeRelativ, beschreibeTage, type TageKontext } from '../verkehrstage/beschreibung.js';
-import { abweichendeTage, gleicheTage, fensterTage, presetTage, sondertage, tagesgruppen, type Zeitfenster } from './tagesauswahl.js';
+import { abweichendeTage, einzeltage, gleicheTage, fensterTage, presetTage, sondertage, tagesgruppen, type Zeitfenster } from './tagesauswahl.js';
 import type { RohSpalte } from './zusammenfassen.js';
 
 const VON = '2026-12-21';
@@ -107,4 +107,17 @@ test('fehlen nur einzelne gewählte Tage, nennt die Fußnote diese Tage statt de
   expect(beschreibeRelativ(tage('2026-12-31', '2027-01-02', '2027-01-09', '2027-01-16'), samstag, kontext)).toBe('nicht 24.12.');
   // Fährt die Fahrt an den wenigsten Tagen, bleibt es bei der Angabe, wann sie fährt.
   expect(beschreibeRelativ(tage('2026-12-24'), samstag, kontext)).toBe('nur 24.12.');
+});
+
+test('Einzeltage: ein Tag, dessen Fahrtenbild es nur einmal gibt; nicht, wenn die Tage ohnehin alle verschieden sind', () => {
+  const lang = Array.from({ length: 10 }, (_, i) => i);
+  const voll = (...zusatz: number[]): RohSpalte => {
+    const s = spalte();
+    for (const i of zusatz) s.tage[i] = 1;
+    return s;
+  };
+  // Zehn gleiche Tage, am fünften fährt eine Fahrt mehr, am zwölften gar nichts.
+  expect(einzeltage([voll(...lang), voll(4)], [[...lang, 11]])).toEqual([4]);
+  // Jeder Tag mit eigener Fahrt: kein Regelbild, von dem einer abwiche.
+  expect(einzeltage(lang.map((i) => voll(i)), [lang])).toEqual([]);
 });

@@ -357,3 +357,35 @@ a.blatt:hover {
   font-weight: 400;
   cursor: pointer;
 }
+
+/* Schmale Telefone: Die Titelleiste trägt alle Knöpfe in einer Zeile, deshalb rücken sie zusammen. */
+@media (max-width: 30rem) {
+  .leiste {
+    gap: 2px;
+    padding-inline: 2px;
+  }
+
+  .blatt {
+    width: 1.375rem;
+  }
+
+  .heim {
+    width: 2rem;
+  }
+
+  .heim + .heim {
+    margin-left: 0;
+  }
+
+  .gegen {
+    width: 2.125rem;
+    height: 2.25rem;
+  }
+
+  .schalter {
+    min-height: 2.25rem;
+    gap: var(--raum-1);
+    padding: 0 var(--raum-2);
+    font-size: 1rem;
+  }
+}

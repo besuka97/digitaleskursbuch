@@ -28,7 +28,7 @@ import { beschreibeRelativ, type TageKontext } from '../verkehrstage/beschreibun
 import type { Schulferien } from '../kalender/schulferien.js';
 import { createHash } from 'node:crypto';
 import { sortiereSpalten, type SortierZeile } from './spaltenSortierung.js';
-import { abweichendeTage, gleicheTage, bereichTage, fensterTage, presetTage, regelfahrten, sondertage, tagesgruppen, type TagesgruppeIntern, type Zeitfenster } from './tagesauswahl.js';
+import { abweichendeTage, einzeltage, gleicheTage, bereichTage, fensterTage, presetTage, regelfahrten, sondertage, tagesgruppen, type TagesgruppeIntern, type Zeitfenster } from './tagesauswahl.js';
 import { ordneZu, type HaltDerFahrt, type Platz } from './zuordnung.js';
 import { nurWoSchneller } from './schneller.js';
 import { aufKalendertag, fasseZusammen, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
@@ -385,7 +385,7 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
   const hatLinien = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='linien'").get() !== undefined;
   const sqlLinie = hatLinien ? db.prepare('SELECT verkehrsmittel, name, unternehmen, farbe, textfarbe FROM linien WHERE linie_id = ?') : null;
   /** So viele Gruppen abweichender Tage nennt eine Tabelle zur Direktwahl. */
-const ABWEICHENDE_TAGE = 6;
+const ABWEICHENDE_TAGE = 12;
 
 const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 
@@ -876,11 +876,16 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           mitSondertagen = true;
         }
       }
-      const abweichend = abweichendeTage(g.spalten, [
+      const jeArt = [
         ...(arten.geteilt ? [arten['mo-fr-schule'], arten['mo-fr-ferien']] : [arten['mo-fr']]),
         arten.sa,
         arten.so,
-      ], meta.von);
+      ];
+      let abweichend = abweichendeTage(g.spalten, jeArt, meta.von);
+      // Dazu jeder Tag, dessen Fahrplan es nur an ihm gibt: Er ist einzeln wählbar und steht nicht als Fußnote
+      // in seiner Tagesart. Nur solange die Direktwahl alle fasst; sonst bliebe ein Teil ohne Knopf und ohne Fußnote.
+      const mitEinzelnen = [...new Set([...abweichend, ...einzeltage(g.spalten, jeArt)])].sort((a, b) => a - b);
+      if (mitEinzelnen.length > abweichend.length && gleicheTage(g.spalten, mitEinzelnen).length <= ABWEICHENDE_TAGE) abweichend = mitEinzelnen;
 
       let sonder: number[] = [];
       if (mitSondertagen) {
@@ -1051,6 +1056,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       text: x.text,
       anzahl: x.tage.length,
       beispielTag: datumAusIndex(meta.von, x.tage[0]),
+      tage: x.tage.map((i) => datumAusIndex(meta.von, i)),
     }));
   }
 

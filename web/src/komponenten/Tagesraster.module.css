@@ -1,0 +1,145 @@
+.ganz {
+  flex-basis: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rahmen {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.raster {
+  --kante-hell: rgba(255, 255, 255, 0.55);
+  --kante-dunkel: rgba(0, 0, 0, 0.32);
+  --monatsgrenze: 2px solid rgba(0, 0, 0, 0.3);
+  --feld: 1.5rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.raster td {
+  padding: 0;
+  min-width: var(--feld);
+  height: var(--feld);
+}
+
+.monat {
+  padding: 0 2px 2px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--tinte-leise);
+  white-space: nowrap;
+  border-left: var(--monatsgrenze);
+}
+
+.ecke,
+.wochentag {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--papier);
+}
+
+.wochentag {
+  padding: 0 6px 0 0;
+  text-align: left;
+  font-weight: 600;
+  color: var(--tinte-leise);
+}
+
+.monatOben {
+  border-top: var(--monatsgrenze);
+}
+
+.monatLinks {
+  border-left: var(--monatsgrenze);
+}
+
+.tag,
+.ohne {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--feld);
+  font: inherit;
+}
+
+.tag {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  border-style: solid;
+  border-width: 2px;
+  border-color: var(--oben) var(--rechts) var(--unten) var(--links);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+.schwebt {
+  filter: brightness(1.09);
+}
+
+/* Gewählt: eingedrückt und fett, damit die Gruppe unter vielen Farben auffällt. */
+.tag[aria-pressed='true'] {
+  border-color: rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.tag:focus-visible {
+  outline: 2px solid var(--tinte);
+  outline-offset: -1px;
+}
+
+.ohne {
+  border: 1px solid var(--linie-fein);
+  border-radius: 4px;
+  color: var(--tinte-leise);
+}
+
+/* Auf Tippgeräten größere Felder */
+@media (pointer: coarse) {
+  .raster {
+    --feld: 2rem;
+    font-size: 0.8rem;
+  }
+}
+
+.gewaehlt {
+  list-style: none;
+  margin: var(--raum-2) 0 0;
+  padding: 0;
+  font-size: 0.875rem;
+}
+
+.gewaehlt li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--raum-2);
+  padding: 1px 0;
+}
+
+.farbfeld {
+  flex: none;
+  align-self: center;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid var(--tinte-leise);
+  border-radius: 2px;
+}
+
+.text {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.anzahl {
+  color: var(--tinte-leise);
+  white-space: nowrap;
+}

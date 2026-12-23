@@ -9,6 +9,7 @@ import { ApiFehler } from "../api";
 import { formatLaufend, parseLaufend } from "../laufend";
 import { formatDatum, heuteIso, tagKurz, tagPlus } from "../zeit";
 import { KuerzelLegende } from "./KuerzelLegende";
+import { Tagesraster } from "./Tagesraster";
 import stil from "./Tagesauswahl.module.css";
 
 const TAGESART_NAME: Record<Tagesart, string> = {
@@ -252,35 +253,32 @@ export function Tagesauswahl({
 
       {offen === "laufend" && (
         <form
-          className={stil.feld}
+          className={`${stil.feld} ${stil.zeile}`}
           onSubmit={(e) => {
             e.preventDefault();
             if (sprung) onChange(formatLaufend(sprung));
           }}
         >
-          <label>
-            Springen zu
-            <input
-              type="date"
-              required
-              value={sprung}
-              min={feed?.von}
-              max={feed?.bis}
-              onChange={(e) => setSprung(e.target.value)}
-            />
-          </label>
-          <div className={stil.aktionen}>
-            <button type="submit" className={stil.haupt}>
-              Springen
-            </button>
-            <button
-              type="button"
-              className={stil.neben}
-              onClick={() => onChange("laufend")}
-            >
-              Jetzt
-            </button>
-          </div>
+          {/* Eine Zeile: Das Feld erklärt sich über den Knopf daneben. */}
+          <input
+            type="date"
+            required
+            aria-label="Springen zu"
+            value={sprung}
+            min={feed?.von}
+            max={feed?.bis}
+            onChange={(e) => setSprung(e.target.value)}
+          />
+          <button type="submit" className={stil.haupt}>
+            Springen
+          </button>
+          <button
+            type="button"
+            className={stil.neben}
+            onClick={() => onChange("laufend")}
+          >
+            Jetzt
+          </button>
         </form>
       )}
 
@@ -317,7 +315,7 @@ export function Tagesauswahl({
 
       {offen === "erweitert" && (
         <form
-          className={stil.feld}
+          className={`${stil.feld} ${stil.dicht}`}
           onSubmit={(e) => {
             e.preventDefault();
             if (waehlbar.length > 0) waehle(`g:${waehlbar.join(",")}`);
@@ -355,10 +353,6 @@ export function Tagesauswahl({
               </span>
             </span>
           </label>
-          <p className={stil.erklaerung}>
-            Tage mit gleichem Fahrplan auf dieser Linie sind zu Gruppen
-            zusammengefasst. Wählen Sie eine oder mehrere Gruppen.
-          </p>
           {gruppenFehler && <p className={stil.fehler}>{gruppenFehler}</p>}
           {!gruppen && !gruppenFehler && (
             <p className={stil.erklaerung}>Tagesgruppen werden geladen …</p>
@@ -370,34 +364,22 @@ export function Tagesauswahl({
           )}
           {gruppen && gruppen.length > 0 && (
             <>
-              <ul className={stil.gruppen}>
-                {gruppen.map((g) => (
-                  <li key={g.id}>
-                    <label className={stil.gruppe}>
-                      <input
-                        type="checkbox"
-                        checked={gewaehlt.includes(g.id)}
-                        onChange={(e) =>
-                          setGewaehlt(
-                            e.target.checked
-                              ? [...gewaehlt, g.id]
-                              : gewaehlt.filter((id) => id !== g.id),
-                          )
-                        }
-                      />
-                      <span>
-                        <span className={stil.gruppenText}>{g.text}</span>
-                        <span className={stil.gruppenInfo}>
-                          {g.anzahl === 1
-                            ? formatDatum(g.beispielTag)
-                            : `${g.anzahl} Tage, erstmals ${formatDatum(g.beispielTag)}`}
-                        </span>
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-              <KuerzelLegende />
+              <p className={stil.erklaerung}>
+                Tage gleicher Farbe haben denselben Fahrplan. Ein Tag wählt
+                seine Gruppe, auch mehrere.
+              </p>
+              <Tagesraster
+                gruppen={gruppen}
+                gewaehlt={waehlbar}
+                onUmschalten={(id) =>
+                  setGewaehlt(
+                    waehlbar.includes(id)
+                      ? waehlbar.filter((x) => x !== id)
+                      : [...waehlbar, id],
+                  )
+                }
+              />
+              {waehlbar.length > 0 && <KuerzelLegende />}
               <div className={stil.aktionen}>
                 <button
                   type="submit"

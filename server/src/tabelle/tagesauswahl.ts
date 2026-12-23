@@ -72,6 +72,37 @@ export function abweichendeTage(spalten: RohSpalte[], arten: number[][], feedVon
   return abweichendJeArt(spalten, arten, (i) => (wt + i) % 7);
 }
 
+/**
+ * Tage, deren Fahrtenbild es unter den übergebenen nur an diesem einen Tag gibt (z. B. ein Bautag).
+ * Ein Tag ohne Fahrten zählt nicht, und eine Tagesart, in der mehr als ein Viertel der Tage einzeln wäre, auch nicht.
+ */
+export function einzeltage(spalten: RohSpalte[], arten: number[][]): number[] {
+  const tage = arten.flat();
+  if (tage.length === 0) return [];
+  // Zwei Streuwerte je Tag statt einer Zeichenkette über alle Spalten
+  const a = new Int32Array(tage.length);
+  const b = new Int32Array(tage.length);
+  for (let s = 0; s < spalten.length; s++) {
+    const faehrt = spalten[s].tage;
+    for (let t = 0; t < tage.length; t++) {
+      if (!faehrt[tage[t]]) continue;
+      a[t] = (Math.imul(a[t], 31) + s + 1) | 0;
+      b[t] = (Math.imul(b[t], 1_000_003) ^ (s + 7)) | 0;
+    }
+  }
+  const anzahl = new Map<string, number>();
+  const bild = (t: number) => `${a[t]},${b[t]}`;
+  for (let t = 0; t < tage.length; t++) anzahl.set(bild(t), (anzahl.get(bild(t)) ?? 0) + 1);
+  const einzeln = new Set(tage.filter((_, t) => (a[t] !== 0 || b[t] !== 0) && anzahl.get(bild(t)) === 1));
+  // Ist mehr als ein Viertel einer Tagesart einzeln, gibt es kein einheitliches Bild, von dem die Tage abwichen.
+  return arten
+    .flatMap((art) => {
+      const hier = art.filter((i) => einzeln.has(i));
+      return hier.length * 4 > art.length ? [] : hier;
+    })
+    .sort((x, y) => x - y);
+}
+
 /** Legt Tage mit gleichem Fahrtenbild zusammen (z. B. 24.12. und 31.12.); Reihenfolge nach dem ersten Tag. */
 export function gleicheTage(spalten: RohSpalte[], tage: number[]): number[][] {
   const jeBild = new Map<string, number[]>();
