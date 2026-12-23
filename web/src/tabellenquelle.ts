@@ -13,6 +13,11 @@ export interface Tabellenquelle {
   eltern?: string;
   /** Adresse der Gegenrichtung, wenn sie nicht aus der Tabelle selbst hervorgeht. */
   gegenrichtung?: string;
+  /**
+   * Quelle der Gegenrichtung für den Bildfahrplan (null: es gibt keine). Fehlt die Angabe, nennt die Tabelle selbst
+   * ihre Gegenrichtung auf dem Server (`vorlage.gegenrichtungId`).
+   */
+  gegenQuelle?: () => Promise<Tabellenquelle | null>;
   /** Adresse, unter der sich die Vorlage dieser Tabelle ändern lässt. */
   bearbeiten?: string;
   /** `alleZeilen`: auch Zeilen, an denen an diesen Tagen keine Fahrt hält (für die fortlaufende Ansicht). */
@@ -30,13 +35,15 @@ export function serverQuelle(vorlageId: string): Tabellenquelle {
 }
 
 /** Eigene Tabelle: Die Vorlage liegt im Browser und geht bei jeder Berechnung mit. */
-export function freieQuelle(id: string, vorlage: Roh, o: { gegenrichtung?: string } = {}): Tabellenquelle {
+export function freieQuelle(id: string, vorlage: Roh, o: { gegenrichtung?: string; gegenQuelle?: () => Promise<Tabellenquelle | null> } = {}): Tabellenquelle {
   return {
     schluessel: `eigene:${id}`,
     pfad: `/eigene/${encodeURIComponent(id)}`,
     eltern: '/eigene',
     bearbeiten: `/eigene/${encodeURIComponent(id)}/bearbeiten`,
     gegenrichtung: o.gegenrichtung,
+    // Die berechnete Tabelle einer eigenen Vorlage nennt keine Gegenrichtung.
+    gegenQuelle: o.gegenQuelle ?? (() => Promise.resolve(null)),
     tabelle: (tage, betrieb, vergangen, signal, alleZeilen) => rechneTabelle(vorlage, tage, { betrieb, vergangen, alleZeilen }, signal),
     tagesgruppen: (vergangen) => rechneTagesgruppen(vorlage, vergangen),
   };

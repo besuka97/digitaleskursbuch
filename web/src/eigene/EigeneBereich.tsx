@@ -10,9 +10,10 @@ import { JsonDialog } from '../editor/JsonDialog';
 import { kopf, leereVorlage, type Roh } from '../editor/modell';
 import { Hinweis } from '../komponenten/Hinweis';
 import { Kopf } from '../komponenten/Kopf';
+import { Signete } from '../komponenten/Signete';
 import { TabellenAnsicht } from '../seiten/TabelleSeite';
 import { useSeitentitel } from '../seitentitel';
-import { freieQuelle } from '../tabellenquelle';
+import { freieQuelle, serverQuelle } from '../tabellenquelle';
 import stil from './Eigene.module.css';
 
 const ablage = browserAblage();
@@ -109,7 +110,7 @@ function Liste() {
             {eintraege.map((e) => (
               <li key={e.id}>
                 <Link className={stil.titel} to={ablage.pfadTabelle(e.id)}>
-                  {e.titel}
+                  {e.linien && e.linien.length > 0 && <Signete linien={e.linien} max={8} />} {e.titel}
                 </Link>
                 <Link to={ablage.pfadEditor(e.id)} aria-label={`${e.titel} bearbeiten`}>
                   Bearbeiten
@@ -188,7 +189,19 @@ function Ansicht() {
     if (!vorlage) return null;
     // Die Gegenrichtung einer eigenen Tabelle ist wieder eine eigene Tabelle dieses Geräts.
     const gegen = kopf(vorlage).gegenrichtungId;
-    return freieQuelle(id, vorlage, { gegenrichtung: gegen && eigeneKennungen().includes(gegen) ? ablage.pfadTabelle(gegen) : undefined });
+    const eigen = !!gegen && eigeneKennungen().includes(gegen);
+    return freieQuelle(id, vorlage, {
+      gegenrichtung: eigen ? ablage.pfadTabelle(gegen!) : undefined,
+      // Für den Bildfahrplan: die eigene Gegenrichtung, sonst die des Servers.
+      gegenQuelle: async () => {
+        if (!gegen) return null;
+        if (!eigen) return serverQuelle(gegen);
+        return ablage.lade(gegen).then(
+          (g) => freieQuelle(gegen, g.vorlage),
+          () => null,
+        );
+      },
+    });
   }, [id, vorlage]);
 
   if (vorlage === undefined) return null;

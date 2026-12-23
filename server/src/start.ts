@@ -29,6 +29,11 @@ async function main(): Promise<void> {
   // Zuerst, damit ein zu kurzes Passwort nicht erst nach einem langen Import auffällt.
   const passwort = lesePasswort(process.env.ADMIN_PASSWORT);
   const proxyVertrauen = process.env.PROXY_VERTRAUEN === '1';
+  // Entwicklung: Anfragen vom eigenen Rechner sind ohne Anmeldung in der Verwaltung. Hinter einem Proxy kämen alle
+  // Anfragen vom eigenen Rechner – dort wäre die Verwaltung für jeden offen.
+  const adminOffen = process.env.ADMIN_OFFEN === '1';
+  if (adminOffen && proxyVertrauen) throw new Error('ADMIN_OFFEN=1 und PROXY_VERTRAUEN=1 schließen sich aus: Hinter einem Proxy stünde die Verwaltung jedem offen.');
+  if (adminOffen && !passwort) throw new Error('ADMIN_OFFEN=1 braucht ADMIN_PASSWORT: Wer nicht vom eigenen Rechner kommt, meldet sich weiter damit an.');
 
   const fahrtenRoh = process.env.EIGENE_TABELLEN_FAHRTEN;
   const fahrtenGrenze = fahrtenRoh === undefined || fahrtenRoh === '' ? FAHRTENGRENZE_VORGABE : Number(fahrtenRoh);
@@ -84,7 +89,7 @@ async function main(): Promise<void> {
   const importProzess = prozessLauf({ speicherMb: importSpeicherMb });
   const betrieb = baueBetrieb({
     daten, feiertagsGebiet: gebiet, regelnAus, meldungen,
-    zugang: passwort ? erstelleZugang({ passwort }) : null,
+    zugang: passwort ? erstelleZugang({ passwort, offenFuerLokal: adminOffen }) : null,
     importLauf: importProzess,
     katalog: erstelleKatalog(),
     einstellungen: {
@@ -102,6 +107,7 @@ async function main(): Promise<void> {
   melde(`Kursbuch läuft auf http://localhost:${port}  (${betrieb.betriebsart()})`);
   melde(eigeneTabellen.an ? 'Eigene Tabellen für Fahrgäste eingeschaltet' : 'Eigene Tabellen für Fahrgäste abgeschaltet (EIGENE_TABELLEN=0)');
   melde(passwort ? 'Verwaltung eingeschaltet (/admin)' : 'Verwaltung nicht eingerichtet (ADMIN_PASSWORT fehlt)');
+  if (adminOffen) melde('ACHTUNG: ADMIN_OFFEN=1 – vom eigenen Rechner ist die Verwaltung ohne Anmeldung offen. Nur für die Entwicklung.');
   if (!existsSync(webOrdner)) melde(`Hinweis: Oberfläche nicht gebaut (${webOrdner} fehlt). Für die Entwicklung: npm run dev`);
 
   const beenden = () => {

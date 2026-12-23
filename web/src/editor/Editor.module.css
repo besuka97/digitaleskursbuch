@@ -703,3 +703,9 @@ button.haltname {
     padding: var(--raum-2);
   }
 }
+
+/* Ein Link, der wie die Knöpfe der Leiste aussieht. */
+.knopfLink {
+  text-decoration: none;
+  white-space: nowrap;
+}

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeAll, expect, test } from 'vitest';
 import { linienImBaum } from '@kursbuch/shared';
@@ -38,7 +38,7 @@ const ausgeblendeteZeilen = (verzeichnis: VorlagenVerzeichnis) =>
   linienImBaum(verzeichnis.baum()).flatMap((l) => l.vorlagen).filter((z) => z.ausgeblendet);
 
 /** Legt von Hand eine Familie aus Tram 1 und dem Bus 21 derselben Verkehrsbetriebe in beiden Richtungen an. */
-function legeGesamtAn(ordner: string, linien: string[]) {
+function legeGesamtAn(ordner: string, linien: string[], routeIds?: string[]) {
   for (const [id, gegenrichtungId, halte] of [
     ['gesamt-h', 'gesamt-r', ['A', 'B', 'C', 'F', 'G']],
     ['gesamt-r', 'gesamt-h', ['G', 'F', 'C', 'B', 'A']],
@@ -53,7 +53,7 @@ function legeGesamtAn(ordner: string, linien: string[]) {
           id, identifier: '1 · 21', title: id, direction: halte[halte.length - 1], includedRouteTypes: ['0'],
           routeSections: [{ id: 's', name: 'Hauptstrecke', indentationLevel: 0, rows }],
         },
-        kursbuch: { art: 'familie', linien, linie: linien[0], verkehrsmittel: 'tram', gegenrichtungId },
+        kursbuch: { art: 'familie', linien, linie: linien[0], verkehrsmittel: 'tram', gegenrichtungId, ...(routeIds ? { routeIds } : {}) },
       }),
     );
   }
@@ -226,4 +226,18 @@ test('von Hand eingetragene Schalter und Freigaben wirken ohne Neustart', async 
   await expect.poll(() => verzeichnis.eintrag('gesamt-h'), { timeout: 4000 }).toBeUndefined();
   writeFileSync(pfad, JSON.stringify({ gesperrt: [], erstNachFreigabe: ['familie'], freigegeben: ['gesamt-h'] }));
   await expect.poll(() => verzeichnis.eintrag('gesamt-h'), { timeout: 4000 }).toBeDefined();
+});
+
+test('Linienfamilie zeigt auch das Signet einer gewählten Linie, die keine eigene Tabelle hat', () => {
+  const { ordner, verzeichnis, v } = bereiteVor();
+  const firma = { unternehmen: 'Verkehrsbetriebe A', ...seite };
+  const bus = verzeichnis.linien({ ...firma, verkehrsmittel: 'bus' }).linien[0];
+  const tram = verzeichnis.eintrag(v)!;
+  const busRouten = verzeichnis.eintrag(bus.vorlagen[0].id)!.routen;
+  for (const x of bus.vorlagen) rmSync(verzeichnis.eintrag(x.id)!.pfad);
+  legeGesamtAn(ordner, [tram.linie], [...tram.routen, ...busRouten]);
+  verzeichnis.neuEinlesen();
+
+  const familie = verzeichnis.linien(firma).linien.find((l) => l.familie)!;
+  expect(familie.familie!.map((l) => `${l.verkehrsmittel} ${l.name}`)).toEqual(['tram 1', `bus ${bus.name}`]);
 });

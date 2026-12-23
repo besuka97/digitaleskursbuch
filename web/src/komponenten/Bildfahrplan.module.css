@@ -1,0 +1,227 @@
+.block {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.rahmen {
+  position: relative;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  background: var(--papier);
+  border-top: 1px solid var(--linie-fein);
+  overscroll-behavior: contain;
+  /* Die fortlaufende Ansicht hält ihren Ausschnitt selbst fest. */
+  overflow-anchor: none;
+}
+
+/* Vier Felder: Ecke, zwei Leisten, Zeichenfläche. Die Leisten spannen über das ganze Raster, damit sie beim
+   Schieben über die ganze Länge stehen bleiben (ein festes Element bleibt nur innerhalb seines Feldes stehen). */
+.inhalt {
+  display: grid;
+  width: max-content;
+}
+
+.flaeche {
+  grid-area: 2 / 2;
+  position: relative;
+}
+
+.flaeche svg {
+  display: block;
+  color: var(--tinte);
+}
+
+.leiste {
+  position: sticky;
+  z-index: 2;
+  background: var(--papier);
+  font-family: var(--schrift-schmal);
+  font-size: 0.8125rem;
+  color: var(--tinte);
+  overflow: hidden;
+}
+
+.oben {
+  grid-area: 1 / 2 / -1 / 3;
+  align-self: start;
+  top: 0;
+  border-bottom: 1px solid var(--tinte-leise);
+}
+
+.seitlich {
+  grid-area: 2 / 1 / 3 / -1;
+  justify-self: start;
+  left: 0;
+  border-right: 1px solid var(--tinte-leise);
+}
+
+.ecke {
+  grid-area: 1 / 1 / -1 / -1;
+  align-self: start;
+  justify-self: start;
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  background: var(--papier);
+  border-right: 1px solid var(--tinte-leise);
+  border-bottom: 1px solid var(--tinte-leise);
+}
+
+/* Haltenamen neben der Fläche (Zeit waagrecht). */
+.name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 0 0.5rem;
+  transform: translateY(-50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+/* Haltenamen über der Fläche, schräg gestellt (Zeit senkrecht). */
+.nameSchraeg {
+  position: absolute;
+  bottom: 4px;
+  max-width: 8.5rem;
+  transform-origin: 0 100%;
+  transform: translateX(0.3rem) rotate(-58deg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.uhr {
+  position: absolute;
+  font-variant-numeric: tabular-nums;
+  color: var(--tinte-leise);
+  white-space: nowrap;
+}
+
+.oben .uhr {
+  bottom: 2px;
+  padding-left: 3px;
+}
+
+.seitlich .uhr {
+  right: 5px;
+  padding-top: 1px;
+}
+
+.uhrTag {
+  color: var(--tinte);
+  font-weight: 700;
+}
+
+.fein {
+  fill: none;
+  stroke: var(--linie-fein);
+  stroke-width: 0.5;
+}
+
+.haltLinie {
+  fill: none;
+  stroke: var(--linie-fein);
+  stroke-width: 1;
+}
+
+.stunde {
+  fill: none;
+  stroke: var(--tinte-leise);
+  stroke-width: 0.75;
+  opacity: 0.6;
+}
+
+.tag {
+  fill: none;
+  stroke: var(--tinte);
+  stroke-width: 1.5;
+}
+
+.fahrt {
+  cursor: pointer;
+}
+
+.tipp {
+  position: fixed;
+  z-index: 20;
+  max-width: min(22rem, calc(100vw - 12px));
+  padding: var(--raum-1) var(--raum-2);
+  border-radius: 0.25rem;
+  background: var(--tinte);
+  color: var(--papier);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+.tippWahl {
+  pointer-events: auto;
+  padding: 0;
+}
+
+.tippWahl button {
+  padding: var(--raum-2) var(--raum-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Anfang und Ende der fortlaufenden Zeitachse: wird geladen, Fehler oder Sprung. */
+.rand {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--raum-2);
+  max-width: 14rem;
+  padding: var(--raum-2) var(--raum-3);
+  border: 1px solid var(--linie-fein);
+  border-radius: var(--rund);
+  background: var(--papier);
+  color: var(--tinte-leise);
+  font-size: 0.875rem;
+}
+
+.rand button {
+  padding: var(--raum-2);
+  border: 1px solid var(--tinte);
+  border-radius: var(--rund);
+  background: none;
+  color: var(--tinte);
+  font: inherit;
+  cursor: pointer;
+}
+
+.randSenkrecht {
+  left: 0.5rem;
+}
+
+.randWaagrecht {
+  top: 0.5rem;
+}
+
+.randSenkrecht.randAnfang {
+  top: 0.5rem;
+}
+
+.randSenkrecht.randEnde {
+  bottom: 0.5rem;
+}
+
+.randWaagrecht.randAnfang {
+  left: 0.5rem;
+}
+
+.randWaagrecht.randEnde {
+  right: 0.5rem;
+}

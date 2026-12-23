@@ -4,10 +4,12 @@ import type { VorlagenAuskunft } from '@kursbuch/shared';
 import { ApiFehler } from '../api';
 import { StandVeraltet, type Ablage } from './ablage';
 import { ladeAuskunft, ladeVorlage } from './editorApi';
+import { signeteDer } from './signete';
 import { JsonDialog } from './JsonDialog';
 import { Kopfdaten } from './Kopfdaten';
 import type { EditorKontext, HaltName } from './kontext';
 import { Linienwahl } from './Linienwahl';
+import { eigeneKennungen } from './eigeneKennungen';
 import { abschnitte, gegenrichtung, haltzeilen, kopf, kopieVon, leereVorlage, setzeGegenrichtung, setzeKopf, type Roh } from './modell';
 import { useVerlauf } from './verlauf';
 import { Vorschau } from './Vorschau';
@@ -139,6 +141,15 @@ export default function Editor({ ablage, id, von = null }: Props) {
   );
   const k: EditorKontext = { vorlage, aendere, rueckgaengig: verlauf.zurueck, auskunft, namen, merkeName, ablage, id };
 
+  /**
+   * Signets für die Liste der eigenen Tabellen. Die Auskunft folgt der Vorlage mit Verzögerung, darum wird sie zum
+   * Speichern frisch geholt; gelingt das nicht, gilt die zuletzt gezeigte.
+   */
+  async function signete(v: Roh) {
+    if (ablage.art !== 'browser') return undefined;
+    return signeteDer(v, await ladeAuskunft(v).catch(() => auskunft));
+  }
+
   async function speichere(ueberschreiben = false) {
     setSpeichert(true);
     setFehler(null);
@@ -146,13 +157,13 @@ export default function Editor({ ablage, id, von = null }: Props) {
     setVeraltet(false);
     try {
       if (id === null) {
-        const neu = await ablage.legeAn(vorlage);
+        const neu = await ablage.legeAn(vorlage, await signete(vorlage));
         verlauf.merkeGespeichert(vorlage);
         navigiere(ablage.pfadEditor(neu.id), { replace: true, state: { eintragenIn: uebergabe.eintragenIn } satisfies Uebergabe });
         return;
       }
       const gueltig = ueberschreiben ? (await ablage.lade(id)).stand : stand!;
-      const ergebnis = await ablage.speichere(id, vorlage, gueltig);
+      const ergebnis = await ablage.speichere(id, vorlage, gueltig, await signete(vorlage));
       setStand(ergebnis.stand);
       verlauf.merkeGespeichert(vorlage);
       setMeldung('Gespeichert.');
@@ -172,7 +183,7 @@ export default function Editor({ ablage, id, von = null }: Props) {
     setFehler(null);
     setMeldung(null);
     try {
-      const neu = await ablage.legeAn(setzeKopf(kopieVon(vorlage), { title: titel }));
+      const neu = await ablage.legeAn(setzeKopf(kopieVon(vorlage), { title: titel }), await signete(vorlage));
       verlauf.merkeGespeichert(vorlage);
       navigiere(ablage.pfadEditor(neu.id));
     } catch (f) {
@@ -237,6 +248,10 @@ export default function Editor({ ablage, id, von = null }: Props) {
   const eintraege = abschnitte(vorlage).flatMap((a) => a.zeilen).filter((z) => z.art === 'halt');
   const bekannteZeilen = auskunft && auskunft.zeilen.length === haltzeilen(vorlage).length ? auskunft.zeilen.filter((z) => !z.unbekannt).length : null;
   const titel = kopf(vorlage).titel || (id === null ? 'Neue Vorlage' : 'Ohne Titel');
+  // Die Gegenrichtung lässt sich hier bearbeiten, wenn sie in derselben Ablage liegt: bei eigenen Tabellen also nur
+  // eine eigene, nicht eine Vorlage des Servers.
+  const gegenId = geladen ? kopf(vorlage).gegenrichtungId : undefined;
+  const gegenEditor = gegenId && (ablage.art === 'admin' || eigeneKennungen().includes(gegenId)) ? ablage.pfadEditor(gegenId) : null;
   const darfSpeichern = !speichert && auskunftFehler.length === 0 && (id === null || verlauf.ungespeichert);
 
   return (
@@ -249,6 +264,11 @@ export default function Editor({ ablage, id, von = null }: Props) {
           {titel}
           {ungespeichert && <span title="Ungespeicherte Änderungen"> *</span>}
         </h1>
+        {gegenEditor && (
+          <Link to={gegenEditor} onClick={verlasse} className={`${stil.knopf} ${stil.knopfLink}`} title="Die Tabelle der Gegenrichtung bearbeiten">
+            ⇄ Gegenrichtung bearbeiten
+          </Link>
+        )}
         <span className={stil.knopfzeile}>
           <button type="button" className={stil.knopf} disabled={!verlauf.kannZurueck} onClick={verlauf.zurueck} aria-label="Rückgängig" title="Rückgängig (Strg+Z)">
             ↶

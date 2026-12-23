@@ -80,6 +80,7 @@ const ANTEIL_ENDPUNKT = 0.15;
  * - An/Ab: wo ein spürbarer Teil der Fahrten länger steht (Knoten, Anschlüsse).
  * - Trennlinie: wo viele Fahrten enden oder beginnen (Teilstrecken) und hinter einem
  *   eingeschobenen Abzweig, d. h. wo keine Fahrt von einer Zeile direkt zur nächsten fährt.
+ *   Nicht unter und nicht über einem Bahnhof mit An/Ab: Dort steht zwischen den beiden Zeilen schon eine.
  */
 export function gliedereZeilen(folge: string[], wege: LaufwegDaten[]): ZeilenGliederung[] {
   const gesamt = wege.reduce((s, w) => s + w.fahrten, 0);
@@ -107,9 +108,10 @@ export function gliedereZeilen(folge: string[], wege: LaufwegDaten[]): ZeilenGli
       }
     });
   }
+  const istGetrennt = (i: number) => i > 0 && i < folge.length - 1 && durch[i] > 0 && lang[i] / durch[i] >= ANTEIL_AUFENTHALT;
   return folge.map((bahnhof, i) => {
     const letzte = i === folge.length - 1;
-    const getrennt = i > 0 && !letzte && durch[i] > 0 && lang[i] / durch[i] >= ANTEIL_AUFENTHALT;
+    const getrennt = istGetrennt(i);
     const teilstrecke = enden[i] >= ANTEIL_ENDPUNKT * gesamt || (!letzte && beginnen[i + 1] >= ANTEIL_ENDPUNKT * gesamt);
     // Abzweig endet: Zeile i wird verlassen, Zeile i + 1 wird erreicht, aber keine Fahrt bedient beide.
     const abzweigEndet =
@@ -118,7 +120,10 @@ export function gliedereZeilen(folge: string[], wege: LaufwegDaten[]): ZeilenGli
       lagen.some((l) => l.includes(i) && l[l.length - 1] !== i) &&
       lagen.some((l) => l.includes(i + 1) && l[0] !== i + 1) &&
       !lagen.some((l) => l.includes(i) && l.includes(i + 1));
-    return { bahnhof, getrennt, trennlinie: !letzte && gesamt > 0 && (teilstrecke || abzweigEndet) };
+    // Ankunft und Abfahrt in zwei Zeilen trennt die Tabelle schon mit einer Linie: Eine zweite darunter oder
+    // unmittelbar darüber wäre zu viel.
+    const anAnAb = getrennt || istGetrennt(i + 1);
+    return { bahnhof, getrennt, trennlinie: !letzte && !anAnAb && gesamt > 0 && (teilstrecke || abzweigEndet) };
   });
 }
 

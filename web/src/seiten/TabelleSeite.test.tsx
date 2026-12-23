@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, expect, test } from 'vitest';
+import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { ADMIN_TEST_PASSWORT, bereiteAdminAppVor } from '../../../server/src/testdaten/adminApp';
 import { meldeAn } from '../admin/adminApi';
 import { verbinde } from '../admin/testhilfe';
-import { ladeLinien, ladeTabelle } from '../api';
+import { ladeLinien, ladeTabelle, ladeTagesgruppen } from '../api';
 import { App } from '../App';
 import { filtereStartZiel } from '../startZiel';
 
@@ -201,4 +201,135 @@ test('Fortlaufend: die Gegenrichtung öffnet sich an dem Tag, der gerade zu sehe
   await userEvent.setup().click(gegen);
   await waitFor(() => expect(adresse.startsWith(`/tabelle/${encodeURIComponent(gegenVon.get(mitGegen!)!)}`)).toBe(true), lang);
   await waitFor(() => expect(tagKoepfe()).toContain('2027-01-03'), lang);
+});
+
+/** Der Umschalter zum Bildfahrplan: der einzige Knopf der Titelleiste mit gedrücktem oder nicht gedrücktem Zustand. */
+const umschalter = () => within(screen.getByRole('banner')).getAllByRole('button').find((b) => b.hasAttribute('aria-pressed'))!;
+const linienImBild = (richtung: string) => document.querySelectorAll(`[data-fahrt][data-richtung="${richtung}"]`).length;
+/** Eine Tabelle mit Gegenrichtung, die werktags in beiden Richtungen fährt. */
+async function mitGegenrichtung(): Promise<{ id: string; gegen: string }> {
+  for (const id of folge) {
+    const gegen = gegenVon.get(id);
+    if (!gegen) continue;
+    if ((await ladeTabelle(id, 'mo-fr', false, false)).spalten.length > 0 && (await ladeTabelle(gegen, 'mo-fr', false, false)).spalten.length > 0) return { id, gegen };
+  }
+  throw new Error('keine Tabelle mit Gegenrichtung');
+}
+const anfragen = (spion: { mock: { calls: unknown[][] } }, id: string) =>
+  spion.mock.calls.map((c) => String(c[0] instanceof Request ? c[0].url : c[0])).filter((u) => u.includes(`/api/tabelle/${encodeURIComponent(id)}?`));
+
+test('Bildfahrplan: Der Umschalter setzt die Ansicht in die Adresse, behält die Tage und führt zurück zur Tabelle', async () => {
+  const { id } = await mitGegenrichtung();
+  render(
+    <MemoryRouter initialEntries={[`/tabelle/${id}?tage=mo-fr`]}>
+      <App />
+      <Ort />
+    </MemoryRouter>,
+  );
+  const nutzer = userEvent.setup();
+  await screen.findByRole('table', {}, lang);
+  expect(umschalter().getAttribute('aria-pressed')).toBe('false');
+  await nutzer.click(umschalter());
+  await waitFor(() => expect(linienImBild('hin')).toBeGreaterThan(0), lang);
+  const p = new URLSearchParams(adresse.split('?')[1]);
+  expect([p.get('tage'), p.get('ansicht')]).toEqual(['mo-fr', 'bild']);
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(umschalter().getAttribute('aria-pressed')).toBe('true');
+  // Beide Richtungen stehen im Bild.
+  await waitFor(() => expect(linienImBild('gegen')).toBeGreaterThan(0), lang);
+
+  // Jede Richtung lässt sich ausblenden; die letzte sichtbare auszublenden bringt die andere zurück.
+  if (!screen.queryByRole('group', { name: 'Richtungen im Bildfahrplan' })) await nutzer.click(within(screen.getByRole('banner')).getByRole('button', { expanded: false }));
+  const [knopfHin, knopfGegen] = within(screen.getByRole('group', { name: 'Richtungen im Bildfahrplan' })).getAllByRole('button');
+  await nutzer.click(knopfGegen!);
+  expect([linienImBild('hin') > 0, linienImBild('gegen')]).toEqual([true, 0]);
+  await nutzer.click(knopfHin!);
+  expect([linienImBild('hin'), linienImBild('gegen') > 0]).toEqual([0, true]);
+  expect(knopfHin!.getAttribute('aria-pressed')).toBe('false');
+
+  await nutzer.click(umschalter());
+  await screen.findByRole('table', {}, lang);
+  expect(new URLSearchParams(adresse.split('?')[1]).get('ansicht')).toBeNull();
+});
+
+test('Bildfahrplan: Die Gegenrichtung kommt mit denselben Tagen, mit Tagesgruppen gar nicht; eine unbekannte Ansicht ist die Tabelle', async () => {
+  const { id, gegen } = await mitGegenrichtung();
+  const spion = vi.spyOn(globalThis, 'fetch');
+  try {
+    const zeige = (parameter: string) =>
+      render(
+        <MemoryRouter initialEntries={[`/tabelle/${id}?${parameter}`]}>
+          <App />
+        </MemoryRouter>,
+      );
+    zeige('tage=mo-fr&ansicht=bild');
+    await waitFor(() => expect(linienImBild('gegen')).toBeGreaterThan(0), lang);
+    // „Mo–Fr“ meint auf beiden Seiten dasselbe: das, was die gezeigte Tabelle daraus gemacht hat (Schule oder Ferien).
+    const gemeint = (await ladeTabelle(id, 'mo-fr', false, false)).tage.auswahl;
+    expect(anfragen(spion, gegen).map((u) => new URL(u, 'http://x').searchParams.get('tage'))).toEqual([gemeint]);
+
+    cleanup();
+    spion.mockClear();
+    const gruppen = await ladeTagesgruppen(id, false);
+    zeige(`tage=g:${gruppen[0]!.id}&ansicht=bild`);
+    await waitFor(() => expect(linienImBild('hin')).toBeGreaterThan(0), lang);
+    expect(anfragen(spion, gegen)).toEqual([]);
+    expect(linienImBild('gegen')).toBe(0);
+
+    cleanup();
+    zeige('tage=mo-fr&ansicht=xyz');
+    await screen.findByRole('table', {}, lang);
+  } finally {
+    spion.mockRestore();
+  }
+});
+
+test('Bildfahrplan: Schlägt die Gegenrichtung fehl, steht das Bild mit einer Richtung', async () => {
+  const { id, gegen } = await mitGegenrichtung();
+  const echt = globalThis.fetch;
+  const spion = vi.spyOn(globalThis, 'fetch').mockImplementation((ziel, optionen) => {
+    const adresse = String(ziel instanceof Request ? ziel.url : ziel);
+    if (adresse.includes(`/api/tabelle/${encodeURIComponent(gegen)}?`)) return Promise.resolve(new Response(JSON.stringify({ meldung: 'kaputt' }), { status: 500 }));
+    return echt(ziel, optionen);
+  });
+  try {
+    render(
+      <MemoryRouter initialEntries={[`/tabelle/${id}?tage=mo-fr&ansicht=bild`]}>
+        <App />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(linienImBild('hin')).toBeGreaterThan(0), lang);
+    await waitFor(() => expect(anfragen(spion, gegen).length).toBeGreaterThan(0), lang);
+    expect(linienImBild('gegen')).toBe(0);
+    expect(linienImBild('hin')).toBeGreaterThan(0);
+  } finally {
+    spion.mockRestore();
+  }
+});
+
+test('Bildfahrplan fortlaufend: Beide Richtungen laden ihre Tage, die Ansicht bleibt beim Umschalten fortlaufend', async () => {
+  const { id, gegen } = await mitGegenrichtung();
+  const spion = vi.spyOn(globalThis, 'fetch');
+  render(
+    <MemoryRouter initialEntries={[`/tabelle/${id}?tage=laufend:2026-12-22&ansicht=bild`]}>
+      <App />
+      <Ort />
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(linienImBild('hin')).toBeGreaterThan(0), lang);
+  await waitFor(() => expect(linienImBild('gegen')).toBeGreaterThan(0), lang);
+  // Die Gegenrichtung folgt den Tagen der gezeigten Richtung, auch denen, die diese später nachlädt.
+  // Ans Ende schieben: Die gezeigte Richtung lädt den nächsten Tag.
+  const rahmen = document.querySelector('[data-zeitachse]')!;
+  rahmen.scrollTop = 10_000_000;
+  fireEvent.scroll(rahmen);
+  const tageVon = (vorlage: string) => [...new Set(anfragen(spion, vorlage).map((u) => new URL(u, 'http://x').searchParams.get('tage')))].sort();
+  await waitFor(() => {
+    expect(tageVon(id).length).toBeGreaterThan(1);
+    expect(tageVon(gegen)).toEqual(tageVon(id));
+  }, lang);
+  spion.mockRestore();
+  await userEvent.setup().click(umschalter());
+  await screen.findByRole('table', {}, lang);
+  expect(new URLSearchParams(adresse.split('?')[1]).get('tage')).toMatch(/^laufend:/);
 });

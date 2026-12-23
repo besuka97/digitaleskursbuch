@@ -34,3 +34,21 @@ Zusatzzeilen bei Bedarf: Zugnummer sowie „kommt von / weiter nach“ für Star
 und Ziel außerhalb der Tabelle und für Durchbindungen (gleicher Umlauf; im
 Fern- und Regionalverkehr und bei der S-Bahn auch gleiche Zugnummer am selben
 Bahnhof).
+
+## Bildfahrplan
+
+Auf der Tabellenseite schaltet der Knopf neben der Gegenrichtung zum Bildfahrplan um (`ansicht=bild` in der Adresse).
+Er zeichnet jede Fahrt als Linie über Zeit und Strecke, die gezeigte Tabelle und ihre Gegenrichtung in einem Bild.
+Die Verkehrstage wählt man wie in der Tabelle; fortlaufend läuft die Zeit über Mitternacht weiter und lädt Tage nach.
+
+- Das Bild entsteht im Browser aus den Tabellen beider Richtungen (`web/src/bild.ts`); der Server kennt es nicht.
+- Die Halte stehen in der Reihenfolge der gezeigten Tabelle. Ankunft und Abfahrt desselben Halts sind ein Halt.
+- Die Halte der Gegenrichtung werden über ihren Namen zugeordnet, in umgekehrter Reihenfolge und je Fahrt: Steht
+  ein Bahnhof mehrmals in der Tabelle (Äste, Schleifen), entscheidet der Laufweg, welcher gemeint ist. Halte, die
+  nur die Gegenrichtung kennt, fehlen im Bild.
+- Die Tabelle kennt keine Entfernungen: Der Abstand zweier Halte folgt der mittleren Fahrzeit zwischen ihnen.
+  Fortlaufend steht er je Sprung fest, damit die Halte beim Nachladen nicht springen.
+- Tagesgruppen gehören zu einer Tabelle; mit ihnen zeigt das Bild nur die gezeigte Richtung.
+- Die Zeit läuft senkrecht (Vorgabe) oder waagrecht; die Wahl bleibt auf dem Gerät gespeichert, ebenso die
+  beiden Maßstäbe für Zeit und Strecke (je 12,5 % bis 800 %).
+- Gestrichelte Linien fahren nicht an allen gewählten Tagen. Ein Klick auf eine Linie zeigt die Fahrt.

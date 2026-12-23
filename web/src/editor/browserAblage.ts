@@ -1,3 +1,4 @@
+import type { LinienSignet } from '@kursbuch/shared';
 import { ApiFehler } from '../api';
 import { StandVeraltet, type Ablage } from './ablage';
 import { inUmschlag, kopf, type Roh } from './modell';
@@ -10,6 +11,8 @@ interface Eintrag {
   vorlage: Roh;
   /** ISO-Zeitstempel; dient zugleich als Stand. */
   geaendertAm: string;
+  /** Signets der Linien vom letzten Speichern im Editor: Die Liste zeigt sie, ohne den Server zu fragen. */
+  linien?: LinienSignet[];
 }
 
 export type BrowserAblage = Ablage & {
@@ -31,17 +34,17 @@ export function browserAblage(speicher?: Storage): BrowserAblage {
     try {
       const roh = JSON.parse(s?.getItem(EIGENE_PRAEFIX + id) ?? 'null') as Partial<Eintrag> | null;
       if (!roh || typeof roh.geaendertAm !== 'string') return null;
-      return { vorlage: inUmschlag(roh.vorlage), geaendertAm: roh.geaendertAm };
+      return { vorlage: inUmschlag(roh.vorlage), geaendertAm: roh.geaendertAm, ...(Array.isArray(roh.linien) ? { linien: roh.linien } : {}) };
     } catch {
       return null;
     }
   };
-  const schreibe = (id: string, vorlage: Roh): string => {
+  const schreibe = (id: string, vorlage: Roh, linien?: LinienSignet[]): string => {
     // Zwei Speicherungen in derselben Millisekunde sollen sich trotzdem unterscheiden.
     const geaendertAm = `${new Date().toISOString()}#${crypto.randomUUID().slice(0, 8)}`;
     try {
       if (!s) throw new Error('kein Speicher');
-      s.setItem(EIGENE_PRAEFIX + id, JSON.stringify({ vorlage, geaendertAm } satisfies Eintrag));
+      s.setItem(EIGENE_PRAEFIX + id, JSON.stringify({ vorlage, geaendertAm, ...(linien ? { linien } : {}) } satisfies Eintrag));
     } catch {
       throw new ApiFehler('Der Browser lässt das Speichern nicht zu. Die Tabelle lässt sich über die JSON-Ansicht sichern.', 0);
     }
@@ -67,7 +70,7 @@ export function browserAblage(speicher?: Storage): BrowserAblage {
       }
     },
     async liste() {
-      const eintraege: { id: string; titel: string; geaendertAm: string }[] = [];
+      const eintraege: { id: string; titel: string; geaendertAm: string; linien?: LinienSignet[] }[] = [];
       unlesbar = 0;
       unlesbare = [];
       for (const id of eigeneKennungen(s ?? undefined)) {
@@ -76,25 +79,26 @@ export function browserAblage(speicher?: Storage): BrowserAblage {
           unlesbar++;
           unlesbare.push({ id, text: s?.getItem(EIGENE_PRAEFIX + id) ?? '' });
         }
-        else eintraege.push({ id, titel: kopf(e.vorlage).titel || 'Ohne Titel', geaendertAm: e.geaendertAm });
+        else eintraege.push({ id, titel: kopf(e.vorlage).titel || 'Ohne Titel', geaendertAm: e.geaendertAm, linien: e.linien });
       }
       // Zuletzt Geändertes zuerst
       eintraege.sort((a, b) => (a.geaendertAm < b.geaendertAm ? 1 : -1));
-      return eintraege.map(({ id, titel }) => ({ id, titel }));
+      return eintraege.map(({ id, titel, linien }) => ({ id, titel, ...(linien ? { linien } : {}) }));
     },
     async lade(id) {
       const e = lies(id);
       if (!e) throw new ApiFehler('Diese Tabelle gibt es auf diesem Gerät nicht.', 404);
       return { vorlage: e.vorlage, stand: e.geaendertAm };
     },
-    async speichere(id, vorlage, stand) {
+    async speichere(id, vorlage, stand, linien) {
       // In einem anderen Fenster geändert oder gelöscht?
-      if (lies(id)?.geaendertAm !== stand) throw new StandVeraltet();
-      return { stand: schreibe(id, vorlage) };
+      const bisher = lies(id);
+      if (bisher?.geaendertAm !== stand) throw new StandVeraltet();
+      return { stand: schreibe(id, vorlage, linien ?? bisher.linien) };
     },
-    async legeAn(vorlage) {
+    async legeAn(vorlage, linien) {
       const id = crypto.randomUUID();
-      return { id, stand: schreibe(id, vorlage) };
+      return { id, stand: schreibe(id, vorlage, linien) };
     },
     async loesche(id) {
       s?.removeItem(EIGENE_PRAEFIX + id);

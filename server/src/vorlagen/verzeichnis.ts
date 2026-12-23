@@ -391,6 +391,10 @@ export function oeffneVerzeichnis(
       letzterJeRoute.set(t.route_id, Math.max(letzterJeRoute.get(t.route_id) ?? -1, letzterJeDienst.get(t.service_id) ?? -1));
     }
   }
+  // Tabellen, die in Datenbanken aus älteren Importen fehlen können.
+  const hatLinien = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='linien'").get() !== undefined;
+  const sqlLinieDerRoute = hatLinien ? db.prepare('SELECT linie_id FROM routes WHERE route_id = ?').pluck() : null;
+  const sqlLinie = hatLinien ? db.prepare('SELECT verkehrsmittel, name, unternehmen, farbe, textfarbe FROM linien WHERE linie_id = ?') : null;
   const feed = feedMeta(db);
   const landVonUnternehmen = laenderDerUnternehmen(db, feed.feeds);
   const landJeKennung = new Map(feed.feeds.map((f) => [f.kennung, landVon(f)]));
@@ -553,6 +557,12 @@ export function oeffneVerzeichnis(
       if (e.linie && !linieVonSchluessel.has(e.linie)) linieVonSchluessel.set(e.linie, l);
     }
 
+    const jeRoute = new Map<string, string>();
+    for (const e of gelesen.values()) {
+      if (e.art !== 'linie' || !e.linie) continue;
+      for (const r of e.routen) if (!jeRoute.has(r)) jeRoute.set(r, e.linie);
+    }
+
     // Gesamttabellen: beteiligte Linien suchen und je Linie die Vorlage gleicher Richtung bestimmen.
     // Die Endung -h/-r sagt zwischen Linien nichts; maßgeblich ist, welche Haltfolge besser passt.
     const alleGesamt: Gesamt[] = [];
@@ -588,6 +598,22 @@ export function oeffneVerzeichnis(
           if (liste) liste.push({ g, treffer: beste.treffer });
           else jeVorlage.set(beste.id, [{ g, treffer: beste.treffer }]);
         }
+      }
+      // Gewählte Linien ohne eigene Tabelle gehören trotzdem dazu: mit Signet, aber ohne Verweis.
+      const gesehen = new Set<number>();
+      for (const route of e.routen) {
+        const schluessel = jeRoute.get(route);
+        if (schluessel && linieVonSchluessel.has(schluessel)) continue;
+        const linieId = (sqlLinieDerRoute?.get(route) as number | null | undefined) ?? null;
+        if (linieId === null || gesehen.has(linieId)) continue;
+        gesehen.add(linieId);
+        const l = sqlLinie?.get(linieId) as { verkehrsmittel: VerkehrsmittelId; name: string; unternehmen: string | null; farbe: string | null; textfarbe: string | null } | undefined;
+        if (!l) continue;
+        const unternehmen = l.unternehmen ?? '';
+        if (g.linien.some((x) => x.name === l.name && x.verkehrsmittel === l.verkehrsmittel && x.unternehmen === unternehmen)) continue;
+        g.linien.push({ name: l.name, verkehrsmittel: l.verkehrsmittel, ...mitSignet(linienfarben, unternehmen, l.name, l.farbe, l.textfarbe), unternehmen, vorlageId: null });
+        g.verkehrsmittel.add(l.verkehrsmittel);
+        g.suchtext += ` ${l.name.toLowerCase()}`;
       }
       g.kurz.linien = g.linien.map((l) => ({ name: l.name, verkehrsmittel: l.verkehrsmittel, farbe: l.farbe, textfarbe: l.textfarbe, form: l.form, rand: l.rand }));
       alleGesamt.push(g);
@@ -641,11 +667,6 @@ export function oeffneVerzeichnis(
     gesamtVonVorlage = fuerVorlage;
     uebersprungen = fehlerhaft;
     linienNamen = nameJeSchluessel;
-    const jeRoute = new Map<string, string>();
-    for (const e of gelesen.values()) {
-      if (e.art !== 'linie' || !e.linie) continue;
-      for (const r of e.routen) if (!jeRoute.has(r)) jeRoute.set(r, e.linie);
-    }
     schluesselJeRoute = jeRoute;
     angewandt = sperre;
     verwaltet = neuVerwaltet;

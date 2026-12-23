@@ -148,3 +148,21 @@ test('überlastete Anmeldung', async () => {
   const stati = (await Promise.all(anfragen)).map((r) => r.statusCode);
   expect(stati.filter((s) => s === 204)).toHaveLength(21);
 });
+
+test('ADMIN_OFFEN: vom eigenen Rechner ohne Anmeldung in der Verwaltung, von anderswo nur mit Sitzung', async () => {
+  const app = neueApp({ offenFuerLokal: true });
+  const fremd = '192.168.1.20';
+  // Vom eigenen Rechner: ohne Cookie angemeldet, auch geschützte Routen antworten.
+  expect((await app.inject({ url: '/api/admin/sitzung', remoteAddress: '127.0.0.1' })).json()).toEqual({ eingerichtet: true, angemeldet: true });
+  expect((await app.inject({ url: '/api/admin/zustand', remoteAddress: '::1' })).statusCode).toBe(200);
+  // Von einem anderen Rechner bleibt alles wie ohne die Einstellung.
+  expect((await app.inject({ url: '/api/admin/sitzung', remoteAddress: fremd })).json()).toEqual({ eingerichtet: true, angemeldet: false });
+  expect((await app.inject({ url: '/api/admin/zustand', remoteAddress: fremd })).statusCode).toBe(401);
+  // Ein Kopf, der eine lokale Herkunft behauptet, zählt nicht.
+  expect((await app.inject({ url: '/api/admin/zustand', remoteAddress: fremd, headers: { 'x-forwarded-for': '127.0.0.1' } })).statusCode).toBe(401);
+  const cookie = await anmelden(app);
+  expect((await app.inject({ url: '/api/admin/zustand', remoteAddress: fremd, headers: { cookie } })).statusCode).toBe(200);
+
+  // Ohne die Einstellung braucht auch der eigene Rechner eine Sitzung.
+  expect((await neueApp().inject({ url: '/api/admin/zustand', remoteAddress: '127.0.0.1' })).statusCode).toBe(401);
+});

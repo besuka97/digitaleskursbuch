@@ -42,9 +42,25 @@ function fremdeSeite(anfrage: FastifyRequest): boolean {
   }
 }
 
+/**
+ * Kommt die Anfrage vom eigenen Rechner? Es zählt die Adresse der Verbindung selbst, nie ein Kopf eines Proxys:
+ * Hinter einem Proxy auf demselben Rechner kämen sonst alle Anfragen „von hier“ (deshalb schließt `start.ts`
+ * `ADMIN_OFFEN` zusammen mit `PROXY_VERTRAUEN` aus).
+ */
+function vonHier(anfrage: FastifyRequest): boolean {
+  const adresse = anfrage.socket.remoteAddress ?? '';
+  return adresse === '::1' || adresse.startsWith('127.') || adresse.startsWith('::ffff:127.');
+}
+
+/** Gilt die Anfrage als angemeldet: gültige Sitzung oder, in der Entwicklung, eine Anfrage vom eigenen Rechner. */
+function angemeldet(zugang: Zugang, anfrage: FastifyRequest, token: string | undefined): boolean {
+  return (zugang.offenFuerLokal && vonHier(anfrage)) || zugang.angemeldet(token);
+}
+
 /** Trägt die Anfrage eine gültige Sitzung der Verwaltung? Auch für Routen außerhalb von /api/admin. */
 export function istAdmin(o: Pick<AdminOptionen, 'zugang'> | undefined, anfrage: FastifyRequest): boolean {
   if (!o?.zugang) return false;
+  if (o.zugang.offenFuerLokal && vonHier(anfrage)) return true;
   // Außerhalb des Admin-Bereichs ist das Cookie-Plugin nicht geladen: den Kopf selbst lesen.
   const teil = (anfrage.headers.cookie ?? '').split(';').map((t) => t.trim()).find((t) => t.startsWith(`${ADMIN_COOKIE}=`));
   if (!teil) return false;
@@ -77,14 +93,14 @@ export function adminRouten(app: FastifyInstance, o: AdminOptionen): void {
         // HEAD legt Fastify zu jeder GET-Route selbst an; es ist so offen wie diese.
         const methode = anfrage.method === 'HEAD' ? 'GET' : anfrage.method;
         if (OHNE_SITZUNG.has(`${methode} ${anfrage.routeOptions.url}`)) return;
-        if (!o.zugang?.angemeldet(anfrage.cookies[ADMIN_COOKIE])) {
+        if (!o.zugang || !angemeldet(o.zugang, anfrage, anfrage.cookies[ADMIN_COOKIE])) {
           return antwort.code(401).send({ meldung: 'Nicht angemeldet.' });
         }
       });
 
       admin.get('/sitzung', async (anfrage): Promise<AdminSitzung> => ({
         eingerichtet: o.zugang !== null,
-        angemeldet: o.zugang?.angemeldet(anfrage.cookies[ADMIN_COOKIE]) ?? false,
+        angemeldet: o.zugang ? angemeldet(o.zugang, anfrage, anfrage.cookies[ADMIN_COOKIE]) : false,
       }));
 
       admin.post('/anmeldung', { bodyLimit: ANMELDUNG_HOECHSTENS_BYTES }, async (anfrage, antwort) => {

@@ -20,6 +20,8 @@ export interface AdminAppOptionen {
   melde?: (t: string) => void;
   /** Wie eine Installation ohne ADMIN_PASSWORT. */
   ohnePasswort?: boolean;
+  /** Wie `ADMIN_OFFEN=1`: Anfragen vom eigenen Rechner sind ohne Anmeldung in der Verwaltung. */
+  offenFuerLokal?: boolean;
   eigeneTabellen?: { an: boolean; fahrtenGrenze: number; zeitGrenzeMs?: number };
   /** Kleine Seiten, um das Nachladen der Listen zu prüfen. */
   seitenGroesse?: number;
@@ -62,7 +64,7 @@ export async function bereiteAdminAppVor(): Promise<AdminAppFabrik> {
       eigeneTabellen: o.eigeneTabellen,
       seitenGroesse: o.seitenGroesse,
       admin: {
-        zugang: o.ohnePasswort ? null : erstelleZugang({ passwort: ADMIN_TEST_PASSWORT, jetzt: o.jetzt, warte: o.warte ?? (async () => {}) }),
+        zugang: o.ohnePasswort ? null : erstelleZugang({ passwort: ADMIN_TEST_PASSWORT, offenFuerLokal: o.offenFuerLokal, jetzt: o.jetzt, warte: o.warte ?? (async () => {}) }),
         melde: o.melde ?? (() => {}),
         zustand,
         verzeichnis,

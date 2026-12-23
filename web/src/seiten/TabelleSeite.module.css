@@ -108,6 +108,17 @@ a.blatt:hover {
   text-decoration: none;
 }
 
+.gegen {
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.gedrueckt {
+  background: var(--gelb-tinte);
+  color: var(--gelb);
+}
+
 .gegen:hover {
   background: rgb(20 35 59 / 0.12);
 }
@@ -388,4 +399,36 @@ a.blatt:hover {
     padding: 0 var(--raum-2);
     font-size: 1rem;
   }
+}
+
+/* Lauf der Zeit im Bildfahrplan: zwei Knöpfe, der gewählte ist gefüllt. */
+.zeitachse {
+  display: flex;
+  gap: var(--raum-1);
+}
+
+.zeitachse button {
+  min-height: 2.25rem;
+  padding: 0 var(--raum-2);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: var(--papier);
+  color: var(--tinte);
+  font: inherit;
+  cursor: pointer;
+}
+
+.zeitachse button[aria-pressed='true'] {
+  background: var(--tinte);
+  color: var(--papier);
+}
+
+/* Zweite Maßstabsgruppe des Bildfahrplans: schließt an die erste an, statt selbst nach rechts zu rücken. */
+.schriftFolge {
+  margin-left: 0;
+}
+
+.schrift span {
+  font-size: 0.875rem;
+  color: var(--tinte-leise);
 }

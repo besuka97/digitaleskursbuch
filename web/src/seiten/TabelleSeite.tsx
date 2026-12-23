@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { parseTagesauswahl, VERKEHRSMITTEL, type Tabelle, type TabellenNachbar, type Tagesart, type Uebersicht } from '@kursbuch/shared';
 import { ApiFehler, ladeUebersicht } from '../api';
+import { Bildfahrplan, type Zeitachse } from '../komponenten/Bildfahrplan';
 import { Fahrplantabelle } from '../komponenten/Fahrplantabelle';
 import { useFlacheTabelle } from '../flach';
 import { formatLaufend, parseLaufend, startTag } from '../laufend';
 import { useLaufend } from '../laufendLaden';
+import { useGegenTage } from '../gegenLaden';
 import { laufhinweise } from '../laufhinweise';
 import { Hinweis } from '../komponenten/Hinweis';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
@@ -105,6 +107,57 @@ function useSchrift(): [number, (stufe: number) => void] {
   return [stufe, setze];
 }
 
+/** Maßstäbe des Bildfahrplans als Faktor, getrennt für Zeit und Strecke; die Wahl bleibt auf dem Gerät gespeichert. */
+const BILD_STUFEN = [0.125, 0.1875, 0.25, 0.375, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+const BILD_NORMAL = 6;
+
+function useBildStufe(schluessel: string): [number, (stufe: number) => void] {
+  const [stufe, setStufe] = useState<number>(() => {
+    try {
+      const gemerkt = Number(localStorage.getItem(schluessel) ?? BILD_NORMAL);
+      if (Number.isInteger(gemerkt) && gemerkt >= 0 && gemerkt < BILD_STUFEN.length) return gemerkt;
+    } catch {
+      // kein Speicher verfügbar: normale Größe
+    }
+    return BILD_NORMAL;
+  });
+  const setze = (neu: number) => {
+    const begrenzt = Math.max(0, Math.min(BILD_STUFEN.length - 1, neu));
+    setStufe(begrenzt);
+    try {
+      localStorage.setItem(schluessel, String(begrenzt));
+    } catch {
+      // ohne Speicher gilt die Wahl nur für diese Ansicht
+    }
+  };
+  return [stufe, setze];
+}
+
+const prozent = (faktor: number) => `${Math.round(faktor * 100)} %`;
+
+const ZEITACHSE_SCHLUESSEL = 'kursbuch.zeitachse';
+
+/** Lauf der Zeit im Bildfahrplan; die Wahl bleibt auf dem Gerät gespeichert. Üblich ist in Deutschland senkrecht. */
+function useZeitachse(): [Zeitachse, (wert: Zeitachse) => void] {
+  const [wert, setWert] = useState<Zeitachse>(() => {
+    try {
+      if (localStorage.getItem(ZEITACHSE_SCHLUESSEL) === 'waagrecht') return 'waagrecht';
+    } catch {
+      // kein Speicher verfügbar: Vorgabe gilt
+    }
+    return 'senkrecht';
+  });
+  const setze = (neu: Zeitachse) => {
+    setWert(neu);
+    try {
+      localStorage.setItem(ZEITACHSE_SCHLUESSEL, neu);
+    } catch {
+      // ohne Speicher gilt die Wahl nur für diese Ansicht
+    }
+  };
+  return [wert, setze];
+}
+
 /** Auf-/Zu-Zustand, der beim Wechsel zwischen Tabellen erhalten bleibt. */
 function useGemerkt(schluessel: string, vorgabe: () => boolean): [boolean, (wert: boolean) => void] {
   const [wert, setWert] = useState<boolean>(() => {
@@ -156,6 +209,19 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   const tage = parameter.get('tage') ?? (ohneUebersicht ? 'mo-fr' : STANDARD_TAGE);
   // Betriebsfahrt-Stücke (Halte ohne Ein- und Ausstieg am Anfang und Ende der Fahrten) sind nur auf Wunsch zu sehen.
   const betrieb = parameter.get('betrieb') === '1';
+  // Bildfahrplan statt Tabelle; jeder andere Wert ist die Tabelle.
+  const bild = parameter.get('ansicht') === 'bild';
+  const [zeitachse, setZeitachse] = useZeitachse();
+  // Im Bildfahrplan lässt sich jede Richtung ausblenden; nie beide zugleich.
+  const [ohneRichtung, setOhneRichtung] = useState<{ hin: boolean; gegen: boolean }>({ hin: false, gegen: false });
+  const schalteRichtung = (richtung: 'hin' | 'gegen') =>
+    setOhneRichtung((o) => {
+      const andere = richtung === 'hin' ? 'gegen' : 'hin';
+      // Wer die letzte sichtbare Richtung ausblendet, bekommt die andere zurück.
+      return o[richtung] ? { ...o, [richtung]: false } : { hin: false, gegen: false, [richtung]: true, [andere]: false };
+    });
+  const [zeitStufe, setZeitStufe] = useBildStufe('kursbuch.bild.zeit');
+  const [streckenStufe, setStreckenStufe] = useBildStufe('kursbuch.bild.strecke');
   // Gilt für alle Tabellen, bis der Tab geschlossen wird; steht deshalb nicht in der Adresse.
   const [vergangen, merkeVergangen] = useGemerkt('kursbuch.vergangen', () => false);
 
@@ -265,13 +331,63 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
     return () => abbruch.abort();
   }, [quelle, tage, laufend, betrieb, vergangen, versuch]);
 
+  // Bildfahrplan: die Gegenrichtung dazu. Ihre Quelle nennt die Quelle selbst (eigene Tabellen) oder die Tabelle.
+  const [gegenQuelle, setGegenQuelle] = useState<Tabellenquelle | null>(null);
+  /** Steht fest, ob es eine Gegenrichtung gibt? */
+  const [gegenGeklaert, setGegenGeklaert] = useState(false);
+  const gegenId = tabelle && geladenFuer === quelle.schluessel ? tabelle.vorlage.gegenrichtungId : undefined;
+  useEffect(() => {
+    setGegenQuelle(null);
+    setGegenGeklaert(false);
+    if (!bild) return;
+    let aktuell = true;
+    const setze = (q: Tabellenquelle | null) => {
+      if (!aktuell) return;
+      setGegenQuelle(q);
+      setGegenGeklaert(true);
+    };
+    if (quelle.gegenQuelle) quelle.gegenQuelle().then(setze, () => setze(null));
+    else if (gegenId !== undefined) setze(gegenId ? serverQuelle(gegenId) : null);
+    return () => {
+      aktuell = false;
+    };
+  }, [quelle, gegenId, bild]);
+  // Tagesgruppen gehören zu einer Tabelle: Die Gegenrichtung hätte andere.
+  const mitGruppen = tage.startsWith('g:');
+  const auswahlGegen = !laufend && !mitGruppen && tabelle && geladenFuer === quelle.schluessel ? tabelle.tage.auswahl : null;
+  const [gegenEinzeln, setGegenEinzeln] = useState<{ fuer: string; tabelle: Tabelle | null; fehler: string | null } | null>(null);
+  const gegenSchluessel = gegenQuelle && auswahlGegen !== null ? `${gegenQuelle.schluessel}|${auswahlGegen}|${betrieb}|${vergangen}` : null;
+  useEffect(() => {
+    if (!gegenQuelle || auswahlGegen === null || gegenSchluessel === null) return;
+    const abbruch = new AbortController();
+    gegenQuelle.tabelle(auswahlGegen, betrieb, vergangen, abbruch.signal).then(
+      (t) => setGegenEinzeln({ fuer: gegenSchluessel, tabelle: t, fehler: null }),
+      (f) => f instanceof ApiFehler && setGegenEinzeln({ fuer: gegenSchluessel, tabelle: null, fehler: f.meldung }),
+    );
+    return () => abbruch.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gegenSchluessel]);
+  // Fortlaufend lädt die Gegenrichtung genau die Tage der gezeigten Richtung: Was nachgeladen und verworfen wird,
+  // entscheidet allein deren Lage.
+  const tageImBild = useMemo(
+    () => (bild && laufend && fortlaufend.tabelle ? [...new Set(fortlaufend.tabelle.spalten.map((s) => s.datum))].sort() : []),
+    [bild, laufend, fortlaufend.tabelle],
+  );
+  const gegenLaufend = useGegenTage(bild && laufend ? gegenQuelle : null, tageImBild, betrieb);
+
   // Einmal je geladener Tabelle bestimmen, sonst spränge die Ansicht bei jedem Neuzeichnen zur aktuellen Uhrzeit zurück.
   const startZeit = useMemo(() => (tage === heuteIso() ? jetztSekunden() : null), [tabelle, tage]);
 
   useSeitentitel(tabelle ? `${tabelle.art === 'linie' ? tabelle.linie.name : 'Gesamtfahrplan'} ${tabelle.vorlage.titel}` : null);
 
   // Die Wahl der Tage ersetzt den Verlaufseintrag: „Zurück“ verlässt die Tabelle, statt Tage zurückzublättern.
-  const adresse = (t: string, b: boolean) => ({ ...(t === STANDARD_TAGE ? {} : { tage: t }), ...(b ? { betrieb: '1' } : {}) });
+  const adresse = (t: string, b: boolean, a = bild): Record<string, string> => ({ ...(t === STANDARD_TAGE ? {} : { tage: t }), ...(b ? { betrieb: '1' } : {}), ...(a ? { ansicht: 'bild' } : {}) });
+  /** Zwischen Tabelle und Bildfahrplan wechseln; fortlaufend bleibt die Stelle am Anfang des Ausschnitts. */
+  const setzeBild = (wert: boolean) => {
+    const stelle = laufend ? stelleLinks.current?.() : null;
+    if (laufend) setSprungNr((n) => n + 1);
+    setParameter(mitWahl(adresse(stelle ? formatLaufend(stelle.datum, stelle.zeit) : tage, betrieb, wert), inAdresse), { replace: true });
+  };
   // Start und Ziel stehen in der Adresse und gelten für diese Tabelle: Tage und Betriebsfahrten behalten sie,
   // Links zu anderen Tabellen nicht.
   const vonParameter = parameter.get('von');
@@ -348,6 +464,11 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   // Nur die Tabelle der fortlaufenden Ansicht selbst wird fortlaufend gezeichnet, nicht eine, die vom Wechsel übrig ist.
   const istFortlaufend = laufend !== null && laufendStart !== null && fortlaufend.tabelle !== null;
   const tagLinks = fortlaufend.tagLinks ?? laufendStart;
+  const gegenStand = gegenEinzeln && gegenEinzeln.fuer === gegenSchluessel ? gegenEinzeln : null;
+  const gegenTabelle = !bild || !gegenQuelle ? null : laufend ? gegenLaufend.tabelle : (gegenStand?.tabelle ?? null);
+  const gegenFehler = !bild || !gegenQuelle ? null : laufend ? gegenLaufend.fehler : (gegenStand?.fehler ?? null);
+  /** Die Gegenrichtung wird noch geladen: Bis dahin steht die Halteachse des fortlaufenden Bildes nicht fest. */
+  const gegenOffen = bild && !mitGruppen && (!gegenGeklaert || (gegenQuelle !== null && (laufend ? gegenLaufend.offen : gegenTabelle === null && gegenFehler === null)));
   const beschreibung = laufend && tagLinks ? `Fortlaufender Fahrplan ab ${formatDatum(tagLinks)}` : tageText(tabelle);
   const vm = VERKEHRSMITTEL.find((v) => v.id === tabelle.linie.verkehrsmittel);
   const hinweise = laufhinweise(gezeigteTabelle);
@@ -391,8 +512,10 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   // Hinweise, die für alle Fahrten gelten (etwa Voranmeldung beim Anruflinientaxi), stehen sichtbar über der Tabelle.
   const fuerAlle = tabelle.hinweise.filter((h) => h.zeichen === null);
   const einzelneLinien = tabelle.linien.filter((l) => l.vorlageId !== null);
-  const anmerkungen =
-    tabelle.fussnoten.length + tabelle.hinweise.length + hinweise.liste.length + (tabelle.sondertage.length > 0 ? 1 : 0) + (istGesamt ? tabelle.linien.length : 0);
+  // Im Bildfahrplan erklärt der Fuß die Linien; Fußnoten und Hinweiszeichen stehen dort an keiner Fahrt.
+  const anmerkungen = bild
+    ? 1 + (istGesamt ? tabelle.linien.length : 0)
+    : tabelle.fussnoten.length + tabelle.hinweise.length + hinweise.liste.length + (tabelle.sondertage.length > 0 ? 1 : 0) + (istGesamt ? tabelle.linien.length : 0);
 
   return (
     <div className={stil.seite}>
@@ -424,6 +547,19 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
             <span aria-hidden="true">⇄</span>
           </Link>
         )}
+        <button
+          type="button"
+          className={bild ? `${stil.gegen} ${stil.gedrueckt}` : stil.gegen}
+          aria-pressed={bild}
+          aria-label="Bildfahrplan"
+          title={bild ? 'Zur Tabelle' : 'Bildfahrplan: beide Richtungen als Linien über Zeit und Strecke'}
+          onClick={() => setzeBild(!bild)}
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 4v16h16" />
+            <path d="M7 7l10 10M7 17 17 7" />
+          </svg>
+        </button>
         {bearbeiten.map((w) => (
           <Link key={w.ziel} to={w.ziel} className={w.admin ? `${stil.gegen} ${stil.stiftAdmin}` : stil.gegen} aria-label={w.text} title={`${w.text}. ${w.erklaerung}`}>
             {/* Der Weg der Verwaltung trägt ein A vor dem Stift, damit Angemeldete die beiden auseinanderhalten. */}
@@ -503,22 +639,63 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
                 </select>
               </label>
             )}
-            <div className={stil.schrift} role="group" aria-label="Schriftgröße der Tabelle">
-              <button type="button" onClick={() => setSchrift(schrift - 1)} disabled={schrift === 0} aria-label="Schrift kleiner">
-                A−
-              </button>
-              <button
-                type="button"
-                onClick={() => setSchrift(SCHRIFT_NORMAL)}
-                disabled={schrift === SCHRIFT_NORMAL}
-                aria-label="Schrift auf normale Größe"
-              >
-                {Math.round(SCHRIFTEN[schrift] * 100)} %
-              </button>
-              <button type="button" onClick={() => setSchrift(schrift + 1)} disabled={schrift === SCHRIFTEN.length - 1} aria-label="Schrift größer">
-                A+
-              </button>
-            </div>
+            {bild && (
+              <div className={stil.zeitachse} role="group" aria-label="Richtungen im Bildfahrplan">
+                <button type="button" aria-pressed={!ohneRichtung.hin} onClick={() => schalteRichtung('hin')} title="Diese Richtung ein- oder ausblenden">
+                  → {tabelle.vorlage.richtung || 'Richtung'}
+                </button>
+                {(gegenQuelle || gegenTabelle) && (
+                  <button type="button" aria-pressed={!ohneRichtung.gegen} onClick={() => schalteRichtung('gegen')} title="Gegenrichtung ein- oder ausblenden">
+                    ← {gegenTabelle?.vorlage.richtung || 'Gegenrichtung'}
+                  </button>
+                )}
+              </div>
+            )}
+            {bild && (
+              <div className={stil.zeitachse} role="group" aria-label="Lauf der Zeit im Bildfahrplan">
+                <button type="button" aria-pressed={zeitachse === 'senkrecht'} onClick={() => setZeitachse('senkrecht')}>
+                  Zeit senkrecht
+                </button>
+                <button type="button" aria-pressed={zeitachse === 'waagrecht'} onClick={() => setZeitachse('waagrecht')}>
+                  Zeit waagrecht
+                </button>
+              </div>
+            )}
+            {bild ? (
+              <>
+                {(
+                  [
+                    ['Zeit', zeitStufe, setZeitStufe],
+                    ['Strecke', streckenStufe, setStreckenStufe],
+                  ] as const
+                ).map(([name, stufe, setze], i) => (
+                  <div key={name} className={i === 0 ? stil.schrift : `${stil.schrift} ${stil.schriftFolge}`} role="group" aria-label={`Maßstab ${name}`}>
+                    <span>{name}</span>
+                    <button type="button" onClick={() => setze(stufe - 1)} disabled={stufe === 0} aria-label={`${name} kleiner`}>
+                      −
+                    </button>
+                    <button type="button" onClick={() => setze(BILD_NORMAL)} disabled={stufe === BILD_NORMAL} aria-label={`${name} auf normale Größe`}>
+                      {prozent(BILD_STUFEN[stufe]!)}
+                    </button>
+                    <button type="button" onClick={() => setze(stufe + 1)} disabled={stufe === BILD_STUFEN.length - 1} aria-label={`${name} größer`}>
+                      +
+                    </button>
+                  </div>
+                ))}
+              </>
+            ) : (
+              <div className={stil.schrift} role="group" aria-label="Schriftgröße der Tabelle">
+                <button type="button" onClick={() => setSchrift(schrift - 1)} disabled={schrift === 0} aria-label="Schrift kleiner">
+                  A−
+                </button>
+                <button type="button" onClick={() => setSchrift(SCHRIFT_NORMAL)} disabled={schrift === SCHRIFT_NORMAL} aria-label="Schrift auf normale Größe">
+                  {Math.round(SCHRIFTEN[schrift] * 100)} %
+                </button>
+                <button type="button" onClick={() => setSchrift(schrift + 1)} disabled={schrift === SCHRIFTEN.length - 1} aria-label="Schrift größer">
+                  A+
+                </button>
+              </div>
+            )}
           </Tagesauswahl>
           <p className={stil.unterzeile}>
             {istGesamt ? (
@@ -531,6 +708,8 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
             )}
             <span>{beschreibung}</span>
             <span>{regelText(tabelle)}</span>
+            {bild && mitGruppen && <span>Mit Tagesgruppen zeigt der Bildfahrplan nur diese Richtung.</span>}
+            {gegenFehler && <span>Gegenrichtung: {gegenFehler}</span>}
           </p>
         </section>
       )}
@@ -547,7 +726,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
         </p>
       )}
 
-      {(wahl.von !== null || wahl.nach !== null) && (
+      {!bild && (wahl.von !== null || wahl.nach !== null) && (
         <p className={stil.wahl}>
           <span>
             <span className={stil.unsichtbar}>Nur Fahrten von </span>
@@ -561,7 +740,23 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
       )}
 
       <main className={laedt ? `${stil.haupt} ${stil.veraltet}` : stil.haupt}>
-        {tabelle.spalten.length === 0 ? (
+        {bild && (tabelle.spalten.length > 0 || (gegenTabelle?.spalten.length ?? 0) > 0 || gegenOffen) ? (
+          <Bildfahrplan
+            hin={tabelle}
+            gegen={gegenTabelle}
+            gegenOffen={gegenOffen}
+            laufend={
+              istFortlaufend
+                ? { sprung: String(fortlaufend.sprung), start: laufendBeginn!, links: fortlaufend.links, rechts: fortlaufend.rechts, onLage: fortlaufend.onLage, stelleLinks }
+                : undefined
+            }
+            startZeit={startZeit}
+            zeitachse={zeitachse}
+            massstab={BILD_STUFEN[zeitStufe]!}
+            streckenMassstab={BILD_STUFEN[streckenStufe]!}
+            ohne={ohneRichtung}
+          />
+        ) : tabelle.spalten.length === 0 ? (
           <Hinweis titel={istGesamt ? 'An diesen Tagen verkehrt hier keine Fahrt.' : 'An diesen Tagen verkehrt die Linie nicht.'}>
             <p>
               Fahrplan ansehen für:{' '}
@@ -603,7 +798,8 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
         <footer className={stil.fuss}>
           {legendeOffen && (
             <section id="legende" className={stil.anmerkungen} aria-label="Anmerkungen">
-              {tabelle.sondertage.length > 0 && (
+              {bild && <p>Durchgezogen: fährt an allen gewählten Tagen. Gestrichelt: nicht an allen. Ein Klick auf eine Linie zeigt die Fahrt.</p>}
+              {!bild && tabelle.sondertage.length > 0 && (
                 <p>
                   Abweichender Fahrplan am{' '}
                   {tabelle.sondertage.map((d, i) => (
@@ -620,7 +816,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
               {fuerAlle.map((h, i) => (
                 <p key={i}>Alle Fahrten: {h.text}</p>
               ))}
-              {(tabelle.fussnoten.length > 0 || hinweise.liste.length > 0 || tabelle.hinweise.length > fuerAlle.length) && (
+              {!bild && (tabelle.fussnoten.length > 0 || hinweise.liste.length > 0 || tabelle.hinweise.length > fuerAlle.length) && (
                 <dl className={stil.legende}>
                   {tabelle.hinweise
                     .filter((h) => h.zeichen !== null)
@@ -657,7 +853,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
                   ))}
                 </ul>
               )}
-              {tabelle.fussnoten.length > 0 && <KuerzelLegende />}
+              {!bild && tabelle.fussnoten.length > 0 && <KuerzelLegende />}
               <p className={stil.regeln}>{regelText(tabelle)}</p>
             </section>
           )}

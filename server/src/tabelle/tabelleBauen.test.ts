@@ -586,6 +586,24 @@ test('Hinweise des Feeds: je Fahrt als Zeichen an der Spalte, je Halt an der Zei
   v.schliessen();
 });
 
+test('Familie nennt alle gewählten Linien, auch die ohne Fahrt in der Ansicht; das gilt auch für eine mitgeschickte Vorlage', () => {
+  const zeile = (ref: string) => ({ kind: 'station', rowId: ref, stationId: ref, stopRef: ref, stationRowMode: 'BOTH', inSortingArea: true });
+  // Der Bus 21 fährt erst ab Kronenplatz: Zwischen A und B hat er keine Spalte.
+  const datei = pruefeVorlage({
+    schemaVersion: 1,
+    timetable: {
+      identifier: '1 · 21', title: 'Familie', direction: '', lineFilterMode: 'positive', linePrimaryText: '1, 21', lineHardExcludeText: '',
+      includedRouteTypes: ['0', '3'], routeSections: [{ id: 's', name: '', indentationLevel: 0, rows: [zeile('A'), zeile('B')] }],
+    },
+    kursbuch: { art: 'familie', routeIds: ['r1', 'r21a'] },
+  });
+  const t = dienst.tabelleAus(datei, { art: 'mo-fr' }) as Tabelle;
+  expect(t.spalten.length).toBeGreaterThan(0);
+  expect(new Set(t.spalten.map((s) => t.linien[s.linieNr].name))).toEqual(new Set(['1']));
+  expect(t.linien.map((l) => l.name)).toEqual(['1', '21']);
+  expect(t.linien[1]).toMatchObject({ verkehrsmittel: 'bus', farbe: '0069b9' });
+});
+
 test('eine mitgeschickte Vorlage mit unbekanntem Halt wird gerechnet, schreibt aber nichts ins Protokoll', () => {
   const zeile = (ref: string) => ({ kind: 'station', rowId: ref, stationId: ref, stopRef: ref, stationRowMode: 'BOTH', inSortingArea: true });
   const datei = pruefeVorlage({

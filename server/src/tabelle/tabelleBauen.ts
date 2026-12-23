@@ -387,6 +387,7 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
 
   const hatLinien = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='linien'").get() !== undefined;
   const sqlLinie = hatLinien ? db.prepare('SELECT verkehrsmittel, name, unternehmen, farbe, textfarbe FROM linien WHERE linie_id = ?') : null;
+  const sqlLinieDerRoute = db.prepare('SELECT linie_id FROM routes WHERE route_id = ?').pluck();
   /** So viele Gruppen abweichender Tage nennt eine Tabelle zur Direktwahl. */
 const ABWEICHENDE_TAGE = 12;
 
@@ -948,6 +949,27 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         fahrtenJe.set(l, (fahrtenJe.get(l) ?? 0) + 1);
       }
       const linien = [...linieVonSchluessel.values()].sort((a, b) => fahrtenJe.get(b)! - fahrtenJe.get(a)! || sortierung.compare(a.name, b.name));
+      // Familie und Strecke nennen alle gewählten Linien, auch die ohne Fahrt an den gezeigten Tagen: Sie stehen
+      // hinten, damit die Nummern der Spalten gelten.
+      if (e.art !== 'linie' && sqlLinie) {
+        const ohneFahrt: TabellenLinie[] = [];
+        for (const routeId of e.routen) {
+          const linieId = (sqlLinieDerRoute.get(routeId) as number | null | undefined) ?? null;
+          if (linieId === null || linieVonSchluessel.has(String(linieId))) continue;
+          const ausDb = sqlLinie.get(linieId) as Omit<TabellenLinie, 'vorlageId'> | undefined;
+          if (!ausDb || linien.some((l) => l.name === ausDb.name && l.verkehrsmittel === ausDb.verkehrsmittel && l.unternehmen === (ausDb.unternehmen ?? ''))) continue;
+          const linie: TabellenLinie = {
+            name: ausDb.name,
+            verkehrsmittel: ausDb.verkehrsmittel,
+            ...verzeichnis.signet(ausDb.unternehmen ?? '', ausDb.name, ausDb.farbe ?? null, ausDb.textfarbe ?? null),
+            unternehmen: ausDb.unternehmen ?? '',
+            vorlageId: beteiligt.find((b) => b.name === ausDb.name && b.verkehrsmittel === ausDb.verkehrsmittel)?.vorlageId ?? null,
+          };
+          linieVonSchluessel.set(String(linieId), linie);
+          ohneFahrt.push(linie);
+        }
+        linien.push(...ohneFahrt.sort((a, b) => sortierung.compare(a.name, b.name)));
+      }
       const linieNr = new Map([...linieVonSchluessel].map(([schluessel, l]) => [schluessel, linien.indexOf(l)]));
 
       // Hinweise des Feeds: Gilt einer für alle Fahrten der Tabelle, steht er ohne Zeichen über der Tabelle;

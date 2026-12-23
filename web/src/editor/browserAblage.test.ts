@@ -19,6 +19,16 @@ test('eine angelegte Tabelle ist nach neuem Öffnen der Ablage da und lässt sic
   expect(await browserAblage().liste()).toEqual([]);
 });
 
+test('Signets der Linien bleiben stehen, wenn ohne neue Angabe gespeichert wird', async () => {
+  const signet = { name: 'S5', verkehrsmittel: 'sbahn' as const, farbe: '00a550', textfarbe: 'ffffff', form: null, rand: null };
+  const ablage = browserAblage();
+  const { id, stand } = await ablage.legeAn(mitTitel('Familie'), [signet]);
+  const zweiter = await ablage.speichere(id, mitTitel('Familie 2'), stand);
+  expect((await browserAblage().liste())[0]).toEqual({ id, titel: 'Familie 2', linien: [signet] });
+  await ablage.speichere(id, mitTitel('Familie 3'), zweiter.stand, []);
+  expect((await browserAblage().liste())[0]!.linien).toEqual([]);
+});
+
 test('ein unlesbarer Eintrag stört die übrigen nicht', async () => {
   const ablage = browserAblage();
   const { id } = await ablage.legeAn(mitTitel('Heil'));

@@ -144,13 +144,27 @@ test('die Kennung hängt an der Route des Feeds, nicht an Namen: gleichnamige Li
   expect(nachher).toEqual(vorher);
 });
 
-test('Zeilengliederung: An/Ab am Bahnhof mit längerem Aufenthalt, Trennlinie wo viele Fahrten enden', () => {
+test('Zeilengliederung: An/Ab am Bahnhof mit längerem Aufenthalt, Trennlinie wo viele Fahrten enden, aber nicht beides zugleich', () => {
   const zeilen = gliedereZeilen(['A', 'B', 'C', 'D', 'E'], [
     { bahnhoefe: ['A', 'B', 'C', 'D', 'E'], fahrten: 10, langeHalte: [0, 0, 8, 0, 0] },
     { bahnhoefe: ['A', 'B', 'C'], fahrten: 4, langeHalte: [0, 0, 0] },
   ]);
   expect(zeilen.filter((z) => z.getrennt).map((z) => z.bahnhof)).toEqual(['C']);
-  expect(zeilen.filter((z) => z.trennlinie).map((z) => z.bahnhof)).toEqual(['C']);
+  // An/Ab trennt schon mit einer Linie: Darunter kommt keine zweite, obwohl in C viele Fahrten enden.
+  expect(zeilen.filter((z) => z.trennlinie).map((z) => z.bahnhof)).toEqual([]);
+  // Auch über einem Bahnhof mit An/Ab steht keine: Fahrten beginnen in C, die Linie unter B entfiele sonst nicht.
+  const darueber = gliedereZeilen(['A', 'B', 'C', 'D', 'E'], [
+    { bahnhoefe: ['A', 'B', 'C', 'D', 'E'], fahrten: 10, langeHalte: [0, 0, 8, 0, 0] },
+    { bahnhoefe: ['C', 'D', 'E'], fahrten: 4, langeHalte: [0, 0, 0] },
+  ]);
+  expect(darueber.filter((z) => z.getrennt).map((z) => z.bahnhof)).toEqual(['C']);
+  expect(darueber.filter((z) => z.trennlinie).map((z) => z.bahnhof)).toEqual([]);
+  // Ohne den langen Aufenthalt bleibt C eine Zeile und bekommt die Trennlinie.
+  const ohneAufenthalt = gliedereZeilen(['A', 'B', 'C', 'D', 'E'], [
+    { bahnhoefe: ['A', 'B', 'C', 'D', 'E'], fahrten: 10, langeHalte: [0, 0, 0, 0, 0] },
+    { bahnhoefe: ['A', 'B', 'C'], fahrten: 4, langeHalte: [0, 0, 0] },
+  ]);
+  expect(ohneAufenthalt.filter((z) => z.trennlinie).map((z) => z.bahnhof)).toEqual(['C']);
 });
 
 test('Zeilengliederung: Trennlinie hinter einem eingeschobenen Abzweig, nicht um übersprungene Halte', () => {

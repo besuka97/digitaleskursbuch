@@ -76,6 +76,9 @@ test('Tabelle als Kopie anlegen, ändern und wiederfinden', async () => {
 
   // Nichts davon liegt auf dem Server.
   expect(readdirSync(fabrik.vorlagenOrdner).length).toBe(dateien);
+  // Die Liste kennt die Linie der Tabelle samt Farbe, ohne den Server zu fragen.
+  const eintrag = (await browserAblage().liste())[0]!;
+  expect(eintrag.linien).toEqual([expect.objectContaining({ name: oeffentlich.linie.name, verkehrsmittel: oeffentlich.linie.verkehrsmittel, farbe: oeffentlich.linie.farbe })]);
 
   // Neuer Besuch: Die Tabelle steht in der Liste und lässt sich öffnen.
   cleanup();

@@ -27,6 +27,11 @@ export interface Zugang {
   /** Prüft das Token und verlängert die Sitzung. */
   angemeldet(token: string | undefined): boolean;
   abmelden(token: string | undefined): void;
+  /**
+   * Entwicklung (`ADMIN_OFFEN=1`): Anfragen vom eigenen Rechner gelten ohne Anmeldung als angemeldet, ohne Ablauf.
+   * Alle anderen brauchen weiter Passwort und Sitzung.
+   */
+  offenFuerLokal: boolean;
 }
 
 interface Sitzung {
@@ -37,7 +42,7 @@ interface Sitzung {
 const hash = (text: string) => createHash('sha256').update(text).digest();
 const schlafe = (ms: number) => new Promise<void>((fertig) => setTimeout(fertig, ms));
 
-export function erstelleZugang(o: { passwort: string; jetzt?: () => number; warte?: (ms: number) => Promise<void> }): Zugang {
+export function erstelleZugang(o: { passwort: string; offenFuerLokal?: boolean; jetzt?: () => number; warte?: (ms: number) => Promise<void> }): Zugang {
   const jetzt = o.jetzt ?? Date.now;
   const warte = o.warte ?? schlafe;
   const soll = hash(o.passwort);
@@ -68,6 +73,7 @@ export function erstelleZugang(o: { passwort: string; jetzt?: () => number; wart
   }
 
   return {
+    offenFuerLokal: o.offenFuerLokal ?? false,
     anmelden(passwort) {
       // Eine steht vorn an, dahinter die Wartenden.
       if (offen > WARTENDE_HOECHSTENS) return Promise.resolve({ ok: false, grund: 'ueberlastet' });
