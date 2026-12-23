@@ -230,19 +230,45 @@ export function folgetagZellen(spalte: TabellenSpalte): boolean[] {
 }
 
 /**
- * Je Zelle die Nummer ihres Tages: der ihrer Spalte (`tagNr`) oder, nach Mitternacht, der danach. Die leeren Zellen
- * unter dem letzten Halt einer Spalte zählen wie die der Spalte links daneben, wenn die zum selben Tag gehört: Die
- * Datumsgrenze läuft so auf gleicher Höhe weiter, statt in jeder Spalte ohne Zeit nach Mitternacht bis zum
- * Tabellenende abzufallen.
+ * Je Zelle die Nummer ihres Tages: der ihrer Spalte (`tagNr`) oder, nach Mitternacht, der danach. Fest steht das
+ * nur für Zellen mit einer Zeit; alle anderen (kein Halt, Durchfahrt, vor dem ersten oder nach dem letzten Halt)
+ * richten sich nach der Datumsgrenze. Die beginnt je Tag oben am rechten Rand seiner Spalten und bleibt von Zeile
+ * zu Zeile, wo sie ist: Nach links rückt sie, wenn dort eine Zeit nach Mitternacht steht, nach rechts nur, wenn
+ * rechts von ihr eine Zeit vor Mitternacht steht. Unter einer Fahrt, die nach Mitternacht endet, springt sie also
+ * nicht zurück.
  */
 export function zellenTage(spalten: TabellenSpalte[], tagNr: number[]): number[][] {
-  const raster: number[][] = [];
-  spalten.forEach((s, si) => {
-    const tage = folgetagZellen(s).map((folgetag) => tagNr[si]! + (folgetag ? 1 : 0));
-    const links = si > 0 && tagNr[si - 1] === tagNr[si] ? raster[si - 1]! : null;
-    if (links) for (let zi = s.zellen.length - 1; zi >= 0 && s.zellen[zi] === null; zi--) tage[zi] = links[zi]!;
-    raster.push(tage);
-  });
+  const raster: number[][] = spalten.map((s) => new Array<number>(s.zellen.length));
+  for (let von = 0; von < spalten.length; ) {
+    let bis = von + 1;
+    while (bis < spalten.length && tagNr[bis] === tagNr[von]) bis++;
+    const tag = tagNr[von]!;
+    const fest = spalten.slice(von, bis).map((s) => {
+      const folgetag = folgetagZellen(s);
+      return s.zellen.map((z, zi) => (typeof z === 'number' ? folgetag[zi]! : null));
+    });
+    // Die Grenze liegt vor dieser Spalte des Tages; links von ihr der Tag selbst, ab ihr der Folgetag.
+    let grenze = bis - von;
+    for (let zi = 0; zi < (fest[0]?.length ?? 0); zi++) {
+      let letzteDavor = -1;
+      let ersteDanach = bis - von;
+      fest.forEach((spalte, i) => {
+        if (spalte[zi] === false) letzteDavor = i;
+        else if (spalte[zi] === true && i < ersteDanach) ersteDanach = i;
+      });
+      const eindeutig = letzteDavor < ersteDanach;
+      if (eindeutig) grenze = Math.min(Math.max(grenze, letzteDavor + 1), ersteDanach);
+      // Überholen sich Fahrten um Mitternacht, gibt es keine eine Grenze: Dann zählt eine Zelle ohne Zeit wie die
+      // letzte Zeit links von ihr.
+      let links: boolean | null = null;
+      fest.forEach((spalte, i) => {
+        const wert = spalte[zi] ?? (eindeutig ? i >= grenze : (links ?? i >= grenze));
+        if (spalte[zi] !== null) links = spalte[zi]!;
+        raster[von + i]![zi] = tag + (wert ? 1 : 0);
+      });
+    }
+    von = bis;
+  }
   return raster;
 }
 

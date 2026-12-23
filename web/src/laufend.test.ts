@@ -129,12 +129,30 @@ test('Zeilen ohne Halt fallen weg, ihre Trennlinie wandert zur Zeile davor; einm
   expect(nurZeilen(t, new Set([0, 2, 3])).zeilen.map((z) => z.name)).toEqual(['A', 'C', 'D']);
 });
 
-test('zellenTage: Unter dem letzten Halt einer Spalte läuft die Datumsgrenze auf der Höhe der Spalte links weiter, nur innerhalb eines Tages', () => {
+test('zellenTage: Die Datumsgrenze bleibt von Zeile zu Zeile stehen und weicht nur einer Zeit, je Tag für sich', () => {
   const ueberMitternacht = spalte([85_000, 85_800, 86_500, 86_900]);
   const endetVorher = spalte([85_200, 86_000, null, null]);
   // Die zweite Spalte endet vor Mitternacht: Ihre leeren Zellen zählen wie die der Spalte links.
   expect(zellenTage([ueberMitternacht, endetVorher], [0, 0])).toEqual([[0, 0, 1, 1], [0, 0, 1, 1]]);
-  // Die erste Spalte eines neuen Tages richtet sich nicht nach dem Vortag.
+  // Durchfahrt und später Beginn folgen der Grenze; eine Zeit vor Mitternacht rechts davon gilt weiter für ihre Zelle.
+  const durchfahrt = spalte([85_400, '|', '|', 87_000]);
+  const beginntSpaeter = spalte([null, null, 86_700, 87_100]);
+  const vorMitternacht = spalte([85_900, 86_100, 86_300, null]);
+  expect(zellenTage([ueberMitternacht, durchfahrt, beginntSpaeter, vorMitternacht], [0, 0, 0, 0])).toEqual([
+    [0, 0, 1, 1],
+    [0, 0, 1, 1],
+    [0, 0, 1, 1],
+    [0, 0, 0, 1],
+  ]);
+  // Die Fahrt über Mitternacht endet mitten in der Tabelle: Darunter bleibt die Grenze links stehen, auch in einer
+  // Zeile ganz ohne Zeiten. Erst eine Zeit vor Mitternacht (zweiter Abschnitt der Tabelle) holt sie nach rechts.
+  const endetFrueh = spalte([85_800, 86_500, null, null, null]);
+  const spaeter = spalte([86_000, 86_900, null, 87_300, 86_100]);
+  expect(zellenTage([endetFrueh, spaeter], [0, 0])).toEqual([
+    [0, 1, 1, 1, 0],
+    [0, 1, 1, 1, 0],
+  ]);
+
   expect(zellenTage([ueberMitternacht, endetVorher], [0, 1])[1]).toEqual([1, 1, 1, 1]);
 });
 
