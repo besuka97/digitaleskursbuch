@@ -136,7 +136,9 @@ test('Linienliste eines Verkehrsmittels: je Unternehmen ein Abschnitt; abgewähl
   await waitFor(() => expect(screen.getAllByRole('region')).toHaveLength(firmen.length), lang);
   for (const firma of firmen) {
     const abschnitt = screen.getByRole('region', { name: firma });
-    expect(within(abschnitt).getAllByRole('link')).toHaveLength(derArt.filter((l) => l.unternehmen === firma).length);
+    expect(tabellenLinks(abschnitt)).toHaveLength(derArt.filter((l) => l.unternehmen === firma).length);
+    // Die Überschrift führt zur Seite des Unternehmens.
+    expect(within(abschnitt).getByRole('heading').querySelector('a')?.getAttribute('href')).toBe(`/u/${encodeURIComponent(firma)}`);
   }
   await nutzer.click(screen.getByRole('checkbox'));
   await waitFor(() => expect(screen.queryAllByRole('region')).toHaveLength(0), lang);

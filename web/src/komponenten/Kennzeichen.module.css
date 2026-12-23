@@ -2,6 +2,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* Wächst mit dem Liniennamen bis zur Höchstbreite; in einer Zeile mit langem Text daneben gibt der Text nach, nicht das Signet. */
+  flex-shrink: 0;
   min-width: 2.75rem;
   max-width: 9rem;
   padding: 0.2rem 0.5rem;

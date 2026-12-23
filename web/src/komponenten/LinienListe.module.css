@@ -69,11 +69,13 @@
   color: var(--tinte-leise);
 }
 
+.gruppe a,
 .gruppeDicht a {
   color: inherit;
   text-decoration: none;
 }
 
+.gruppe a:hover,
 .gruppeDicht a:hover {
   text-decoration: underline;
 }

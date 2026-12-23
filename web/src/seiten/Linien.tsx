@@ -162,7 +162,7 @@ export function Linien() {
             {gesamt === 1 ? '1 Linie' : `${gesamt} Linien`}
           </p>
         )}
-        <LinienListe linien={linien} mitUnternehmen={firma === undefined && firmen.length > 1} gruppiert={gruppiert} />
+        <LinienListe linien={linien} mitUnternehmen={firma === undefined && firmen.length > 1} gruppiert={gruppiert} firmaLink={(u) => `${wurzel}/u/${encodeURIComponent(u)}`} />
         {gesamt === 0 && !laedt && <Hinweis titel="Für diese Auswahl gibt es keine Linien." />}
         {laedt && <p className={stil.anzahl}>Linien werden geladen …</p>}
         <div ref={waechter} />

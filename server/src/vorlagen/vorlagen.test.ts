@@ -66,7 +66,7 @@ test('Suche findet Linie über Haltestellennamen, Liniennummer zuerst', () => {
   expect(v.linien({ suche: 'durlacher', seite: 1, seitenGroesse: 50 }).linien.map((l) => l.name)).toEqual(['1']);
   expect(v.linien({ suche: '1', seite: 1, seitenGroesse: 50 }).linien[0].name).toBe('1');
   expect(v.uebersicht().verkehrsmittel).toEqual([
-    { id: 'tram', name: 'Straßenbahn/Stadtbahn', linien: 1 },
+    { id: 'tram', name: 'Straßenbahn', linien: 1 },
     { id: 'bus', name: 'Bus', linien: 2 },
   ]);
   v.schliessen();
