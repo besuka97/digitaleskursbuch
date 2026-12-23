@@ -85,11 +85,11 @@ export function Import() {
     }
   }
 
-  async function starte() {
+  async function starte(ohneEinlesen = false) {
     setBeschaeftigt(true);
     setFehler(null);
     try {
-      setZustand(await starteImport({ vorlagen: vorlagenNeu ? 'alle' : 'fehlende', nurLinien: !gesamt }));
+      setZustand(await starteImport({ vorlagen: vorlagenNeu ? 'alle' : 'fehlende', nurLinien: !gesamt, ohneEinlesen }));
     } catch (f) {
       setFehler((f as ApiFehler).meldung);
     } finally {
@@ -213,6 +213,13 @@ export function Import() {
         </div>
         <button type="button" className={stil.knopf} disabled={gesperrt || feeds.length === 0} onClick={() => void starte()}>
           {laeuft ? 'Import läuft …' : 'Import starten'}
+        </button>
+        <p className={stil.leise}>
+          Ohne die Feeds neu zu laden: Linien, Laufwege und doppelt gelieferte Fahrten der Daten in Betrieb neu berechnen, etwa nach einer neuen Fassung des
+          Servers. Die Optionen zu den Vorlagen gelten auch hier.
+        </p>
+        <button type="button" className={stil.knopf} disabled={gesperrt || zustand.geladen.length === 0} onClick={() => void starte(true)}>
+          Nur neu berechnen
         </button>
         {auftrag && (
           <div className={stil.auftrag}>

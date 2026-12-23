@@ -1,9 +1,9 @@
 /**
- * Importprozess der Verwaltung: bekommt den Auftrag als Nachricht vom Server, importiert die Feeds,
+ * Importprozess der Verwaltung: bekommt den Auftrag als Nachricht vom Server, importiert die Feeds (oder berechnet nur neu),
  * erzeugt die Vorlagen und meldet den Fortschritt zurück. Nicht für den Aufruf von Hand; dafür gibt es `npm run import`.
  */
 import { oeffneDb } from '../gtfs/db.js';
-import { importiereGtfs } from '../gtfs/importieren.js';
+import { berechneBestandNeu, importiereGtfs } from '../gtfs/importieren.js';
 import type { ImportAuftrag, ImportNachricht } from '../import/auftrag.js';
 import { erzeugeVorlagen } from '../vorlagen/generator.js';
 
@@ -17,7 +17,8 @@ if (!process.send) {
 process.once('message', (auftrag: ImportAuftrag) => {
   const melde = (t: string) => sende({ melde: t });
   (async () => {
-    await importiereGtfs({ quelle: [], feeds: auftrag.feeds, zielDb: auftrag.dbPfad, fortschritt: melde });
+    if (auftrag.optionen.ohneEinlesen) berechneBestandNeu({ zielDb: auftrag.dbPfad, fortschritt: melde });
+    else await importiereGtfs({ quelle: [], feeds: auftrag.feeds, zielDb: auftrag.dbPfad, fortschritt: melde });
     sende({ phase: 'vorlagen' });
     melde(auftrag.optionen.vorlagen === 'alle' ? 'Erzeuge alle Vorlagen neu …' : 'Erzeuge fehlende Vorlagen …');
     const db = oeffneDb(auftrag.dbPfad);

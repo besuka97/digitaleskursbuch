@@ -227,3 +227,31 @@ test('dieselbe Fahrt in zwei Feeds entfällt im größeren nur an den Tagen, an 
   expect(db.prepare('SELECT count(*) FROM linien').pluck().get()).toBe(3);
   expect(db.prepare('SELECT count(*) FROM laufwege WHERE linie_id NOT IN (SELECT linie_id FROM linien)').pluck().get()).toBe(0);
 });
+
+test('dieselbe Fahrt unter zwei Routen desselben Feeds fährt nur einmal; gleiche Fahrten derselben Route bleiben', async () => {
+  const db = await importiereMinifeed({
+    anpassen: (ordner) => {
+      // Eine zweite Route der Tram 1 wiederholt die 8:00-Fahrt an allen Werktagen und die 8:10-Fahrt nur montags.
+      // In der ersten Route fährt montags zur 8:30-Fahrt eine zweite mit denselben Zeiten.
+      appendFileSync(join(ordner, 'calendar.txt'), 'mo,1,0,0,0,0,0,0,20261221,20270103\n');
+      appendFileSync(join(ordner, 'routes.txt'), 'r1b,A,1,,0,,\n');
+      appendFileSync(join(ordner, 'trips.txt'), 'r1b,wt,z0800,Endstation,0\nr1b,mo,z0810,Endstation,0\nr1,mo,t0830mo,Endstation,0\n');
+      const zeiten = readFileSync(join(ordner, 'stop_times.txt'), 'utf8');
+      const kopie = (von: string, nach: string) => zeiten.split('\n').filter((z) => z.startsWith(`${von},`)).map((z) => z.replace(von, nach)).join('\n');
+      appendFileSync(join(ordner, 'stop_times.txt'), `${kopie('t0800', 'z0800')}\n${kopie('t0810', 'z0810')}\n${kopie('t0830', 't0830mo')}\n`);
+    },
+  });
+  const tage = (fahrt: string) => [...(db.prepare('SELECT d.bitmaske FROM trips t JOIN dienste d USING(service_id) WHERE t.trip_id = ?').pluck().get(fahrt) as Buffer)].map(Boolean);
+  const zusammen = (a: string, b: string) => tage(a).map((t, i) => Number(t) + Number(tage(b)[i]));
+  const werktags = tage('t0820');
+  const montags = tage('t0830mo');
+  expect(montags.filter(Boolean).length).toBe(2);
+
+  // Die 8:00-Fahrt gibt es an jedem Werktag genau einmal.
+  expect(zusammen('t0800', 'z0800')).toEqual(werktags.map(Number));
+  // Die 8:10-Fahrt: montags nur eine der beiden, an den übrigen Werktagen weiter die alte.
+  expect(zusammen('t0810', 'z0810')).toEqual(werktags.map(Number));
+  expect(tage('t0810').filter(Boolean).length + tage('z0810').filter(Boolean).length).toBeGreaterThan(2);
+  // In derselben Route bleiben beide 8:30-Fahrten: montags fahren zwei.
+  expect(zusammen('t0830', 't0830mo')).toEqual(werktags.map((t, i) => Number(t) + Number(montags[i])));
+});

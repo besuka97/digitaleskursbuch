@@ -670,6 +670,8 @@ export interface ImportOptionen {
   vorlagen: 'fehlende' | 'alle';
   /** Nur Tabellen je Linie und Richtung, keine Linienfamilien und Strecken. */
   nurLinien: boolean;
+  /** Die Feeds nicht neu einlesen: nur Linien und Laufwege der geladenen Daten neu berechnen. */
+  ohneEinlesen?: boolean;
 }
 
 export interface AdminImport {

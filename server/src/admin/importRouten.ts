@@ -41,7 +41,7 @@ export function importRouten(admin: FastifyInstance, dienst: ImportDienst): void
   admin.post('/import/start', async (anfrage, antwort) => {
     const k = (anfrage.body ?? {}) as Partial<ImportOptionen>;
     try {
-      dienst.starte({ vorlagen: k.vorlagen === 'alle' ? 'alle' : 'fehlende', nurLinien: k.nurLinien !== false });
+      dienst.starte({ vorlagen: k.vorlagen === 'alle' ? 'alle' : 'fehlende', nurLinien: k.nurLinien !== false, ohneEinlesen: k.ohneEinlesen === true });
     } catch (fehler) {
       if (fehler instanceof ImportLaeuft) return antwort.code(409).send({ meldung: fehler.message });
       if (fehler instanceof FeedlisteFehlerhaft) return antwort.code(400).send({ meldung: fehler.message });

@@ -4,7 +4,7 @@ import { erstelleMeldungen } from '../admin/meldungen.js';
 import { erstelleZugang } from '../admin/zugang.js';
 import { baueBetrieb, type Betrieb } from '../betrieb.js';
 import { oeffneDb } from '../gtfs/db.js';
-import { importiereGtfs, legeLeereDbAn } from '../gtfs/importieren.js';
+import { berechneBestandNeu, importiereGtfs, legeLeereDbAn } from '../gtfs/importieren.js';
 import type { ImportLauf } from '../import/auftrag.js';
 import { erzeugeVorlagen } from '../vorlagen/generator.js';
 import { ADMIN_TEST_PASSWORT } from './adminApp.js';
@@ -14,7 +14,8 @@ export const BETRIEB_HEUTE = '2026-12-21';
 
 /** Der Import im selben Prozess statt als eigener: gleiche Schritte, ohne Prozessstart. */
 export const importImProzess: ImportLauf = async (a, melde, vorVorlagen) => {
-  await importiereGtfs({ quelle: [], feeds: a.feeds, zielDb: a.dbPfad, fortschritt: melde, heute: BETRIEB_HEUTE });
+  if (a.optionen.ohneEinlesen) berechneBestandNeu({ zielDb: a.dbPfad, fortschritt: melde });
+  else await importiereGtfs({ quelle: [], feeds: a.feeds, zielDb: a.dbPfad, fortschritt: melde, heute: BETRIEB_HEUTE });
   vorVorlagen();
   const db = oeffneDb(a.dbPfad);
   try {

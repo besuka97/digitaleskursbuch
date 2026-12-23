@@ -19,7 +19,7 @@ async function leererServer() {
   const cookie = String(r.headers['set-cookie']).split(';')[0]!;
   const zustand = async () => (await app.inject({ url: '/api/admin/import', headers: { cookie } })).json() as AdminImport;
   const setzeFeeds = (feeds: object[]) => app.inject({ method: 'PUT', url: '/api/admin/import/feeds', headers: { cookie }, payload: { feeds } });
-  const starte = () => app.inject({ method: 'POST', url: '/api/admin/import/start', headers: { cookie }, payload: {} });
+  const starte = (payload: object = {}) => app.inject({ method: 'POST', url: '/api/admin/import/start', headers: { cookie }, payload });
   const warte = async () => {
     for (let i = 0; i < 500; i++) {
       const z = await zustand();
@@ -82,6 +82,27 @@ test('ein fehlgeschlagener Import lässt die bisherigen Daten in Betrieb und nen
   const z = await s.warte();
   expect(z.auftrag!.fehler).toMatch(/nicht gefunden/i);
   expect(await s.uebersicht()).toEqual(vorher);
+});
+
+test('Neuberechnung ohne Einlesen: braucht geladene Daten, kommt ohne die Feeds aus und lässt die Linien in Betrieb', async () => {
+  const s = await leererServer();
+  expect((await s.starte({ ohneEinlesen: true })).statusCode).toBe(400);
+
+  writeFileSync(join(s.daten, FEEDLISTE_DATEI), JSON.stringify([{ kennung: 'de-mini', quelle: minifeedOrdner }]));
+  await s.starte();
+  const importiert = await s.warte();
+  const vorher = await s.uebersicht();
+
+  // Die Quelle ist inzwischen nicht mehr erreichbar: Die Neuberechnung liest sie nicht.
+  writeFileSync(join(s.daten, FEEDLISTE_DATEI), JSON.stringify([{ kennung: 'de-mini', quelle: join(s.daten, 'gibt-es-nicht') }]));
+  expect((await s.starte({ ohneEinlesen: true })).statusCode).toBe(202);
+  const z = await s.warte();
+  expect(z.auftrag!.fehler).toBeNull();
+  expect(z.auftrag!.gestartetAm >= importiert.auftrag!.beendetAm!).toBe(true);
+  expect(z.geladen).toEqual(importiert.geladen);
+  expect(await s.uebersicht()).toEqual(vorher);
+  const linien = (await s.app.inject('/api/linien')).json() as LinienSeite;
+  expect((await s.app.inject(`/api/tabelle/${encodeURIComponent(linien.linien[0]!.vorlagen[0]!.id)}`)).statusCode).toBe(200);
 });
 
 test('Feed-Liste: neue Quellen nur als Adresse oder hochgeladene Datei, nicht als Pfad auf dem Server', async () => {

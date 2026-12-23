@@ -178,15 +178,16 @@ export function berechneAbleitungen(db: Db, fortschritt?: (t: string) => void, k
 
   // Bei mehreren Feeds bleibt jede Linie in ihrem Feed: Gleicher Name und ein gemeinsamer Bahnhof heißt über
   // Feedgrenzen oft nur, dass sich zwei verschiedene Linien berühren. Dieselbe Linie aus zwei Feeds wird am Ende
-  // zusammengeführt (verbindeLinienUeberFeeds), doppelt gelieferte Fahrten entfallen vorher (kuerzeDoppelteFahrten).
+  // zusammengeführt (verbindeLinienUeberFeeds), doppelt gelieferte Fahrten entfallen vorher (kuerzeDoppelteFahrten),
+  // auch die, die ein Feed selbst zweimal enthält.
   const kennungen = (JSON.parse((db.prepare("SELECT wert FROM meta WHERE schluessel = 'feeds'").pluck().get() as string | undefined) ?? '[]') as { kennung: string }[])
     .map((f) => f.kennung).filter(Boolean);
   // Die IDs eines Feeds beginnen mit `kennung:`; nach Kennung geordnet ergibt das dieselbe Reihenfolge
   // (und damit dieselben Nummern für Linien und Laufwege) wie ein Durchlauf über alles.
   const bereiche: [von: string, bis: string][] = kennungen.length > 0 ? [...kennungen].sort().map((k) => [`${k}:`, `${k};`]) : [['', '\uffff']];
 
-  if (kennungen.length > 1) {
-    melde('  Suche Fahrten, die mehrere Feeds liefern …');
+  {
+    melde('  Suche doppelt gelieferte Fahrten …');
     const { gekuerzt, ganz } = kuerzeDoppelteFahrten(db, kennungen, stopBahnhof);
     if (gekuerzt + ganz > 0) melde(`  Doppelt gelieferte Fahrten: ${ganz} entfallen, ${gekuerzt} an einzelnen Tagen`);
   }
@@ -494,9 +495,14 @@ const TAG_SEKUNDEN = 86400;
  * Linienname, gleich viele Halte mit denselben Zeiten, mindestens zwei davon am selben Bahnhof. Zeiten über
  * 24:00 zählen auch als Fahrt des Folgetags (25:43 am Vortag = 1:43). Die gekürzten Verkehrstage stehen als
  * eigener Dienst `alt~…` in `dienste`. Liefert die Zahl der gekürzten und der ganz entfallenen Fahrten.
+ *
+ * Dieselbe Fahrt zweimal im selben Feed (DELFI führt manche Linie unter zwei Routen mit denselben Fahrten): Die
+ * spätere verliert die Tage der früheren. Hier gilt strenger: gleicher Linienname, verschiedene Routen, dieselben
+ * Bahnhöfe und Zeiten an jedem Halt. Zwei gleiche Fahrten derselben Route bleiben (Verstärker, zweiter Wagen).
  */
 function kuerzeDoppelteFahrten(db: Db, kennungen: string[], stopBahnhof: Map<string, number>): { gekuerzt: number; ganz: number } {
-  const feeds = feedsNachGroesse(db, kennungen);
+  // Ohne Kennungen ist die ganze Datenbank ein Feed.
+  const feeds = kennungen.length > 0 ? feedsNachGroesse(db, kennungen).map((k) => [`${k}:`, `${k};`]) : [['', '\uffff']];
   const masken = new Map((db.prepare('SELECT service_id, bitmaske FROM dienste').all() as { service_id: string; bitmaske: Buffer }[]).map((d) => [d.service_id, d.bitmaske]));
   interface Eintrag { bahnhoefe: Int32Array; tage: Buffer }
   const bekannt = new Map<string, Eintrag[]>();
@@ -510,10 +516,14 @@ function kuerzeDoppelteFahrten(db: Db, kennungen: string[], stopBahnhof: Map<str
      WHERE t.trip_id >= ? AND t.trip_id < ?
      ORDER BY t.trip_id, st.seq`,
   );
-  feeds.forEach((kennung, nr) => {
+  feeds.forEach(([von, bis], nr) => {
     const pruefen = nr > 0;
     const merken = nr < feeds.length - 1;
-    const nameVon = new Map((namen.all(`${kennung}:`, `${kennung};`) as { route_id: string; name: string }[]).map((r) => [r.route_id, r.name]));
+    const nameVon = new Map((namen.all(von, bis) as { route_id: string; name: string }[]).map((r) => [r.route_id, r.name]));
+    // Fahrten dieses Feeds: Schlüssel aus Linienname, Zeiten und Bahnhöfen; je Schlüssel Route und Tage (fast immer genau ein Eintrag).
+    const imFeed = new Map<string, { route: string; tage: Buffer }[]>();
+    const routen = new Map<string, string>();
+    let bahnhofSumme = 0;
     let fahrt = -1;
     let route = '';
     let dienst = '';
@@ -542,13 +552,32 @@ function kuerzeDoppelteFahrten(db: Db, kennungen: string[], stopBahnhof: Map<str
             }
           }
         }
-        if (rest !== eigene) {
-          const id = `${dienst}~${createHash('sha1').update(rest).digest('hex').slice(0, 12)}`;
-          neueDienste.set(id, rest);
-          masken.set(id, rest);
-          wechsel.push([fahrt, id]);
-          if (!rest.some(Boolean)) ganz++;
+      }
+      if (rest.some(Boolean)) {
+        const k = `${schluessel(0)}\u0001${bahnhofSumme}`;
+        const liste = imFeed.get(k);
+        if (liste) {
+          for (const e of liste) {
+            if (e.route === route) continue;
+            for (let t = 0; t < rest.length; t++) {
+              if (!rest[t] || !e.tage[t]) continue;
+              if (rest === eigene) rest = Buffer.from(eigene);
+              rest[t] = 0;
+            }
+          }
         }
+        // Eine Zeichenkette je Route statt einer je Fahrt.
+        let r = routen.get(route);
+        if (r === undefined) routen.set(route, (r = route));
+        if (liste) liste.push({ route: r, tage: rest });
+        else imFeed.set(k, [{ route: r, tage: rest }]);
+      }
+      if (rest !== eigene) {
+        const id = `${dienst}~${createHash('sha1').update(rest).digest('hex').slice(0, 12)}`;
+        neueDienste.set(id, rest);
+        masken.set(id, rest);
+        wechsel.push([fahrt, id]);
+        if (!rest.some(Boolean)) ganz++;
       }
       if (merken && rest.some(Boolean)) {
         const k = schluessel(0);
@@ -558,7 +587,7 @@ function kuerzeDoppelteFahrten(db: Db, kennungen: string[], stopBahnhof: Map<str
         else bekannt.set(k, [e]);
       }
     };
-    for (const z of abfrage.iterate(`${kennung}:`, `${kennung};`) as Iterable<{ fahrt: number; route_id: string; service_id: string; stop_id: string; an: number | null; ab: number | null }>) {
+    for (const z of abfrage.iterate(von, bis) as Iterable<{ fahrt: number; route_id: string; service_id: string; stop_id: string; an: number | null; ab: number | null }>) {
       if (z.fahrt !== fahrt) {
         schliesseAb();
         fahrt = z.fahrt;
@@ -566,9 +595,12 @@ function kuerzeDoppelteFahrten(db: Db, kennungen: string[], stopBahnhof: Map<str
         dienst = z.service_id;
         bahnhoefe = [];
         summe.fill(0);
+        bahnhofSumme = 0;
         frueheste = Infinity;
       }
-      bahnhoefe.push(stopBahnhof.get(z.stop_id) ?? -1);
+      const bahnhof = stopBahnhof.get(z.stop_id) ?? -1;
+      bahnhoefe.push(bahnhof);
+      bahnhofSumme = (Math.imul(bahnhofSumme, 31) + bahnhof) | 0;
       const an = z.an ?? z.ab ?? 0;
       const ab = z.ab ?? z.an ?? 0;
       frueheste = Math.min(frueheste, an, ab);

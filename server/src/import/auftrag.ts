@@ -59,7 +59,7 @@ export function erstelleImportSteuerung(o: {
         dieser.meldungen.push(t);
         if (dieser.meldungen.length > HOECHSTENS_MELDUNGEN) dieser.meldungen.shift();
       };
-      o.melde(`Import gestartet: ${auftrag.feeds.map((f) => f.kennung || 'Feed').join(', ')}`);
+      o.melde(auftrag.optionen.ohneEinlesen ? 'Neuberechnung von Linien und Laufwegen gestartet' : `Import gestartet: ${auftrag.feeds.map((f) => f.kennung || 'Feed').join(', ')}`);
       // Ab dem Schreiben der Vorlagen liegt die neue Datenbank schon an ihrem Platz.
       let dbErsetzt = false;
       o.lauf(auftrag, merke, () => {

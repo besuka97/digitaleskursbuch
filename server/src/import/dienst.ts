@@ -11,7 +11,7 @@ export interface ImportDienst {
   zustand(): AdminImport;
   /** Prüft und speichert die Feed-Liste; wirft FeedlisteFehlerhaft. */
   setzeFeeds(roh: unknown): AdminFeed[];
-  /** Wirft FeedlisteFehlerhaft (keine Feeds) oder ImportLaeuft. */
+  /** Wirft FeedlisteFehlerhaft (keine Feeds, bei `ohneEinlesen` keine geladenen Daten) oder ImportLaeuft. */
   starte(optionen: ImportOptionen): void;
   laeuft(): boolean;
   katalog(): Promise<KatalogFeed[]>;
@@ -53,6 +53,11 @@ export function erstelleImportDienst(o: {
       return neu.map(zeigeFeed);
     },
     starte: (optionen) => {
+      if (optionen.ohneEinlesen) {
+        if (o.meta().feeds.length === 0) throw new FeedlisteFehlerhaft('Es sind noch keine Daten geladen. Bitte zuerst importieren.');
+        o.steuerung.starte({ feeds: [], optionen, dbPfad: o.dbPfad, vorlagenOrdner: o.vorlagenOrdner });
+        return;
+      }
       const liste = feeds();
       if (liste.length === 0) throw new FeedlisteFehlerhaft('Die Feed-Liste ist leer. Bitte zuerst einen Feed hinzufügen.');
       o.steuerung.starte({ feeds: liste, optionen, dbPfad: o.dbPfad, vorlagenOrdner: o.vorlagenOrdner });

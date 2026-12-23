@@ -1,4 +1,4 @@
-import { existsSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import Database from 'better-sqlite3';
@@ -122,6 +122,37 @@ export async function importiereGtfs(o: ImportOptionen): Promise<void> {
     }
     renameSync(neu, o.zielDb);
     melde('Import abgeschlossen.');
+  } catch (fehler) {
+    rmSync(neu, { force: true });
+    throw fehler;
+  }
+}
+
+/**
+ * Berechnet Linien und Laufwege der vorhandenen Datenbank neu, ohne die Feeds einzulesen: nach geänderten Regeln
+ * der Ableitung. Gerechnet wird auf einer Kopie; die bisherige Datenbank bleibt in Betrieb, bis die neue fertig ist.
+ */
+export function berechneBestandNeu(o: { zielDb: string; fortschritt?: (text: string) => void }): void {
+  const melde = o.fortschritt ?? (() => {});
+  const korrektur = leseVerkehrsmittelKorrekturen(join(dirname(o.zielDb), KORREKTUR_DATEI));
+  const neu = `${o.zielDb}.neu`;
+  try {
+    rmSync(neu, { force: true });
+    melde('Kopiere die Datenbank …');
+    copyFileSync(o.zielDb, neu);
+    const db = new Database(neu);
+    try {
+      db.pragma('journal_mode = OFF');
+      db.pragma('synchronous = OFF');
+      db.pragma('cache_size = -400000');
+      melde('Berechne Linien und Laufwege …');
+      berechneAbleitungen(db, melde, korrektur);
+      db.exec('ANALYZE');
+    } finally {
+      db.close();
+    }
+    renameSync(neu, o.zielDb);
+    melde('Neuberechnung abgeschlossen.');
   } catch (fehler) {
     rmSync(neu, { force: true });
     throw fehler;
