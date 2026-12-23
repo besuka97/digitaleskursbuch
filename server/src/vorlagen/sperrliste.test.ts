@@ -118,6 +118,27 @@ test('ausgeblendete Gesamttabelle erscheint nicht bei den beteiligten Linien', (
   expect(verzeichnis.uebersicht().gesamt.familien).toBe(0);
 });
 
+test('Linienfamilie steht in der Liste des Unternehmens einmal, hinter ihrer ersten Linie, und geht mit dem Ausblenden', () => {
+  const { ordner, verzeichnis, v } = bereiteVor();
+  const firma = { unternehmen: 'Verkehrsbetriebe A', ...seite };
+  const bus = verzeichnis.linien({ ...firma, verkehrsmittel: 'bus' }).linien[0].vorlagen[0].id;
+  const vorher = verzeichnis.linien(firma);
+  legeGesamtAn(ordner, [verzeichnis.eintrag(v)!.linie, verzeichnis.eintrag(bus)!.linie]);
+  verzeichnis.neuEinlesen();
+
+  const liste = verzeichnis.linien(firma);
+  expect(liste).toMatchObject({ gesamt: vorher.gesamt + 1, familien: 1 });
+  const stelle = liste.linien.findIndex((l) => l.familie);
+  expect(liste.linien[stelle].vorlagen.map((x) => x.id)).toEqual(['gesamt-h']);
+  expect(liste.linien[stelle].familie!.map((l) => l.name)).toEqual(['1', '21']);
+  expect(liste.linien[stelle - 1]).toMatchObject({ name: '1', verkehrsmittel: 'tram' });
+  // Die Suche nennt Gesamttabellen in ihrer eigenen Liste.
+  expect(verzeichnis.linien({ suche: '1', ...seite }).familien).toBe(0);
+
+  verzeichnis.setzeAusgeblendet(['gesamt-h'], true);
+  expect(verzeichnis.linien(firma)).toEqual(vorher);
+});
+
 test('ausgeblendete Linie fehlt bei der Gesamttabelle, deren Kalenderregeln sich weiter nach ihr richten', () => {
   const { ordner, verzeichnis, v } = bereiteVor();
   const bus = verzeichnis.linien({ unternehmen: 'Verkehrsbetriebe A', verkehrsmittel: 'bus', ...seite }).linien[0].vorlagen[0].id;

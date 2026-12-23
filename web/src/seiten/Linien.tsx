@@ -12,7 +12,7 @@ import stil from './Linien.module.css';
 
 // Schon geladene Linien je Auswahl: Wer von einer Tabelle zurückkommt, findet die Liste so vor, wie er sie verlassen
 // hat, samt nachgeladener Seiten; nur so ist die Seite lang genug für die gemerkte Scrollposition.
-const gemerkt = new Map<string, { linien: LinieKurz[]; gesamt: number; seiten: number }>();
+const gemerkt = new Map<string, { linien: LinieKurz[]; gesamt: number; familien: number; seiten: number }>();
 
 // Ebenso die Übersicht je Land: Aus ihr kommt die Auswahl der Unternehmen über der Liste. Erschiene sie erst nach
 // dem Zurückscrollen, stünde die Liste um ihre Höhe versetzt.
@@ -44,6 +44,7 @@ export function Linien() {
   const [uebersicht, setUebersicht] = useState<Uebersicht | null>(uebersichtGemerkt.get(land ?? '') ?? null);
   const [linien, setLinien] = useState<LinieKurz[]>(stand?.linien ?? []);
   const [gesamt, setGesamt] = useState<number | null>(stand?.gesamt ?? null);
+  const [familien, setFamilien] = useState(stand?.familien ?? 0);
   const [seite, setSeite] = useState(stand?.seiten ?? 1);
   // Für welche Auswahl die Liste steht und wie viele Seiten davon schon da sind: Die lädt niemand noch einmal.
   const geladen = useRef({ name: merkName, seiten: stand?.seiten ?? 0 });
@@ -65,6 +66,7 @@ export function Linien() {
     geladen.current = { name: merkName, seiten: s?.seiten ?? 0 };
     setLinien(s?.linien ?? []);
     setGesamt(s?.gesamt ?? null);
+    setFamilien(s?.familien ?? 0);
     setSeite(s?.seiten ?? 1);
   }, [merkName]);
 
@@ -77,10 +79,11 @@ export function Linien() {
         geladen.current = { name: merkName, seiten: seite };
         setLinien((bisher) => {
           const alle = seite === 1 ? s.linien : [...bisher, ...s.linien];
-          gemerkt.set(merkName, { linien: alle, gesamt: s.gesamt, seiten: seite });
+          gemerkt.set(merkName, { linien: alle, gesamt: s.gesamt, familien: s.familien, seiten: seite });
           return alle;
         });
         setGesamt(s.gesamt);
+        setFamilien(s.familien);
         setLaedt(false);
         setFehler(null);
       },
@@ -159,7 +162,7 @@ export function Linien() {
         {fehler && <Hinweis titel={fehler} />}
         {gesamt !== null && (
           <p className={stil.anzahl} aria-live="polite">
-            {gesamt === 1 ? '1 Linie' : `${gesamt} Linien`}
+            {gesamt - familien === 1 ? '1 Linie' : `${gesamt - familien} Linien`}
           </p>
         )}
         <LinienListe linien={linien} mitUnternehmen={firma === undefined && firmen.length > 1} gruppiert={gruppiert} firmaLink={(u) => `${wurzel}/u/${encodeURIComponent(u)}`} />

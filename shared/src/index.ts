@@ -264,6 +264,11 @@ export interface LinieKurz extends SignetGestalt {
   farbe: string | null;
   textfarbe: string | null;
   vorlagen: VorlageKurz[];
+  /**
+   * Nur bei einer Linienfamilie, die in der Liste zwischen den Linien steht: die Signets ihrer Linien.
+   * `vorlagen` nennt dann die Tabelle der Familie, `name` die Linie, hinter der sie einsortiert ist.
+   */
+  familie?: LinienSignet[];
 }
 
 /** Umriss eines Liniensignets; ohne Angabe das übliche abgerundete Feld. */
@@ -308,7 +313,10 @@ export interface GesamtSeite {
 
 export interface LinienSeite {
   linien: LinieKurz[];
+  /** Zahl aller Einträge der Auswahl, Linienfamilien eingeschlossen. */
   gesamt: number;
+  /** So viele davon sind Linienfamilien. */
+  familien: number;
   seite: number;
   seitenGroesse: number;
 }

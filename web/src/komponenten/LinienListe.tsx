@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import type { LinieKurz } from '@kursbuch/shared';
 import { Kennzeichen } from './Kennzeichen';
+import { Signete } from './Signete';
 import stil from './LinienListe.module.css';
 
 interface Props {
@@ -43,9 +44,15 @@ function Liste({ linien, mitUnternehmen, dicht }: { linien: LinieKurz[]; mitUnte
   return (
     <ul className={dicht ? `${stil.liste} ${stil.dicht}` : stil.liste}>
       {linien.map((l) => (
-        <li key={`${l.verkehrsmittel}|${l.name}|${l.unternehmen}`}>
-          <Link to={`/tabelle/${encodeURIComponent(l.vorlagen[0].id)}`} className={stil.eintrag}>
-            <Kennzeichen name={l.name} farbe={l.farbe} textfarbe={l.textfarbe} form={l.form} rand={l.rand} verkehrsmittel={l.verkehrsmittel} />
+        <li key={`${l.verkehrsmittel}|${l.name}|${l.unternehmen}|${l.familie ? l.vorlagen[0].id : ''}`}>
+          <Link to={`/tabelle/${encodeURIComponent(l.vorlagen[0].id)}`} className={l.familie ? `${stil.eintrag} ${stil.mitFamilie}` : stil.eintrag}>
+            {l.familie ? (
+              <span className={stil.familie}>
+                <Signete linien={l.familie} max={8} gross />
+              </span>
+            ) : (
+              <Kennzeichen name={l.name} farbe={l.farbe} textfarbe={l.textfarbe} form={l.form} rand={l.rand} verkehrsmittel={l.verkehrsmittel} />
+            )}
             <span className={stil.text}>
               <span className={stil.strecke}>{l.vorlagen[0].titel.replace(' → ', ' – ')}</span>
               {mitUnternehmen && l.unternehmen && <span className={stil.unternehmen}>{l.unternehmen}</span>}

@@ -12,6 +12,9 @@
   align-items: center;
   gap: var(--raum-3);
   min-height: 3.25rem;
+  /* Neben einer mehrzeiligen Linienfamilie füllt der Eintrag die Zeile, damit die Trennlinien auf einer Höhe bleiben. */
+  height: 100%;
+  box-sizing: border-box;
   padding: var(--raum-2) var(--raum-1);
   border-bottom: 1px solid var(--linie-fein);
   text-decoration: none;
@@ -28,9 +31,7 @@
 }
 
 .strecke {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .unternehmen {
@@ -82,6 +83,38 @@
 
 /* Das Kennzeichen der Linie etwas kleiner. */
 .dicht .eintrag > span:first-child {
+  min-width: 2.5rem;
+  font-size: 1rem;
+  padding: 0.1rem 0.4rem;
+}
+
+/* Linienfamilie: oben die Signets ihrer Linien nebeneinander (bei vielen umbrochen), darunter die Strecke. */
+.mitFamilie {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--raum-1);
+}
+
+.mitFamilie .text {
+  max-width: 100%;
+}
+
+.familie {
+  display: flex;
+  max-width: 100%;
+}
+
+.familie > span {
+  gap: var(--raum-1);
+}
+
+.dicht .eintrag > .familie:first-child {
+  min-width: 0;
+  padding: 0;
+}
+
+.dicht .familie > span > span {
   min-width: 2.5rem;
   font-size: 1rem;
   padding: 0.1rem 0.4rem;

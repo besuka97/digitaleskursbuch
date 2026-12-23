@@ -2,14 +2,14 @@ import type { LinienSignet } from '@kursbuch/shared';
 import { Kennzeichen } from './Kennzeichen';
 import stil from './Signete.module.css';
 
-/** Mehrere Liniensignets nebeneinander; über `max` hinaus steht „+ n“. */
-export function Signete({ linien, max }: { linien: LinienSignet[]; max: number }) {
+/** Mehrere Liniensignets nebeneinander, mit `gross` in voller Größe; über `max` hinaus steht „+ n“. */
+export function Signete({ linien, max, gross = false }: { linien: LinienSignet[]; max: number; gross?: boolean }) {
   const gezeigt = linien.length > max ? linien.slice(0, max - 1) : linien;
   const rest = linien.length - gezeigt.length;
   return (
     <span className={stil.signete}>
       {gezeigt.map((l, i) => (
-        <Kennzeichen key={i} name={l.name} farbe={l.farbe} textfarbe={l.textfarbe} form={l.form} rand={l.rand} verkehrsmittel={l.verkehrsmittel} klein />
+        <Kennzeichen key={i} name={l.name} farbe={l.farbe} textfarbe={l.textfarbe} form={l.form} rand={l.rand} verkehrsmittel={l.verkehrsmittel} klein={!gross} />
       ))}
       {rest > 0 && (
         <span className={stil.rest}>

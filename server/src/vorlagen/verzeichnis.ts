@@ -356,6 +356,8 @@ export function oeffneVerzeichnis(
   let eintraege = new Map<string, VorlagenEintrag>();
   let blattVon = new Map<string, { folge: Blatt[]; stelle: number }>();
   let linien: Linie[] = [];
+  /** Linien und dazwischen die Linienfamilien, je Unternehmen ihrer Linien einmal: was die Listen zeigen. */
+  let linienMitFamilien: Linie[] = [];
   let linieVonVorlage = new Map<string, Linie>();
   let gesamtListe: Gesamt[] = [];
   let gesamtVonId = new Map<string, Gesamt>();
@@ -619,6 +621,23 @@ export function oeffneVerzeichnis(
       const gegen = g.kurz.gegenrichtungId ? gesamtVonId.get(g.kurz.gegenrichtungId) : undefined;
       return !gegen || gegen.kurz.gegenrichtungId !== g.kurz.id || g.kurz.id < gegen.kurz.id;
     });
+    // Familien stehen auch in den Linienlisten: bei jedem Unternehmen, das eine ihrer Linien fährt, hinter der
+    // ersten dieser Linien.
+    const familien: Linie[] = [];
+    for (const g of gesamtListe) {
+      if (g.kurz.art !== 'familie' || g.linien.length < 2) continue;
+      const e = neu.get(g.kurz.id)!;
+      for (const unternehmen of new Set(g.linien.map((l) => l.unternehmen))) {
+        const erste = g.linien.filter((l) => l.unternehmen === unternehmen).sort((x, y) => sortierung.compare(x.name, y.name))[0];
+        familien.push({
+          schluessel: `${g.kurz.id}\u0001${unternehmen}`, land: g.land, letzterTag: g.letzterTag, name: erste.name, verkehrsmittel: e.verkehrsmittel,
+          unternehmen, farbe: erste.farbe, textfarbe: erste.textfarbe, form: erste.form, rand: erste.rand, vorlagen: [kurz(e)],
+          nameKlein: erste.name.toLowerCase(), suchtext: g.suchtext, familie: g.kurz.linien,
+        });
+      }
+    }
+    // Array.sort ist stabil: Bei gleichem Namen bleibt die Linie vor ihrer Familie.
+    linienMitFamilien = familien.length > 0 ? [...sortiert, ...familien].sort(linienFolge) : sortiert;
     gesamtVonVorlage = fuerVorlage;
     uebersprungen = fehlerhaft;
     linienNamen = nameJeSchluessel;
@@ -683,6 +702,7 @@ export function oeffneVerzeichnis(
 
   const ohneIntern = (l: Linie): LinieKurz => ({
     name: l.name, verkehrsmittel: l.verkehrsmittel, unternehmen: l.unternehmen, farbe: l.farbe, textfarbe: l.textfarbe, form: l.form, rand: l.rand, vorlagen: l.vorlagen,
+    ...(l.familie ? { familie: l.familie } : {}),
   });
 
   return {
@@ -770,11 +790,12 @@ export function oeffneVerzeichnis(
     },
     linien: (f) => {
       const ab = abTag();
-      let treffer = linien.filter((l) => l.letzterTag >= ab);
+      const suche = f.suche?.trim().toLowerCase();
+      // Die Suche nennt Gesamttabellen in einer eigenen Liste; hier kämen sie doppelt.
+      let treffer = (suche ? linien : linienMitFamilien).filter((l) => l.letzterTag >= ab);
       if (f.land !== undefined) treffer = treffer.filter((l) => l.land === f.land);
       if (f.verkehrsmittel) treffer = treffer.filter((l) => l.verkehrsmittel === f.verkehrsmittel);
       if (f.unternehmen) treffer = treffer.filter((l) => l.unternehmen === f.unternehmen);
-      const suche = f.suche?.trim().toLowerCase();
       if (suche) {
         const woerter = suche.split(/\s+/);
         const rang = (l: Linie) => (l.nameKlein === suche ? 0 : l.nameKlein.startsWith(suche) ? 1 : 2);
@@ -788,7 +809,10 @@ export function oeffneVerzeichnis(
       if (f.gruppe === 'unternehmen') treffer = [...treffer].sort((x, y) => DEUTSCH.compare(x.unternehmen, y.unternehmen));
       const seite = Math.max(1, Math.floor(f.seite) || 1);
       const start = (seite - 1) * f.seitenGroesse;
-      return { linien: treffer.slice(start, start + f.seitenGroesse).map(ohneIntern), gesamt: treffer.length, seite, seitenGroesse: f.seitenGroesse };
+      return {
+        linien: treffer.slice(start, start + f.seitenGroesse).map(ohneIntern), gesamt: treffer.length,
+        familien: treffer.reduce((n, l) => n + (l.familie ? 1 : 0), 0), seite, seitenGroesse: f.seitenGroesse,
+      };
     },
     gesamt: (f) => {
       const ab = abTag();
