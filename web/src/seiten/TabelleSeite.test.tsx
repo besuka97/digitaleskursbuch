@@ -12,6 +12,7 @@ import { filtereStartZiel } from '../startZiel';
 
 let folge: string[];
 let titel: Map<string, string>;
+let gegenVon: Map<string, string | null>;
 
 beforeAll(async () => {
   Element.prototype.scrollTo = () => {};
@@ -19,6 +20,7 @@ beforeAll(async () => {
   const linien = (await ladeLinien({})).linien;
   folge = linien.flatMap((l) => l.vorlagen.map((v) => v.id));
   titel = new Map(linien.flatMap((l) => l.vorlagen.map((v) => [v.id, v.titel] as [string, string])));
+  gegenVon = new Map(linien.flatMap((l) => l.vorlagen.map((v) => [v.id, v.gegenrichtungId] as [string, string | null])));
 });
 
 afterEach(cleanup);
@@ -178,4 +180,22 @@ test('Fortlaufend: ein Sprung steht in der Adresse und die Ansicht bleibt fortla
   await waitFor(() => expect(new URLSearchParams(adresse.split('?')[1]).get('tage')).toBe('laufend:2026-12-30'), lang);
   await waitFor(() => expect(tagKoepfe()).toContain('2026-12-30'), lang);
   sessionStorage.clear();
+});
+
+test('Fortlaufend: die Gegenrichtung öffnet sich an dem Tag, der gerade zu sehen ist', async () => {
+  const mitGegen = folge.find((id) => titel.has(id) && gegenVon.get(id));
+  expect(mitGegen).toBeDefined();
+  render(
+    <MemoryRouter initialEntries={[`/tabelle/${mitGegen}?tage=laufend:2026-12-22`]}>
+      <App />
+      <Ort />
+    </MemoryRouter>,
+  );
+  // Ohne Layout (jsdom) gilt der letzte geladene Tag als der sichtbare: das Ende des Testfahrplans.
+  await waitFor(() => expect(tagKoepfe().at(-1)).toBe('2027-01-03'), lang);
+  const gegen = await screen.findByRole('link', { name: 'Gegenrichtung' }, lang);
+  await waitFor(() => expect(new URLSearchParams(gegen.getAttribute('href')!.split('?')[1]).get('tage')).toBe('laufend:2027-01-03'), lang);
+  await userEvent.setup().click(gegen);
+  await waitFor(() => expect(adresse.startsWith(`/tabelle/${encodeURIComponent(gegenVon.get(mitGegen!)!)}`)).toBe(true), lang);
+  await waitFor(() => expect(tagKoepfe()).toContain('2027-01-03'), lang);
 });

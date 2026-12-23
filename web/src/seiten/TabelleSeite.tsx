@@ -293,11 +293,11 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
     if (!wert && tage.startsWith('g:')) setzeTage('mo-fr');
     merkeVergangen(wert);
   };
-  const pfadMitTagen = (pfad: string) => {
-    const p = new URLSearchParams(adresse(tage, betrieb)).toString();
+  const pfadMitTagen = (pfad: string, t = tage) => {
+    const p = new URLSearchParams(adresse(t, betrieb)).toString();
     return `${pfad}${p ? `?${p}` : ''}`;
   };
-  const mitTagen = (id: string) => pfadMitTagen(`/tabelle/${encodeURIComponent(id)}`);
+  const mitTagen = (id: string, t = tage) => pfadMitTagen(`/tabelle/${encodeURIComponent(id)}`, t);
 
   if (fehler && (!tabelle || geladenFuer !== quelle.schluessel || fehler.status === 404 || fehler.status === 400)) {
     const nurAuswahl = (tabelle !== null && geladenFuer === quelle.schluessel) || fehler.meldung.includes('Tages');
@@ -358,10 +358,12 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
     else navigate(eltern);
   };
   const istGesamt = tabelle.art !== 'linie';
+  // Fortlaufend bleibt die Gegenrichtung am Tag, der gerade zu sehen ist; nur „heute, jetzt“ bleibt ohne Datum.
+  const tageGegen = laufend && tagLinks && !(laufend.ab === null && tagLinks === heuteIso()) ? formatLaufend(tagLinks) : tage;
   const gegenrichtung = quelle.gegenrichtung
-    ? pfadMitTagen(quelle.gegenrichtung)
+    ? pfadMitTagen(quelle.gegenrichtung, tageGegen)
     : tabelle.vorlage.gegenrichtungId
-      ? mitTagen(tabelle.vorlage.gegenrichtungId)
+      ? mitTagen(tabelle.vorlage.gegenrichtungId, tageGegen)
       : null;
   // Blättern wie im Kursbuch: ganz links zur vorigen, ganz rechts zur nächsten Tabelle. Am Anfang und Ende bleibt der
   // Platz frei, damit die Leiste beim Blättern nicht springt; Tabellen außerhalb des Verzeichnisses blättern nicht.
