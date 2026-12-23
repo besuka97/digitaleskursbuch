@@ -122,7 +122,8 @@
 
 .spalten {
   display: grid;
-  grid-template-columns: minmax(22rem, 34rem) minmax(0, 1fr);
+  /* Die Einstellungen sind die Arbeitsfläche; die Vorschau begleitet sie am Rand. */
+  grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
   gap: var(--raum-4);
   align-items: start;
 }
