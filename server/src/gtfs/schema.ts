@@ -16,8 +16,17 @@ CREATE TABLE laufwege(laufweg_id INTEGER PRIMARY KEY, linie_id INTEGER, directio
 export const INDIZES = `
 CREATE INDEX trips_route ON trips(route_id);
 CREATE INDEX trips_block ON trips(block_id) WHERE block_id IS NOT NULL;
-CREATE INDEX trips_nummer ON trips(short_name) WHERE short_name IS NOT NULL;
 CREATE INDEX routes_linie ON routes(linie_id);
 CREATE INDEX stops_bahnhof ON stops(bahnhof_id);
 CREATE INDEX laufwege_linie ON laufwege(linie_id, direction_id);
 `;
+
+/**
+ * Für die Suche nach der Weiterfahrt unter derselben Zugnummer: nur die Fahrten im passenden Zeitfenster,
+ * vorwärts über die Abfahrt, rückwärts über die Ankunft. Datenbanken aus älteren Importen bekommen sie beim
+ * Start nachgetragen (`ergaenzeIndizes`).
+ */
+export const NUMMER_INDIZES: { name: string; sql: string }[] = [
+  { name: 'trips_nummer_ab', sql: 'CREATE INDEX IF NOT EXISTS trips_nummer_ab ON trips(short_name, erste_ab) WHERE short_name IS NOT NULL' },
+  { name: 'trips_nummer_an', sql: 'CREATE INDEX IF NOT EXISTS trips_nummer_an ON trips(short_name, letzte_an) WHERE short_name IS NOT NULL' },
+];

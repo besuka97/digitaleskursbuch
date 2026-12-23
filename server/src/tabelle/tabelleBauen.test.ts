@@ -274,14 +274,19 @@ test('Zugnummer und Durchbindung über block_id: Weiterfahrt als andere Linie ja
           ...zeilen.slice(1).map((z) => `${z},${zusatz[z.split(',')[2]] ?? ','}`),
           'r9,wt,weiter,Xantener Weg,0,4712,u1',
           'r9,wt,gleicheNummer,Xantener Weg,0,500,', // ohne Umlauf, aber Zugnummer wie t0810
+          // Zwei Züge ohne Umlauf mit derselben Zugnummer: RE 5 endet am Kronenplatz, RB 7 fährt dort zehn Minuten später weiter.
+          'rz1,wt,zugA,Kronenplatz,0,900,',
+          'rz2,wt,zugB,Ypsilonplatz,0,900,',
         ].join('\n') + '\n',
       );
-      writeFileSync(join(o, 'routes.txt'), readFileSync(join(o, 'routes.txt'), 'utf8').trimEnd() + '\nr9,A,9,,0,,\n');
+      writeFileSync(join(o, 'routes.txt'), readFileSync(join(o, 'routes.txt'), 'utf8').trimEnd() + '\nr9,A,9,,0,,\nrz1,A,RE 5,,2,,\nrz2,A,RB 7,,2,,\n');
       // „weiter“ übernimmt das Fahrzeug von t0800 an der Endstation (an 8:20) und fährt um 8:25 als Linie 9 weiter
       writeFileSync(
         join(o, 'stop_times.txt'),
         readFileSync(join(o, 'stop_times.txt'), 'utf8').trimEnd() + '\nweiter,08:25:00,08:25:00,de:1:5:0:2,1\nweiter,08:40:00,08:40:00,X,2\n' +
-          'gleicheNummer,08:30:00,08:30:00,de:1:5:0:2,1\ngleicheNummer,08:45:00,08:45:00,X,2\n',
+          'gleicheNummer,08:30:00,08:30:00,de:1:5:0:2,1\ngleicheNummer,08:45:00,08:45:00,X,2\n' +
+          'zugA,09:00:00,09:00:00,A:1,1\nzugA,09:10:00,09:10:00,B,2\nzugA,09:20:00,09:20:00,C,3\n' +
+          'zugB,09:30:00,09:30:00,C,1\nzugB,09:40:00,09:40:00,X,2\nzugB,09:50:00,09:50:00,Y,3\n',
       );
     },
   });
@@ -307,8 +312,13 @@ test('Zugnummer und Durchbindung über block_id: Weiterfahrt als andere Linie ja
   const t = d.tabelle(id1h, { art: 'mo-fr' }) as Tabelle;
   const um = (sekunden: number) => t.spalten.find((s) => s.zellen[0] === sekunden)!;
   expect(um(8 * 3600)).toMatchObject({ zugnummer: '4711', durchNach: { linie: '9', ort: 'Xantener Weg' }, durchVon: null });
-  // Hilfsweise: gleiche Zugnummer am selben Tag, Anschluss am selben Bahnhof (t0810 an 8:26, weiter 8:30)
-  expect(um(8 * 3600 + 10 * 60)).toMatchObject({ zugnummer: '500', durchNach: { linie: '9', ort: 'Xantener Weg' } });
+  // Gleiche Zugnummer allein (t0810 an 8:26, „gleicheNummer“ ab 8:30 am selben Bahnhof) zählt bei der Straßenbahn nicht:
+  // Dort ist sie oft eine laufende Nummer, die auch fremde Linien tragen.
+  expect(um(8 * 3600 + 10 * 60)).toMatchObject({ zugnummer: '500', durchNach: null });
+  // Bei der Eisenbahn gilt sie hilfsweise: RE 5 fährt als RB 7 weiter.
+  const re5 = verzeichnis.linien({ suche: 'RE 5', seite: 1, seitenGroesse: 5 }).linien.find((l) => l.name === 'RE 5')!;
+  const zug = (d.tabelle(re5.vorlagen[0]!.id, { art: 'mo-fr' }) as Tabelle).spalten.find((s) => s.zugnummer === '900')!;
+  expect(zug.durchNach).toMatchObject({ linie: 'RB 7' });
   // t0830 und die Rückfahrt r0900 teilen Umlauf und Zugnummer (Wagennummer im Feed), aber das Fahrzeug wendet nur
   expect(um(8 * 3600 + 30 * 60)).toMatchObject({ zugnummer: '77', durchNach: null });
   // „Ganze Route einschließen“: Die Weiterfahrt als Linie 9 füllt die Zeile Xantener Weg derselben Spalte
@@ -470,7 +480,7 @@ test('„weiter nach“ einer Durchbindung endet ohne Betriebsfahrten am letzten
           'r9,wt,einrueck,Depot,0,,u3',
         ].join('\n') + '\n',
       );
-      writeFileSync(join(o, 'routes.txt'), readFileSync(join(o, 'routes.txt'), 'utf8').trimEnd() + '\nr9,A,9,,0,,\n');
+      writeFileSync(join(o, 'routes.txt'), readFileSync(join(o, 'routes.txt'), 'utf8').trimEnd() + '\nr9,A,9,,0,,\nrz1,A,RE 5,,2,,\nrz2,A,RB 7,,2,,\n');
       const zeiten = join(o, 'stop_times.txt');
       const [kopf, ...rest] = readFileSync(zeiten, 'utf8').trim().split('\n');
       writeFileSync(

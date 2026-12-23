@@ -15,6 +15,8 @@ import {
   SCHNELLER_TOLERANZ_VORGABE,
 } from '@kursbuch/shared';
 import { feedMeta, type Db } from '../gtfs/db.js';
+import { verkehrsmittelVon } from '../gtfs/verkehrsmittel.js';
+import type { VerkehrsmittelId } from '@kursbuch/shared';
 import { datumAusIndex, tagIndex, zeitraumLaenge } from '../kalender/datum.js';
 import type { FeiertagsGebiet } from '../kalender/feiertage.js';
 import { fahrgastTeil } from '../gtfs/ableitungen.js';
@@ -207,9 +209,11 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
   const sqlUmlauf = mitUmlauf
     ? db.prepare('SELECT trip_id, route_id, service_id, short_name, block_id, erste_ab, letzte_an FROM trips WHERE block_id = ? ORDER BY erste_ab')
     : null;
-  const sqlGleicheNummer = mitUmlauf
-    ? db.prepare('SELECT trip_id, route_id, service_id, short_name, block_id, erste_ab, letzte_an FROM trips WHERE short_name = ? ORDER BY erste_ab')
-    : null;
+  // Nur das Zeitfenster, in dem ein Anschluss liegen kann: Manche Feeds führen als Zugnummer eine laufende Nummer,
+  // die Tausende Fahrten tragen. Die Indizes dazu stehen in NUMMER_INDIZES.
+  const NUMMER_SPALTEN = 'trip_id, route_id, service_id, short_name, block_id, erste_ab, letzte_an';
+  const sqlNummerDanach = mitUmlauf ? db.prepare(`SELECT ${NUMMER_SPALTEN} FROM trips WHERE short_name = ? AND erste_ab >= ? AND erste_ab <= ? ORDER BY erste_ab`) : null;
+  const sqlNummerDavor = mitUmlauf ? db.prepare(`SELECT ${NUMMER_SPALTEN} FROM trips WHERE short_name = ? AND letzte_an >= ? AND letzte_an <= ? ORDER BY letzte_an DESC`) : null;
   // Ein- und Ausstiegsverbote fehlen in Datenbanken aus älteren Importen.
   const mitVerbot = db.prepare("SELECT 1 FROM pragma_table_info('stop_times') WHERE name = 'verbot'").get() !== undefined;
   const sqlHaltezeiten = db.prepare(`SELECT stop_id, an, ab, ${mitVerbot ? 'verbot' : '0 AS verbot'}, ${mitHinweisen ? 'hinweis' : 'NULL AS hinweis'} FROM stop_times WHERE trip_id = ? ORDER BY seq`);
@@ -278,14 +282,24 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
     }
     return u;
   };
-  const nummerCache = new Lru<UmlaufFahrt[]>(2_000);
-  const fahrtenMitNummer = (zugnummer: string): UmlaufFahrt[] => {
-    let u = nummerCache.hole(zugnummer);
-    if (!u) {
-      u = (sqlGleicheNummer?.all(zugnummer) as UmlaufFahrt[] | undefined) ?? [];
-      nummerCache.setze(zugnummer, u);
+  /** Fahrten mit dieser Zugnummer, die höchstens `grenze` Sekunden nach (richtung 1) bzw. vor `zeit` beginnen bzw. enden. */
+  const fahrtenMitNummer = (zugnummer: string, zeit: number, richtung: 1 | -1, grenze: number): UmlaufFahrt[] =>
+    ((richtung === 1 ? sqlNummerDanach?.all(zugnummer, zeit, zeit + grenze) : sqlNummerDavor?.all(zugnummer, zeit - grenze, zeit)) as UmlaufFahrt[] | undefined) ?? [];
+  /**
+   * Gilt die Zugnummer als Zeichen einer Weiterfahrt? Nur bei der Eisenbahn (Fern-, Regionalverkehr, S-Bahn):
+   * Bei Bus und Straßenbahn ist sie meist eine laufende Nummer, die auch fremde Linien tragen.
+   */
+  const nummerGiltCache = new Map<string, boolean>();
+  const nummerGilt = (routeId: string): boolean => {
+    let gilt = nummerGiltCache.get(routeId);
+    if (gilt === undefined) {
+      const r = sqlRoute.get(routeId) as RouteZeile | undefined;
+      const ausLinie = r && r.linie_id !== null ? (sqlLinie?.get(r.linie_id) as { verkehrsmittel: VerkehrsmittelId } | undefined)?.verkehrsmittel : undefined;
+      const vm = ausLinie ?? (r ? verkehrsmittelVon(r.route_type, r.short_name ?? '') : 'sonstige');
+      gilt = vm === 'fernverkehr' || vm === 'regionalverkehr' || vm === 'sbahn';
+      nummerGiltCache.set(routeId, gilt);
     }
-    return u;
+    return gilt;
   };
   const gemeinsamerTag = (a: Uint8Array, b: Uint8Array): boolean => {
     for (let i = 0; i < a.length; i++) if (a[i] && b[i]) return true;
@@ -318,11 +332,11 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
    * Fahrtenketten vor (richtung -1) oder nach (richtung 1) einer Fahrt, aufgeteilt nach Tagen.
    * Anschluss ist die zeitlich nächste Fahrt desselben Umlaufs (block_id), die am selben Bahnhof
    * höchstens LAENGSTE_STANDZEIT entfernt beginnt bzw. endet und nicht bloß zurückwendet;
-   * hilfsweise die nächste Fahrt mit derselben Zugnummer, ebenfalls ohne Wenden.
+   * bei der Eisenbahn hilfsweise die nächste Fahrt mit derselben Zugnummer, ebenfalls ohne Wenden.
    * Fährt die Fahrt an verschiedenen Tagen verschieden weiter, entstehen mehrere Ketten.
    */
   function ketten(
-    start: { trip_id: string; block_id: string | null; short_name: string | null }, halte: HaltDerFahrt[], tage: Uint8Array,
+    start: { trip_id: string; route_id: string; block_id: string | null; short_name: string | null }, halte: HaltDerFahrt[], tage: Uint8Array,
     richtung: 1 | -1, tiefe: number, besucht: Set<string>,
   ): Kette[] {
     const rand = richtung === 1 ? halte[halte.length - 1] : halte[0];
@@ -333,7 +347,7 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
     let rest = tage;
     const quellen = [
       { fahrten: start.block_id ? umlaufVon(start.block_id) : [], grenze: LAENGSTE_STANDZEIT },
-      { fahrten: start.short_name ? fahrtenMitNummer(start.short_name) : [], grenze: LAENGSTE_STANDZEIT_ZUG },
+      { fahrten: start.short_name && nummerGilt(start.route_id) ? fahrtenMitNummer(start.short_name, zeit, richtung, LAENGSTE_STANDZEIT_ZUG) : [], grenze: LAENGSTE_STANDZEIT_ZUG },
     ];
     for (const q of quellen) {
       if (!gemeinsamerTag(rest, rest)) break;
@@ -567,11 +581,12 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           const ganzeHalte = halteDer(fahrt.trip_id);
           const eigeneHalte = sichtbar(ganzeHalte);
           if (eigeneHalte.length < 2) continue;
-          const verkettet = fahrt.block_id !== null || fahrt.short_name !== null;
+          const verkettet = fahrt.block_id !== null || (fahrt.short_name !== null && nummerGilt(route.route_id));
           const besucht = new Set([fahrt.trip_id]);
-          const davor = verkettet ? ketten(fahrt, ganzeHalte, tageDerFahrt, -1, KETTEN_TIEFE, besucht) : [{ tage: tageDerFahrt, glieder: [] }];
+          const start = { ...fahrt, route_id: route.route_id };
+          const davor = verkettet ? ketten(start, ganzeHalte, tageDerFahrt, -1, KETTEN_TIEFE, besucht) : [{ tage: tageDerFahrt, glieder: [] }];
           for (const vor of davor) {
-          const danach = verkettet ? ketten(fahrt, ganzeHalte, vor.tage, 1, KETTEN_TIEFE, besucht) : [{ tage: vor.tage, glieder: [] }];
+          const danach = verkettet ? ketten(start, ganzeHalte, vor.tage, 1, KETTEN_TIEFE, besucht) : [{ tage: vor.tage, glieder: [] }];
           for (const nach of danach) {
           const tage = nach.tage;
           const mitKette = vor.glieder.length + nach.glieder.length > 0;

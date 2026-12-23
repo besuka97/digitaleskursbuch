@@ -5,6 +5,7 @@ import { erstelleMeldungen } from './admin/meldungen.js';
 import { erstelleZugang, lesePasswort } from './admin/zugang.js';
 import { FAHRTENGRENZE_VORGABE } from './api/app.js';
 import { baueBetrieb } from './betrieb.js';
+import { ergaenzeIndizes } from './gtfs/db.js';
 import { importiereGtfs, legeLeereDbAn } from './gtfs/importieren.js';
 import { ohneZugangsdaten, teileQuellen } from './gtfs/quelle.js';
 import { prozessLauf } from './import/auftrag.js';
@@ -62,6 +63,13 @@ async function main(): Promise<void> {
         `Keine Fahrplandaten gefunden (${dbPfad}).\nBitte zuerst importieren:  npm run import -- <URL, ZIP-Datei oder Ordner>\noder GTFS_URL setzen, oder ADMIN_PASSWORT setzen und in der Verwaltung importieren.`,
       );
     }
+  }
+
+  try {
+    ergaenzeIndizes(dbPfad, melde);
+  } catch (fehler) {
+    // Etwa ein schreibgeschützter Datenordner: Der Server läuft auch ohne sie.
+    melde(`Datenbank: Indizes nicht ergänzt (${fehler instanceof Error ? fehler.message : fehler}).`);
   }
 
   // Fehlt die Sammlung der Linienfarben, holt der Start sie. Ein vorhandener Ordner bleibt, wie er ist, auch leer:

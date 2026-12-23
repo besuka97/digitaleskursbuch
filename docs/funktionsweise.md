@@ -31,5 +31,6 @@
 6. Zeilen ohne Halt werden ausgeblendet.
 
 Zusatzzeilen bei Bedarf: Zugnummer sowie „kommt von / weiter nach“ für Start
-und Ziel außerhalb der Tabelle und für Durchbindungen (gleicher Umlauf oder
-gleiche Zugnummer am selben Bahnhof).
+und Ziel außerhalb der Tabelle und für Durchbindungen (gleicher Umlauf; im
+Fern- und Regionalverkehr und bei der S-Bahn auch gleiche Zugnummer am selben
+Bahnhof).

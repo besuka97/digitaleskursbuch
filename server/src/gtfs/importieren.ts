@@ -8,7 +8,7 @@ import { berechneAbleitungen } from './ableitungen.js';
 import type { FeedAngaben } from './db.js';
 import { KORREKTUR_DATEI, leseVerkehrsmittelKorrekturen } from './korrekturen.js';
 import { landVon, leseQuellen, oeffneQuelle, ohneZugangsdaten, type FeedAngabe, type GtfsQuelle } from './quelle.js';
-import { INDIZES, SCHEMA } from './schema.js';
+import { INDIZES, NUMMER_INDIZES, SCHEMA } from './schema.js';
 import { nameMitOrt } from './ortsnamen.js';
 
 export interface ImportOptionen {
@@ -114,6 +114,8 @@ export async function importiereGtfs(o: ImportOptionen): Promise<void> {
       berechneAbleitungen(db, melde, korrektur);
       melde('Lege Indizes an …');
       db.exec(INDIZES);
+    for (const i of NUMMER_INDIZES) db.exec(i.sql);
+      for (const i of NUMMER_INDIZES) db.exec(i.sql);
       db.exec('ANALYZE');
     } finally {
       db.close();
@@ -313,6 +315,7 @@ export function legeLeereDbAn(pfad: string, heute: string = heuteIso()): void {
   try {
     db.exec(SCHEMA);
     db.exec(INDIZES);
+    for (const i of NUMMER_INDIZES) db.exec(i.sql);
     const meta = db.prepare('INSERT INTO meta VALUES (?, ?)');
     for (const [schluessel, wert] of [['feed_von', heute], ['feed_bis', heute], ['feed_version', ''], ['feed_herausgeber', ''], ['feeds', '[]'], ['importiert_am', '']]) {
       meta.run(schluessel, wert);

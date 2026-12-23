@@ -1,6 +1,33 @@
 import Database from 'better-sqlite3';
+import { NUMMER_INDIZES } from './schema.js';
 
 export type Db = Database.Database;
+
+/**
+ * Trägt Indizes nach, die eine Datenbank aus einem älteren Import noch nicht hat. Ohne sie stimmt alles,
+ * manche Tabellen brauchen nur länger. Schreibt nur, wenn etwas fehlt; liefert die Namen der angelegten.
+ */
+export function ergaenzeIndizes(pfad: string, melde: (t: string) => void = () => {}): string[] {
+  const lesend = new Database(pfad, { readonly: true, fileMustExist: true });
+  let fehlend: typeof NUMMER_INDIZES;
+  try {
+    const vorhanden = new Set(lesend.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").pluck().all() as string[]);
+    const mitNummer = lesend.prepare("SELECT 1 FROM pragma_table_info('trips') WHERE name = 'short_name'").get() !== undefined;
+    fehlend = mitNummer ? NUMMER_INDIZES.filter((i) => !vorhanden.has(i.name)) : [];
+  } finally {
+    lesend.close();
+  }
+  if (fehlend.length === 0) return [];
+  melde('Datenbank: Indizes für die Zugnummern werden ergänzt (einmalig) …');
+  const db = new Database(pfad, { fileMustExist: true });
+  try {
+    for (const i of fehlend) db.exec(i.sql);
+    db.exec('ANALYZE trips');
+  } finally {
+    db.close();
+  }
+  return fehlend.map((i) => i.name);
+}
 
 export function oeffneDb(pfad: string): Db {
   const db = new Database(pfad, { readonly: true, fileMustExist: true });
