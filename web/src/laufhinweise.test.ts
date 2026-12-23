@@ -34,7 +34,7 @@ test('Kürzel nennen bei fremden Orten den Ort, bei Halten im Ort der Tabelle de
 test('gleiches bestes Kürzel in einer Zeile: der zweite Halt bekommt Buchstaben aus seinem weiteren Namen', () => {
   const { jeSpalte } = laufhinweise({
     zeilen: [{ name: 'Ettlingen Wasen' }],
-    spalten: [spalte({ von: 'Ettlingen Schloss' }), spalte({ von: 'Ettlingen Schlossgartenhalle Nord' }), spalte({ von: 'Malsch Schlossstraße' })],
+    spalten: [spalte({ von: 'Ettlingen Schloss' }), spalte({ von: 'Ettlingen Schloss Nord' }), spalte({ von: 'Malsch Schlossstraße' })],
   } as Tabelle);
   expect(jeSpalte.map((s) => s.von[0].zeichen)).toEqual(['Schlo', 'SchNo', 'Malsc']);
 });
@@ -55,7 +55,8 @@ test('Linienwechsel wird in Ort und Wechsel aufgeteilt; der Ort teilt sein Kürz
 
 test('in einer Zeile sind Kürzel eindeutig; „kommt von“ und „weiter nach“ dürfen dasselbe verwenden', () => {
   const { liste, jeSpalte } = hinweise({ von: 'Bruchsal', nach: 'Bruchsal' }, { von: 'Bruchhausen' }, { durchVon: { linie: 'S1', ort: 'Bruchsal', wechsel: 'Durlach' } });
-  expect(jeSpalte.map((s) => s.von.map((h) => h.zeichen))).toEqual([['Bruch'], ['Bruc2'], ['Bruc3']]);
+  // Bruchsal und Bruchhausen fangen gleich an und unterscheiden sich im Kürzel; derselbe Ort mit anderem Text nimmt das nächste freie.
+  expect(jeSpalte.map((s) => s.von.map((h) => h.zeichen))).toEqual([['BrSal'], ['BrHau'], ['Bruch']]);
   expect(jeSpalte[0].nach.map((h) => h.zeichen)).toEqual(['Bruch']);
   expect(liste).toHaveLength(4);
 });
@@ -77,4 +78,10 @@ test('steht Start oder Ziel der Kette als Zeile in der Spalte, bleibt nur der Li
   });
   expect(jeSpalte[0].von.map((h) => h.text)).toEqual(['bis Schifferstadt als Linie S2']);
   expect(jeSpalte[0].nach.map((h) => h.text)).toEqual(['ab Mosbach als Linie S2']);
+});
+
+test('Orte mit gleichem Anfang: beide Kürzel zeigen, wo sie sich trennen, statt einer Ziffer', () => {
+  const { jeSpalte } = hinweise({ von: 'Neckarelz, Bahnhof' }, { von: 'Neckarsulm' }, { von: 'Heilbronn Hbf' }, { von: 'Neckar' });
+  // „Neckar“ steckt ganz in den anderen und behält sein gewöhnliches Kürzel.
+  expect(jeSpalte.map((s) => s.von[0].zeichen)).toEqual(['NeElz', 'NeSul', 'Heilb', 'Necka']);
 });

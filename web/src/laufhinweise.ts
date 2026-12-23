@@ -40,14 +40,9 @@ export const ortVon = (name: string): string => (woerterVon(name)[0] ?? '').toLo
  * Die weiteren Vorschläge nehmen Buchstaben der folgenden Wörter dazu, falls das erste schon vergeben ist.
  */
 export function kuerzelVorschlaege(name: string, orte: ReadonlySet<string> = new Set()): string[] {
-  const alle = woerterVon(name);
-  if (alle.length === 0) return ['?'];
-  // „Hbf“ allein sagt nichts: Besteht der Rest nur aus solchen Wörtern, nennt das Kürzel doch den Ort.
-  const lokal = alle.length > 1 && orte.has(alle[0].toLowerCase()) && alle.slice(1).some((w) => !BAHNHOF.test(w));
-  let woerter = lokal ? alle.slice(1) : alle;
-  const ohneFuell = woerter.filter((w) => !FUELLWOERTER.has(w.toLowerCase()));
-  if (ohneFuell.length > 0) woerter = ohneFuell;
-  const [erstes, ...rest] = woerter;
+  const k = kern(name, orte);
+  if (!k) return ['?'];
+  const { lokal, erstes, rest, alle } = k;
   const vorschlaege: string[] = [];
   if (!lokal && [...erstes].length <= 3 && rest.length > 0) vorschlaege.push(erstes + anfang(rest[0], LAENGE - [...erstes].length));
   else vorschlaege.push(anfang(erstes, LAENGE));
@@ -62,6 +57,59 @@ export function kuerzelVorschlaege(name: string, orte: ReadonlySet<string> = new
   return [...new Set(vorschlaege)];
 }
 
+/** Die Wörter, aus denen das Kürzel entsteht: das tragende erste und die folgenden. */
+function kern(name: string, orte: ReadonlySet<string>): { lokal: boolean; erstes: string; rest: string[]; alle: string[] } | null {
+  const alle = woerterVon(name);
+  if (alle.length === 0) return null;
+  // „Hbf“ allein sagt nichts: Besteht der Rest nur aus solchen Wörtern, nennt das Kürzel doch den Ort.
+  const lokal = alle.length > 1 && orte.has(alle[0].toLowerCase()) && alle.slice(1).some((w) => !BAHNHOF.test(w));
+  let woerter = lokal ? alle.slice(1) : alle;
+  const ohneFuell = woerter.filter((w) => !FUELLWOERTER.has(w.toLowerCase()));
+  if (ohneFuell.length > 0) woerter = ohneFuell;
+  const [erstes, ...rest] = woerter;
+  return { lokal, erstes: erstes!, rest, alle };
+}
+
+/** So viele Buchstaben zeigt ein Kürzel höchstens von der Stelle, an der sich zwei Namen trennen. */
+const ENDE = 3;
+
+/**
+ * Kürzel für Namen, die gleich anfangen und deshalb dasselbe beste Kürzel hätten („Neckarelz“ und „Neckarsulm“):
+ * Anfang des Worts und die Buchstaben ab der Stelle, an der sie sich trennen („NeElz“, „NeSul“).
+ * Liefert je Name den Vorschlag oder nichts, wenn er keinen braucht oder das tragende Wort dasselbe ist
+ * („Schloss“ und „Schloss Nord“ unterscheidet erst das zweite Wort).
+ */
+export function trennendeKuerzel(namen: readonly string[], orte: ReadonlySet<string> = new Set()): Map<string, string> {
+  const jeBestes = new Map<string, { name: string; wort: string }[]>();
+  for (const name of new Set(namen)) {
+    const k = kern(name, orte);
+    if (!k) continue;
+    const bestes = kuerzelVorschlaege(name, orte)[0]!;
+    jeBestes.set(bestes, [...(jeBestes.get(bestes) ?? []), { name, wort: k.erstes }]);
+  }
+  const ergebnis = new Map<string, string>();
+  for (const gruppe of jeBestes.values()) {
+    for (const { name, wort } of gruppe) {
+      const eigene = [...wort];
+      // Längster gemeinsamer Anfang mit einem anders lautenden Wort der Gruppe
+      let gemeinsam = 0;
+      for (const anderer of gruppe) {
+        if (anderer.wort.toLowerCase() === wort.toLowerCase()) continue;
+        const fremde = [...anderer.wort];
+        let n = 0;
+        while (n < eigene.length && n < fremde.length && eigene[n]!.toLowerCase() === fremde[n]!.toLowerCase()) n++;
+        gemeinsam = Math.max(gemeinsam, n);
+      }
+      const ende = eigene.slice(gemeinsam, gemeinsam + ENDE);
+      // Ohne anderes Wort oder ganz im anderen enthalten („Neckar“ neben „Neckarsulm“): Das gewöhnliche Kürzel genügt.
+      if (gemeinsam === 0 || ende.length === 0) continue;
+      ende[0] = ende[0]!.toUpperCase();
+      ergebnis.set(name, anfang(wort, LAENGE - ende.length) + ende.join(''));
+    }
+  }
+  return ergebnis;
+}
+
 /** Das beste Kürzel eines Haltestellennamens (siehe `kuerzelVorschlaege`). */
 export function kuerzel(name: string, orte?: ReadonlySet<string>): string {
   return kuerzelVorschlaege(name, orte)[0];
@@ -72,7 +120,8 @@ export function kuerzel(name: string, orte?: ReadonlySet<string>): string {
  * und Durchbindungen (dasselbe Fahrzeug fährt als andere Fahrt weiter). Wechselt dabei die Linie,
  * steht das in einem eigenen zweiten Hinweis. Gleiche Texte teilen sich ein Kürzel; ist das beste
  * Kürzel in derselben Zeile schon für einen anderen Text vergeben, kommt der nächste Vorschlag zum Zug
- * und zuletzt eine Ziffer am Ende. Ein Linienwechsel trägt die Linie als Kürzel.
+ * und zuletzt eine Ziffer am Ende. Orte, die gleich anfangen, unterscheidet ihr Kürzel an der Stelle, an der
+ * sie sich trennen (`trennendeKuerzel`). Ein Linienwechsel trägt die Linie als Kürzel.
  * Zwischen den beiden Zeilen darf sich ein Kürzel wiederholen: Die Zeile sagt, was gemeint ist.
  */
 export function laufhinweise(tabelle: Tabelle): { liste: Laufhinweis[]; jeSpalte: { von: Laufhinweis[]; nach: Laufhinweis[] }[] } {
@@ -96,6 +145,18 @@ export function laufhinweise(tabelle: Tabelle): { liste: Laufhinweis[]; jeSpalte
     }
     return h;
   };
+  // Orte je Zeile vorab: Fangen zwei gleich an, bekommen beide ein Kürzel, das sie unterscheidet, statt einer Ziffer.
+  const namenJeZeile = { von: [] as string[], nach: [] as string[] };
+  for (const s of tabelle.spalten) {
+    for (const n of [s.durchVon?.ort, s.durchVon ? null : s.von]) if (n) namenJeZeile.von.push(n);
+    for (const n of [s.durchNach?.ort, s.durchNach ? null : s.nach]) if (n) namenJeZeile.nach.push(n);
+  }
+  const trennend = { von: trennendeKuerzel(namenJeZeile.von, orte), nach: trennendeKuerzel(namenJeZeile.nach, orte) };
+  const ortIn = (zeile: 'von' | 'nach', name: string) => {
+    const eigenes = trennend[zeile].get(name);
+    const uebliche = kuerzelVorschlaege(name, orte);
+    return eigenes ? [eigenes, ...uebliche.filter((v) => v !== eigenes)] : uebliche;
+  };
   const ort = (name: string) => kuerzelVorschlaege(name, orte);
   // Ein Linienwechsel heißt wie die Linie; wechselt dieselbe Linie an verschiedenen Halten, kommt der Halt dazu.
   const wechsel = (d: Durchbindung) => {
@@ -109,18 +170,18 @@ export function laufhinweise(tabelle: Tabelle): { liste: Laufhinweis[]; jeSpalte
       const d = s.durchVon;
       // Ohne Ort: Start oder Ziel der Kette steht als Zeile in der Spalte, zu sagen bleibt nur der Linienwechsel.
       if (andereLinie(d)) {
-        if (d.ort !== null) von.push(hinweis('von', ort(d.ort), `kommt von ${d.ort}`));
+        if (d.ort !== null) von.push(hinweis('von', ortIn('von', d.ort), `kommt von ${d.ort}`));
         von.push(hinweis('von', wechsel(d), `bis ${d.wechsel} als Linie ${d.linie}`));
-      } else if (d.ort !== null) von.push(hinweis('von', ort(d.ort), `kommt durchgehend von ${d.ort}`));
-    } else if (s.von) von.push(hinweis('von', ort(s.von), `kommt von ${s.von}`));
+      } else if (d.ort !== null) von.push(hinweis('von', ortIn('von', d.ort), `kommt durchgehend von ${d.ort}`));
+    } else if (s.von) von.push(hinweis('von', ortIn('von', s.von), `kommt von ${s.von}`));
     const nach: Laufhinweis[] = [];
     if (s.durchNach) {
       const d = s.durchNach;
       if (andereLinie(d)) {
         nach.push(hinweis('nach', wechsel(d), `ab ${d.wechsel} als Linie ${d.linie}`));
-        if (d.ort !== null) nach.push(hinweis('nach', ort(d.ort), `fährt weiter nach ${d.ort}`));
-      } else if (d.ort !== null) nach.push(hinweis('nach', ort(d.ort), `fährt durchgehend weiter nach ${d.ort}`));
-    } else if (s.nach) nach.push(hinweis('nach', ort(s.nach), `fährt weiter nach ${s.nach}`));
+        if (d.ort !== null) nach.push(hinweis('nach', ortIn('nach', d.ort), `fährt weiter nach ${d.ort}`));
+      } else if (d.ort !== null) nach.push(hinweis('nach', ortIn('nach', d.ort), `fährt durchgehend weiter nach ${d.ort}`));
+    } else if (s.nach) nach.push(hinweis('nach', ortIn('nach', s.nach), `fährt weiter nach ${s.nach}`));
     return { von, nach };
   });
   return { liste, jeSpalte };
