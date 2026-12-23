@@ -5,7 +5,7 @@ import type { AblageEintrag } from './ablage';
 import { Auswahl, type Option } from './Auswahl';
 import { sucheLinien } from './editorApi';
 import type { EditorKontext } from './kontext';
-import { kopf, setzeGanzeRoute, setzeGegenrichtung, setzeKopf, setzeZuordnung } from './modell';
+import { kopf, setzeGanzeRoute, setzeRing, setzeGegenrichtung, setzeKopf, setzeZuordnung } from './modell';
 import stil from './Editor.module.css';
 
 const ARTEN: { art: VorlagenArt; name: string }[] = [
@@ -184,6 +184,10 @@ export function Kopfdaten({ k, onGegenrichtungErzeugen, darfErzeugen }: { k: Edi
       <label className={stil.haken}>
         <input type="checkbox" checked={d.ganzeRoute} onChange={(e) => k.aendere(setzeGanzeRoute(k.vorlage, e.target.checked))} />
         Durchgebundene Fahrten ganz zeigen (auch Halte unter anderer Liniennummer)
+      </label>
+      <label className={stil.haken} title="Die Zeilen nennen eine Runde, vom ersten Halt bis wieder zu ihm. Fährt eine Fahrt darüber hinaus, steht sie je Runde in einer eigenen Spalte.">
+        <input type="checkbox" checked={d.ring} onChange={(e) => k.aendere(setzeRing(k.vorlage, e.target.checked))} />
+        Ringlinie: Zeilen sind eine Runde, längere Fahrten werden an der Naht geteilt
       </label>
     </fieldset>
   );

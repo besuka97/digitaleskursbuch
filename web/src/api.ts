@@ -60,6 +60,16 @@ export function ladeQuellen(): Promise<Quellenangaben> {
   return hole<Quellenangaben>('/api/quellen');
 }
 
+/** Impressum des Betreibers; null, wenn keines hinterlegt ist. */
+export async function ladeImpressum(): Promise<string | null> {
+  try {
+    return (await hole<{ text: string }>('/api/impressum')).text;
+  } catch (f) {
+    if (f instanceof ApiFehler && f.status === 404) return null;
+    throw f;
+  }
+}
+
 export interface LinienFilter {
   /** Kürzel aus der Adresse (`de`, `ohne`). */
   land?: string;

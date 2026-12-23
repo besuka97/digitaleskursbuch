@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FahrtDetail, TabellenSpalte } from '@kursbuch/shared';
+import type { FahrtDetail, FahrtGlied, FahrtHalt, FahrtKette, TabellenSpalte } from '@kursbuch/shared';
 import { ladeFahrt } from '../api';
-import { formatZeit } from '../zeit';
+import { formatDatum, formatZeit } from '../zeit';
 import stil from './Fahrtfenster.module.css';
 
 interface Props {
@@ -15,9 +15,48 @@ type Stand = { art: 'laedt' } | { art: 'fehler'; meldung: string } | { art: 'da'
 
 const VERBOT = ['', 'nur Ausstieg', 'nur Einstieg', 'kein Ein- und Ausstieg'];
 
+const zeit = (t: number | null) => (t === null ? '' : formatZeit(t));
+const name = (f: { linie: string; zugnummer: string | null }) => `${f.linie}${f.zugnummer ? ` ${f.zugnummer}` : ''}`.trim() || 'Fahrt';
+
+/** Laufweg einer Fahrt: Halt, Ankunft (nur bei Aufenthalt), Abfahrt, Steig. */
+function Haltetabelle({ halte, inTabelle }: { halte: FahrtHalt[]; inTabelle: Set<string> }) {
+  const mitSteig = halte.some((h) => h.steig);
+  return (
+    <table className={stil.halte}>
+      <tbody>
+        {halte.map((h, hi) => (
+          <tr key={hi} className={inTabelle.has(h.name) ? stil.inTabelle : undefined}>
+            <th scope="row">
+              {h.name}
+              {h.verbot > 0 && <span className={stil.verbot}> {VERBOT[h.verbot]}</span>}
+            </th>
+            <td>{hi > 0 && h.an !== h.ab ? zeit(h.an) : ''}</td>
+            <td>{zeit(hi === halte.length - 1 ? (h.an ?? h.ab) : (h.ab ?? h.an))}</td>
+            {mitSteig && <td className={stil.steig}>{h.steig ?? ''}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Eine durchgebundene Fahrt davor oder danach: Hinweis, woher oder wohin, und ihr Laufweg. */
+function Glied({ glied, kopf, tage, inTabelle }: { glied: FahrtGlied; kopf: string; tage: string | null; inTabelle: Set<string> }) {
+  return (
+    <div role="group" aria-label={kopf} className={stil.glied}>
+      <p className={stil.gliedKopf}>
+        {kopf}
+        {tage && <span className={stil.gliedTage}> ({tage})</span>}
+      </p>
+      <Haltetabelle halte={glied.halte} inTabelle={inTabelle} />
+    </div>
+  );
+}
+
 /**
  * Einzelheiten zu einer Spalte: Unternehmen und ganzer Laufweg der Fahrt, auch vor und hinter dem Ausschnitt der
- * Tabelle. Stehen hinter der Spalte mehrere Fahrten, die sich außerhalb der Tabelle unterscheiden, stehen sie nebeneinander.
+ * Tabelle, dazu die Fahrten, als die das Fahrzeug vorher unterwegs war und danach weiterfährt (Durchbindung, auch
+ * über mehrere Fahrten). Stehen hinter der Spalte mehrere Fahrten, die sich außerhalb der Tabelle unterscheiden, stehen sie nebeneinander.
  */
 export function Fahrtfenster({ spalte, inTabelle, onZu }: Props) {
   const [stand, setStand] = useState<Stand>({ art: 'laedt' });
@@ -38,7 +77,6 @@ export function Fahrtfenster({ spalte, inTabelle, onZu }: Props) {
 
   useEffect(() => zu.current?.focus(), []);
 
-  const zeit = (t: number | null) => (t === null ? '' : formatZeit(t));
   const durch = [
     spalte.durchVon && `kommt als ${spalte.durchVon.linie}${spalte.durchVon.ort ? ` von ${spalte.durchVon.ort}` : ''} (Wechsel in ${spalte.durchVon.wechsel})`,
     spalte.durchNach && `weiter als ${spalte.durchNach.linie}${spalte.durchNach.ort ? ` nach ${spalte.durchNach.ort}` : ''} (Wechsel in ${spalte.durchNach.wechsel})`,
@@ -77,27 +115,26 @@ export function Fahrtfenster({ spalte, inTabelle, onZu }: Props) {
         {stand.art === 'da' && (
           <div className={stil.fahrten}>
             {stand.fahrten.map((f, i) => {
-              const mitSteig = f.halte.some((h) => h.steig);
               const tage = spalte.fahrten[i]?.tage;
+              const ketten = f.ketten ?? [];
+              // Die Tage stehen nur dabei, wenn die Fahrt nicht immer oder nicht immer gleich durchgebunden ist.
+              const tageDer = (k: FahrtKette) => (ketten.length > 1 || !k.immer ? (k.anzahl === 1 ? `nur am ${formatDatum(k.erster)}` : `an ${k.anzahl} Tagen, erstmals ${formatDatum(k.erster)}`) : null);
               return (
                 <section key={f.id} role="group" aria-label={tage || f.unternehmen || 'Fahrt'} className={stil.fahrt}>
                   {stand.fahrten.length > 1 && <p className={stil.tage}>{tage || 'an allen übrigen Tagen'}</p>}
                   <p className={stil.unternehmen}>{f.unternehmen || 'Unternehmen nicht genannt'}</p>
-                  <table className={stil.halte}>
-                    <tbody>
-                      {f.halte.map((h, hi) => (
-                        <tr key={hi} className={inTabelle.has(h.name) ? stil.inTabelle : undefined}>
-                          <th scope="row">
-                            {h.name}
-                            {h.verbot > 0 && <span className={stil.verbot}> {VERBOT[h.verbot]}</span>}
-                          </th>
-                          <td>{hi > 0 && h.an !== h.ab ? zeit(h.an) : ''}</td>
-                          <td>{zeit(hi === f.halte.length - 1 ? (h.an ?? h.ab) : (h.ab ?? h.an))}</td>
-                          {mitSteig && <td className={stil.steig}>{h.steig ?? ''}</td>}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  {ketten.map((k, ki) =>
+                    k.davor.map((g) => (
+                      <Glied key={`v${ki}|${g.id}`} glied={g} kopf={`kommt als ${name(g)} von ${g.halte[0]?.name ?? ''}`} tage={tageDer(k)} inTabelle={inTabelle} />
+                    )),
+                  )}
+                  {ketten.length > 0 && <p className={stil.gliedKopf}>{name(f)}</p>}
+                  <Haltetabelle halte={f.halte} inTabelle={inTabelle} />
+                  {ketten.map((k, ki) =>
+                    k.danach.map((g) => (
+                      <Glied key={`n${ki}|${g.id}`} glied={g} kopf={`fährt weiter als ${name(g)} nach ${g.halte[g.halte.length - 1]?.name ?? ''}`} tage={tageDer(k)} inTabelle={inTabelle} />
+                    )),
+                  )}
                 </section>
               );
             })}

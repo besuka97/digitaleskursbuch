@@ -152,6 +152,7 @@ export interface Kopf {
   linie: string;
   gegenrichtungId: string;
   ganzeRoute: boolean;
+  ring: boolean;
 }
 
 export function kopf(v: Roh): Kopf {
@@ -167,6 +168,7 @@ export function kopf(v: Roh): Kopf {
     linie: text(k.linie),
     gegenrichtungId: text(k.gegenrichtungId),
     ganzeRoute: t.includeFullRoute === true,
+    ring: k.ring === true,
   };
 }
 
@@ -572,6 +574,14 @@ export function setzeFilter(v: Roh, f: Linienwahl['filter']): Roh {
 
 export function setzeGanzeRoute(v: Roh, an: boolean): Roh {
   return mitTimetable(v, { includeFullRoute: an });
+}
+
+/** Ringlinie, siehe `KursbuchZusatz.ring`. */
+export function setzeRing(v: Roh, an: boolean): Roh {
+  const k: Record<string, unknown> = { ...kursbuch(v) };
+  if (an) k.ring = true;
+  else delete k.ring;
+  return { ...v, kursbuch: k };
 }
 
 // ---- Gegenrichtung ----

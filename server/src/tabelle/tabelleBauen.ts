@@ -12,6 +12,9 @@ import {
   type VorlagenDatei,
   type Zelle,
   type FahrtDetail,
+  type FahrtGlied,
+  type FahrtHalt,
+  type FahrtKette,
   SCHNELLER_TOLERANZ_VORGABE,
 } from '@kursbuch/shared';
 import { feedMeta, type Db } from '../gtfs/db.js';
@@ -29,7 +32,7 @@ import type { Schulferien } from '../kalender/schulferien.js';
 import { createHash } from 'node:crypto';
 import { sortiereSpalten, type SortierZeile } from './spaltenSortierung.js';
 import { abweichendeTage, einzeltage, gleicheTage, bereichTage, fensterTage, presetTage, regelfahrten, sondertage, tagesgruppen, type TagesgruppeIntern, type Zeitfenster } from './tagesauswahl.js';
-import { ordneZu, type HaltDerFahrt, type Platz } from './zuordnung.js';
+import { ordneZu, teileRing, type HaltDerFahrt, type Platz } from './zuordnung.js';
 import { nurWoSchneller } from './schneller.js';
 import { aufKalendertag, fasseZusammen, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
 
@@ -565,7 +568,9 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
     const spalten: RohSpalte[] = [];
     /** Je Haltfolge die Zuordnung; null: die Fahrt läuft gegen die Richtung der Tabelle. */
     const zuordnungCache = new Map<string, number[] | null>();
-    const ganzeRoute = datei.timetable.includeFullRoute === true;
+    // Ringlinie: Jede Fahrt steht für sich und wird an der Naht geteilt; eine Kette aus Runden bliebe sonst eine Spalte.
+    const ring = datei.kursbuch?.ring === true;
+    const ganzeRoute = datei.timetable.includeFullRoute === true && !ring;
     const gezeigteKetten = new Set<string>();
     let gueltig = { von: meta.von, bis: meta.bis };
     if (plaetze.length >= 2) {
@@ -598,6 +603,9 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
             gezeigteKetten.add(kette);
             halte = [...vor.glieder.flatMap((g) => sichtbar(g.halte)), ...eigeneHalte, ...nach.glieder.flatMap((g) => sichtbar(g.halte))];
           }
+          const stuecke = ring ? teileRing(plaetze, halte) : [halte];
+          for (let stueckNr = 0; stueckNr < stuecke.length; stueckNr++) {
+          const halte = stuecke[stueckNr];
           const schluessel = halte.map((h) => h.stopId).join('\u0001');
           let zuordnung = zuordnungCache.get(schluessel);
           if (zuordnung === undefined) {
@@ -635,8 +643,9 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           // die die meisten Zeilen bedient (bei Gleichstand die frühere), unabhängig von der Reihenfolge der Routen.
           let massgeblich = route;
           let zugnummer = fahrt.short_name;
-          let vorGlieder = vor.glieder;
-          let nachGlieder = nach.glieder;
+          // Woher die Fahrt kommt und wohin sie weiterfährt, steht nur am ersten und am letzten ihrer Stücke.
+          let vorGlieder = stueckNr === 0 ? vor.glieder : [];
+          let nachGlieder = stueckNr === stuecke.length - 1 ? nach.glieder : [];
           let alleGlieder: KettenGlied[] = [];
           let bestesGlied = 0;
           if (ganzeRoute && mitKette) {
@@ -718,6 +727,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           });
           }
           }
+          }
         }
       }
     }
@@ -776,7 +786,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       gruppen: freieGruppen,
       grundlage(betrieb = false) {
         // Die Fahrten hängen nur an Zeilen, Linienwahl und Routen. Wer am Titel tippt, rechnet sie nicht neu.
-        const wesentlich = JSON.stringify([{ ...datei.timetable, id: '', title: '', direction: '', identifier: '' }, datei.kursbuch?.routeIds ?? null, datei.kursbuch?.nurSchneller ?? null, datei.kursbuch?.schnellerToleranz ?? null]);
+        const wesentlich = JSON.stringify([{ ...datei.timetable, id: '', title: '', direction: '', identifier: '' }, datei.kursbuch?.routeIds ?? null, datei.kursbuch?.nurSchneller ?? null, datei.kursbuch?.schnellerToleranz ?? null, datei.kursbuch?.ring ?? null]);
         const schluessel = `${createHash('sha256').update(wesentlich).digest('hex')}|${verzeichnis.stand()}|${betrieb ? 'b' : ''}`;
         const eintrag = verzeichnis.eintragAus(kennung, datei);
         let g = freieGrundlagen.hole(schluessel);
@@ -1060,6 +1070,44 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
     }));
   }
 
+  const detailHalte = (halte: HaltDerFahrt[]): FahrtHalt[] =>
+    halte.map((h) => ({ name: bahnhofName(h.bahnhofId), an: h.an, ab: h.ab, steig: steigVon(h.stopId), verbot: h.verbot ?? 0 }));
+  const sqlFahrtUmlauf = sqlUmlauf ? db.prepare('SELECT trip_id, route_id, service_id, short_name, block_id FROM trips WHERE trip_id = ?') : null;
+  /** Durchbindungen einer Fahrt für ihre Einzelansicht, nach denselben Regeln wie in den Tabellen. */
+  function kettenDer(id: string): FahrtKette[] {
+    const f = sqlFahrtUmlauf?.get(id) as { trip_id: string; route_id: string; service_id: string; short_name: string | null; block_id: string | null } | undefined;
+    const halte = halteDer(id);
+    const tage = f ? tageVonDienst(f.service_id) : null;
+    if (!f || !tage || halte.length < 2) return [];
+    if (f.block_id === null && !(f.short_name !== null && nummerGilt(f.route_id))) return [];
+    const zaehle = (t: Uint8Array) => {
+      let anzahl = 0;
+      let erster = -1;
+      t.forEach((an, i) => {
+        if (!an) return;
+        anzahl++;
+        if (erster < 0) erster = i;
+      });
+      return { anzahl, erster };
+    };
+    const alle = zaehle(tage).anzahl;
+    const glied = (g: KettenGlied): FahrtGlied => {
+      const zeile = sqlFahrt.get(g.fahrt.trip_id) as { zugnummer: string | null; short_name: string | null; long_name: string | null } | undefined;
+      return { id: g.fahrt.trip_id, linie: zeile?.short_name || zeile?.long_name || '', zugnummer: zeile?.zugnummer || null, halte: detailHalte(g.halte) };
+    };
+    const besucht = new Set([id]);
+    const ergebnis: FahrtKette[] = [];
+    for (const vor of ketten(f, halte, tage, -1, KETTEN_TIEFE, besucht)) {
+      for (const nach of ketten(f, halte, vor.tage, 1, KETTEN_TIEFE, besucht)) {
+        if (vor.glieder.length + nach.glieder.length === 0) continue;
+        const { anzahl, erster } = zaehle(nach.tage);
+        if (anzahl === 0) continue;
+        ergebnis.push({ davor: vor.glieder.map(glied), danach: nach.glieder.map(glied), anzahl, erster: datumAusIndex(meta.von, erster), immer: anzahl === alle });
+      }
+    }
+    return ergebnis.sort((a, b) => b.anzahl - a.anzahl);
+  }
+
   return {
     tabelle: (vorlageId, auswahl, betrieb = false, vergangen = false, alleZeilen = false) => rechne(gespeicherteQuelle(vorlageId), auswahl, betrieb, vergangen, alleZeilen),
 
@@ -1077,7 +1125,8 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         linie: f.short_name || f.long_name || '',
         zugnummer: f.zugnummer || null,
         unternehmen: f.unternehmen,
-        halte: halteDer(id).map((h) => ({ name: bahnhofName(h.bahnhofId), an: h.an, ab: h.ab, steig: steigVon(h.stopId), verbot: h.verbot ?? 0 })),
+        halte: detailHalte(halteDer(id)),
+        ketten: kettenDer(id),
       };
     },
 

@@ -5,6 +5,7 @@ import type { AdminZustand, KatalogFeed } from '@kursbuch/shared';
 import type { Meldungen } from './admin/meldungen.js';
 import type { Zugang } from './admin/zugang.js';
 import { sammleZustand } from './admin/zustand.js';
+import { leseImpressum } from './seite.js';
 import { baueApp, type AppOptionen } from './api/app.js';
 import type { EigeneTabellen } from './api/freieRouten.js';
 import { feedMeta, oeffneDb } from './gtfs/db.js';
@@ -150,6 +151,7 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
     dienst: umschaltbar(() => stand.dienst),
     auskunft: umschaltbar(() => stand.auskunft),
     webOrdner: o.webOrdner, protokoll: o.protokoll, proxyVertrauen: o.proxyVertrauen, eigeneTabellen: o.eigeneTabellen, quellen: o.quellen ?? (() => leseQuellen(o.daten)),
+    impressum: () => leseImpressum(o.daten),
     admin: {
       zugang: o.zugang,
       melde,

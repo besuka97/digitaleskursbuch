@@ -138,6 +138,19 @@ export function Start() {
         ) : (
           uebersicht && (
             <>
+              {uebersicht.eigeneTabellen && (
+                <p className={stil.zeile}>
+                  <span className={stil.zeilenTitel}>Eigene Tabellen</span>
+                  {eigene.slice(0, EIGENE_AUF_START).map((e) => (
+                    <Link key={e.id} to={`/eigene/${encodeURIComponent(e.id)}`}>
+                      {e.titel}
+                    </Link>
+                  ))}
+                  <Link to="/eigene">
+                    {eigene.length === 0 ? 'Eigene Tabelle zusammenstellen' : eigene.length > EIGENE_AUF_START ? `Alle ${eigene.length} anzeigen` : 'Verwalten'}
+                  </Link>
+                </p>
+              )}
               {uebersicht.verkehrsmittel.map((v) => (
                 <VerkehrsmittelAbschnitt key={`${land ?? ''}|${v.id}`} land={land} vm={v} offen={!eingeklappt.includes(v.id)} onUmschalten={() => schalte(v.id)} />
               ))}
@@ -159,22 +172,9 @@ export function Start() {
               {uebersicht.verkehrsmittel.length === 0 && (
                 <Hinweis titel="Es sind noch keine Fahrplantabellen eingerichtet." />
               )}
-              {uebersicht.eigeneTabellen && (
-                <p className={stil.zeile}>
-                  <span className={stil.zeilenTitel}>Eigene Tabellen</span>
-                  {eigene.slice(0, EIGENE_AUF_START).map((e) => (
-                    <Link key={e.id} to={`/eigene/${encodeURIComponent(e.id)}`}>
-                      {e.titel}
-                    </Link>
-                  ))}
-                  <Link to="/eigene">
-                    {eigene.length === 0 ? 'Eigene Tabelle zusammenstellen' : eigene.length > EIGENE_AUF_START ? `Alle ${eigene.length} anzeigen` : 'Verwalten'}
-                  </Link>
-                </p>
-              )}
               <p className={stil.stand}>
                 Fahrplandaten gültig vom {formatDatum(uebersicht.feed.von, false)} bis {formatDatum(uebersicht.feed.bis, false)}.{' '}
-                <Link to="/lizenzen">Datenquellen und Lizenzen</Link>
+                <Link to="/lizenzen">Datenquellen und Lizenzen</Link> · <Link to="/impressum">Impressum und Datenschutz</Link>
               </p>
             </>
           )

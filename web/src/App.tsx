@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router';
 import { Start } from './seiten/Start';
 import { Linien } from './seiten/Linien';
 import { Gesamt } from './seiten/Gesamt';
+import { Impressum } from './seiten/Impressum';
 import { Lizenzen } from './seiten/Lizenzen';
 import { TabelleSeite } from './seiten/TabelleSeite';
 import { Hinweis } from './komponenten/Hinweis';
@@ -28,6 +29,7 @@ export function App() {
       <Route path="/l/:land/gesamt" element={<Gesamt />} />
       <Route path="/tabelle/:vorlageId" element={<TabelleSeite />} />
       <Route path="/lizenzen" element={<Lizenzen />} />
+      <Route path="/impressum" element={<Impressum />} />
       <Route
         path="/admin/*"
         element={

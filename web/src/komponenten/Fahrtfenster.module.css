@@ -104,3 +104,20 @@
   color: var(--tinte-leise);
   font-size: 0.85em;
 }
+
+/* Durchgebundene Fahrten davor und danach: abgesetzt und etwas zurückgenommen, die eigene Fahrt bleibt die Hauptsache. */
+.glied {
+  margin: var(--raum-2) 0;
+  padding-left: var(--raum-2);
+  border-left: 3px solid var(--linie-fein);
+  color: var(--tinte-leise);
+}
+
+.gliedKopf {
+  margin: var(--raum-2) 0 var(--raum-1);
+  font-weight: 600;
+}
+
+.gliedTage {
+  font-weight: 400;
+}

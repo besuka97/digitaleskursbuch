@@ -6,6 +6,7 @@ import type { Db } from '../gtfs/db.js';
 import { ordneZu, type HaltDerFahrt } from '../tabelle/zuordnung.js';
 import { erzeugeGesamtvorlagen } from './gesamt.js';
 import { istBearbeitet } from './datei.js';
+import { REGELHALT_FERNVERKEHR, zaehleLangeHalte } from './standzeiten.js';
 
 /**
  * Vereinigt die Laufwege einer Linie und Richtung zu einer Zeilenfolge.
@@ -272,7 +273,7 @@ export function erzeugeVorlagen(
   const mitAufenthalt = (db.prepare("SELECT 1 FROM pragma_table_info('laufwege') WHERE name = 'lange_halte'").get() as unknown) !== undefined;
   const mitSteigen = (db.prepare("SELECT 1 FROM pragma_table_info('laufwege') WHERE name = 'steige'").get() as unknown) !== undefined;
   const wegeVon = db.prepare(
-    `SELECT direction_id, bahnhoefe, fahrten, ${mitAufenthalt ? 'lange_halte' : 'NULL AS lange_halte'}, ${mitFahrgast ? 'fahrgast' : 'NULL AS fahrgast'}, ${mitSteigen ? 'steige' : 'NULL AS steige'} FROM laufwege WHERE linie_id = ? ORDER BY laufweg_id`,
+    `SELECT laufweg_id, direction_id, bahnhoefe, fahrten, ${mitAufenthalt ? 'lange_halte' : 'NULL AS lange_halte'}, ${mitFahrgast ? 'fahrgast' : 'NULL AS fahrgast'}, ${mitSteigen ? 'steige' : 'NULL AS steige'} FROM laufwege WHERE linie_id = ? ORDER BY laufweg_id`,
   );
   const bahnhofName = db.prepare('SELECT name FROM bahnhoefe WHERE bahnhof_id = ?').pluck();
 
@@ -288,7 +289,9 @@ export function erzeugeVorlagen(
     if (o.linien && !o.linien.has(linie.linie_id)) continue;
     const unternehmenSlug = slug(linie.unternehmen) || 'unbekannt';
     const routen = routenVon.all(linie.linie_id) as { route_id: string; route_type: number }[];
-    const wege = wegeVon.all(linie.linie_id) as { direction_id: number; bahnhoefe: string; fahrten: number; lange_halte: string | null; fahrgast: string | null; steige: string | null }[];
+    const wege = wegeVon.all(linie.linie_id) as { laufweg_id: number; direction_id: number; bahnhoefe: string; fahrten: number; lange_halte: string | null; fahrgast: string | null; steige: string | null }[];
+    // Fernverkehr: Zwei Minuten Halt sind dort die Regel und noch kein Grund für eine Ankunfts- und Abfahrtszeile.
+    const laenger = linie.verkehrsmittel === 'fernverkehr' && mitAufenthalt ? zaehleLangeHalte(db, linie.linie_id, REGELHALT_FERNVERKEHR) : null;
     const stamm = stammDer.get(linie.linie_id)!;
     if (wege.length > 0) stammVon.set(linie.linie_id, stamm);
     const richtungen = [...new Set(wege.map((w) => w.direction_id))].sort();
@@ -300,7 +303,7 @@ export function erzeugeVorlagen(
         .map((w) => ({
           bahnhoefe: JSON.parse(w.bahnhoefe) as string[],
           fahrten: w.fahrten,
-          langeHalte: w.lange_halte ? (JSON.parse(w.lange_halte) as number[]) : undefined,
+          langeHalte: laenger?.get(w.laufweg_id) ?? (w.lange_halte ? (JSON.parse(w.lange_halte) as number[]) : undefined),
           fahrgast: w.fahrgast ? (JSON.parse(w.fahrgast) as [number, number]) : undefined,
           steige: w.steige ? (JSON.parse(w.steige) as (string | null)[]) : undefined,
         }));

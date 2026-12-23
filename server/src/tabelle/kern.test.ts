@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { ordneZu, type HaltDerFahrt, type Platz } from './zuordnung.js';
+import { ordneZu, teileRing, type HaltDerFahrt, type Platz } from './zuordnung.js';
 import { fasseZusammen, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
 import { sortiereSpalten, type SortierZeile } from './spaltenSortierung.js';
 
@@ -80,4 +80,18 @@ test('An-/Ab-Zeilen am Tabellenrand: keine Ankunft ohne Abfahrt davor, keine Abf
   expect(sichtbareZellen(spalte([halt(0), halt(100), halt(100), null], null, 'Anderswo'), [...zeilen])).toEqual([60, 100, null, null]);
   // Mitten in der Fahrt stehen beide.
   expect(sichtbareZellen(spalte([halt(0), halt(100), halt(100), halt(500)], null, 'Anderswo'), [...zeilen])).toEqual([60, 100, 160, 500]);
+});
+
+test('Ringlinie: eine Fahrt über das Ende der Runde hinaus wird an der Naht geteilt, der Halt dort steht in beiden Stücken', () => {
+  // Runde A–B–C–D–A; die Fahrt kommt von außerhalb (X), steigt in C ein und fährt gut anderthalb Runden bis B, dann nach Y.
+  const ring = ['A', 'B', 'C', 'D', 'A'].map(P);
+  const fahrt = [H('X', 0), H('C', 1), H('D', 2), { ...H('A', 3), ab: 4 }, H('B', 5), H('C', 6), H('D', 7), { ...H('A', 8), ab: 9 }, H('B', 10), H('Y', 11)];
+  const stuecke = teileRing(ring, fahrt);
+  expect(stuecke.map((s) => s.map((h) => h.bahnhofId).join(''))).toEqual(['XCDA', 'ABCDA', 'ABY']);
+  // An der Naht: unten die Ankunft, oben die Abfahrt.
+  expect([stuecke[0].at(-1), stuecke[1][0], stuecke[1].at(-1), stuecke[2][0]].map((h) => [h!.an, h!.ab])).toEqual([[3, 3], [4, 4], [8, 8], [9, 9]]);
+  // Jedes Stück läuft für sich von oben nach unten durch die Zeilen.
+  expect(stuecke.map((s) => ordneZu(ring, s).filter((h) => h >= 0).length)).toEqual([3, 5, 2]);
+  // Eine Fahrt innerhalb einer Runde bleibt ganz.
+  expect(teileRing(ring, [H('B', 0), H('C', 1), H('D', 2)])).toHaveLength(1);
 });

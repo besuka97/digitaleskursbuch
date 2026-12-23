@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
+import { fuelleSeite, indexLeser, robotsTxt, seitenAngaben, sitemapXml } from '../seite.js';
 import { parseTagesauswahl, VERKEHRSMITTEL, type Quellenangaben, type Uebersicht, type VerkehrsmittelId } from '@kursbuch/shared';
 import { adminRouten, istAdmin, type AdminOptionen } from '../admin/routen.js';
 import { freieRouten, type EigeneTabellen } from './freieRouten.js';
@@ -27,6 +28,8 @@ export interface AppOptionen {
   auskunft?: Auskunft;
   /** Datenquellen und Lizenzen für die öffentliche Seite; Vorgabe: keine. */
   quellen?: () => Quellenangaben;
+  /** Impressum des Betreibers als Text; null oder fehlend: keines hinterlegt. */
+  impressum?: () => string | null;
   /** Linien und Gesamttabellen je Abruf der Listen; Vorgabe: 60. */
   seitenGroesse?: number;
 }
@@ -87,7 +90,13 @@ export function baueApp(o: AppOptionen): FastifyInstance {
       feed: { von: m.von, bis: m.bis, version: m.version, herausgeber: m.herausgeber },
       ...o.verzeichnis.uebersicht(land),
       eigeneTabellen: eigeneTabellen.an,
+      impressum: (o.impressum?.() ?? null) !== null,
     };
+  });
+
+  app.get('/api/impressum', async (_anfrage, antwort) => {
+    const text = o.impressum?.() ?? null;
+    return text === null ? antwort.code(404).send({ meldung: 'Kein Impressum hinterlegt.' }) : { text };
   });
 
   app.get('/api/quellen', async (): Promise<Quellenangaben> => o.quellen?.() ?? { quellen: [], hinweise: [] });
@@ -160,14 +169,25 @@ export function baueApp(o: AppOptionen): FastifyInstance {
   if (o.admin) adminRouten(app, o.admin);
 
   const mitWeb = o.webOrdner !== undefined && existsSync(o.webOrdner);
+  /** Adresse der Anfrage, wie sie der Besucher sieht (hinter einem Proxy nur mit PROXY_VERTRAUEN richtig). */
+  const adresseVon = (anfrage: FastifyRequest, pfad: string) => new URL(pfad, `${anfrage.protocol}://${anfrage.host}`);
   if (mitWeb) {
-    app.register(fastifyStatic, { root: o.webOrdner!, wildcard: false });
+    // Ohne `index`: Auch die Startseite geht durch die Seitenangaben unten.
+    app.register(fastifyStatic, { root: o.webOrdner!, wildcard: false, index: false });
+    app.get('/robots.txt', async (anfrage, antwort) => antwort.type('text/plain; charset=utf-8').send(robotsTxt(adresseVon(anfrage, '/'))));
+    app.get('/sitemap.xml', async (anfrage, antwort) =>
+      antwort.type('application/xml; charset=utf-8').send(sitemapXml(adresseVon(anfrage, '/'), o.verzeichnis.uebersicht(undefined).verkehrsmittel.map((v) => v.id))),
+    );
   }
+  const index = mitWeb ? indexLeser(o.webOrdner!) : null;
   app.setNotFoundHandler((anfrage, antwort) => {
-    if (anfrage.url.startsWith('/api') || !mitWeb || anfrage.method !== 'GET') {
+    if (anfrage.url.startsWith('/api') || !index || anfrage.method !== 'GET') {
       return antwort.code(404).send({ meldung: 'Nicht gefunden.' });
     }
-    return antwort.sendFile('index.html');
+    // Die Oberfläche übernimmt jeden Pfad; Titel, Beschreibung und Vorschau setzt der Server schon ins HTML.
+    const pfad = anfrage.url.split('?')[0]!;
+    const html = fuelleSeite(index(), seitenAngaben(pfad, o.verzeichnis), adresseVon(anfrage, pfad));
+    return antwort.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(html);
   });
 
   app.setErrorHandler((fehler, _anfrage, antwort) => {

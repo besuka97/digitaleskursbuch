@@ -152,3 +152,22 @@ Welche Vorlagen ausgeblendet sind; die Verwaltung schreibt die Datei.
 ```
 
 Änderungen von Hand wirken ohne Neustart.
+
+## impressum.md
+
+`impressum.md` enthält das Impressum des Betreibers als schlichten Text; die
+Seite `/impressum` zeigt ihn mit seinen Zeilenumbrüchen, gefolgt vom Abschnitt
+zum Datenschutz, der zur Anwendung gehört. Die Datei liegt bewusst im
+Datenordner und nicht im Repository: Name und Anschrift gehören zum Betrieb
+einer Seite, nicht zum Programm.
+
+```
+Erika Mustermann
+Musterweg 1
+12345 Musterstadt
+
+E-Mail: kontakt@beispiel.example
+```
+
+Der Server liest die Datei bei jedem Abruf; ein Neustart ist nicht nötig. Fehlt
+sie, sagt die Seite, dass kein Impressum hinterlegt ist.

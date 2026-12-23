@@ -34,3 +34,8 @@
 .herausgeber {
   font-weight: 700;
 }
+
+/* Frei eingegebener Text (Impressum): Zeilenumbrüche gelten. */
+.frei {
+  white-space: pre-line;
+}

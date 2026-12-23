@@ -123,6 +123,11 @@ export interface KursbuchZusatz {
   linie?: string;
   /** In der Verwaltung gespeichert: Der Generator überschreibt die Datei nicht mehr, auch nicht mit --force. */
   bearbeitet?: boolean;
+  /**
+   * Ringlinie: Die Zeilen nennen eine Runde (vom ersten Halt bis wieder zu ihm). Eine Fahrt, die über das Ende
+   * der Zeilen hinaus weiterfährt, steht in mehreren Spalten: je Runde eine, der Halt an der Naht in beiden.
+   */
+  ring?: boolean;
 }
 
 /** Vorgabe für `KursbuchZusatz.schnellerToleranz` in Minuten. */
@@ -241,6 +246,8 @@ export interface Uebersicht {
   gesamt: { familien: number; strecken: number };
   /** Dürfen Fahrgäste eigene Tabellen anlegen (Schalter EIGENE_TABELLEN)? */
   eigeneTabellen: boolean;
+  /** Hat der Betreiber ein Impressum hinterlegt? */
+  impressum: boolean;
 }
 
 export interface VorlageKurz {
@@ -370,6 +377,31 @@ export interface FahrtDetail {
   /** Unternehmen der Route dieser Fahrt; kann von dem der Linie abweichen. */
   unternehmen: string;
   halte: FahrtHalt[];
+  /**
+   * Durchbindungen: Fahrten, als die das Fahrzeug vorher unterwegs war und danach weiterfährt (gleicher Umlauf oder,
+   * bei der Eisenbahn, gleiche Zugnummer). Fährt es an verschiedenen Tagen verschieden weiter, je Fall ein Eintrag.
+   */
+  ketten: FahrtKette[];
+}
+
+/** Eine durchgebundene Fahrt vor oder nach der gezeigten. */
+export interface FahrtGlied {
+  id: string;
+  linie: string;
+  zugnummer: string | null;
+  halte: FahrtHalt[];
+}
+
+export interface FahrtKette {
+  /** In Fahrtrichtung geordnet: die Fahrten davor, zuletzt die unmittelbar vorausgehende. */
+  davor: FahrtGlied[];
+  /** Die Fahrten danach, zuerst die unmittelbar folgende. */
+  danach: FahrtGlied[];
+  /** An so vielen Tagen des Fahrplanzeitraums fährt die Fahrt so; `erster` ist der früheste. */
+  anzahl: number;
+  erster: string;
+  /** Gilt an allen Tagen der Fahrt. */
+  immer: boolean;
 }
 
 export interface FahrtHalt {

@@ -319,6 +319,14 @@ test('Zugnummer und Durchbindung über block_id: Weiterfahrt als andere Linie ja
   const re5 = verzeichnis.linien({ suche: 'RE 5', seite: 1, seitenGroesse: 5 }).linien.find((l) => l.name === 'RE 5')!;
   const zug = (d.tabelle(re5.vorlagen[0]!.id, { art: 'mo-fr' }) as Tabelle).spalten.find((s) => s.zugnummer === '900')!;
   expect(zug.durchNach).toMatchObject({ linie: 'RB 7' });
+  // Die Einzelansicht der Fahrt nennt die Weiterfahrt mit ihrem Laufweg, und umgekehrt die Fahrt davor.
+  const kette = d.fahrt('zugA')!.ketten;
+  expect(kette).toHaveLength(1);
+  expect(kette[0]).toMatchObject({ davor: [], immer: true, danach: [{ id: 'zugB', linie: 'RB 7', zugnummer: '900' }] });
+  expect(kette[0]!.danach[0]!.halte.map((h) => h.ab)).toEqual([9.5 * 3600, 9 * 3600 + 40 * 60, 9 * 3600 + 50 * 60]);
+  expect(d.fahrt('zugB')!.ketten[0]).toMatchObject({ davor: [{ id: 'zugA', linie: 'RE 5' }], danach: [] });
+  // Eine Straßenbahn mit zufällig gleicher Nummer ist auch dort keine Durchbindung.
+  expect(d.fahrt('t0810')!.ketten).toEqual([]);
   // t0830 und die Rückfahrt r0900 teilen Umlauf und Zugnummer (Wagennummer im Feed), aber das Fahrzeug wendet nur
   expect(um(8 * 3600 + 30 * 60)).toMatchObject({ zugnummer: '77', durchNach: null });
   // „Ganze Route einschließen“: Die Weiterfahrt als Linie 9 füllt die Zeile Xantener Weg derselben Spalte

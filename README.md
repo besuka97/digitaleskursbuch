@@ -94,6 +94,7 @@ Verwaltung.
 npm run import -- <URL, ZIP-Datei oder Ordner> [weitere Feeds]
 npm run import -- stadt=/pfad/stadt.zip land=/pfad/land.zip   # Kennungen selbst vergeben
 npm run vorlagen:erzeugen -- --force                          # überschreibt vorhandene Vorlagen
+npm run vorlagen:erzeugen -- --force --verkehrsmittel=fernverkehr   # nur die Linien eines Verkehrsmittels
 ```
 
 Der Import schreibt in eine neue Datei und tauscht sie am Ende aus; danach den
@@ -121,7 +122,7 @@ unter [Funktionsweise](docs/funktionsweise.md#mehrere-feeds).
 | `FEIERTAGE` | `DE` | `DE` = bundeseinheitliche Feiertage, sonst ein Bundesland (`BW`, `BY`, …) |
 | `KALENDERREGELN` | – | `aus` = festes Regime, auch wenn es `data/regeln/` gibt |
 | `ADMIN_PASSWORT` | – | schaltet die Verwaltung ein, mindestens 12 Zeichen |
-| `PROXY_VERTRAUEN` | – | `1` = hinter einem Proxy `X-Forwarded-Proto` und `-Host` auswerten |
+| `PROXY_VERTRAUEN` | – | `1` = hinter einem Proxy `X-Forwarded-Proto` und `-Host` auswerten; nötig, damit Link-Vorschau, `robots.txt` und Sitemap die öffentliche Adresse (`https://…`) nennen |
 | `EIGENE_TABELLEN` | an | `0` = Nutzer können keine eigenen Tabellen anlegen |
 | `EIGENE_TABELLEN_FAHRTEN` | `120000` | Höchstzahl an Fahrten, die eine eigene Tabelle ansehen darf |
 | `IMPORT_SPEICHER_MB` | `4096` | Speichergrenze des Importprozesses der Verwaltung |

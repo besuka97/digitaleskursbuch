@@ -16,6 +16,52 @@ export interface Platz {
   bevorzugt?: (h: HaltDerFahrt) => boolean;
 }
 
+/**
+ * Ringlinie: Teilt die Halte einer Fahrt in Stücke, die jeweils von oben nach unten durch die Plätze laufen.
+ * Ein neues Stück beginnt, wo ein Halt nur noch weiter oben steht. Der Halt davor steht an der Naht in beiden
+ * Stücken (unten als Ankunft, oben als Abfahrt), wenn er auch oberhalb des nächsten Halts einen Platz hat.
+ * Halte ohne Platz bleiben am Anfang des ersten und am Ende des letzten Stücks erhalten (Herkunft und Ziel).
+ */
+export function teileRing(plaetze: Platz[], halte: HaltDerFahrt[]): HaltDerFahrt[][] {
+  const platzAb = (h: HaltDerFahrt, ab: number): number => {
+    for (let i = ab; i < plaetze.length; i++) if (plaetze[i].treffer(h)) return i;
+    return -1;
+  };
+  const stuecke: HaltDerFahrt[][] = [];
+  let beginn = 0;
+  /** Erster Platz, der im laufenden Stück noch frei ist. */
+  let frei = 0;
+  /** Letzter Halt des laufenden Stücks mit Platz. */
+  let letzter = -1;
+  /** Das laufende Stück beginnt mit dem Halt an der Naht: Er zählt dort nur als Abfahrt. */
+  let mitNaht = false;
+  const stueck = (bis: number, endetAnNaht: boolean): HaltDerFahrt[] => {
+    const teil = halte.slice(beginn, bis);
+    if (mitNaht && teil.length > 0) teil[0] = { ...teil[0], an: teil[0].ab ?? teil[0].an };
+    if (endetAnNaht && teil.length > 0) teil[teil.length - 1] = { ...teil[teil.length - 1], ab: teil[teil.length - 1].an ?? teil[teil.length - 1].ab };
+    return teil;
+  };
+  for (let j = 0; j < halte.length; j++) {
+    const platz = platzAb(halte[j], frei);
+    if (platz >= 0) {
+      frei = platz + 1;
+      letzter = j;
+      continue;
+    }
+    const oben = platzAb(halte[j], 0);
+    if (oben < 0 || letzter < beginn) continue;
+    const naht = platzAb(halte[letzter], 0);
+    const teilt = naht >= 0 && naht < oben;
+    stuecke.push(stueck(letzter + 1, teilt));
+    beginn = teilt ? letzter : j;
+    mitNaht = teilt;
+    frei = oben + 1;
+    letzter = j;
+  }
+  stuecke.push(stueck(halte.length, false));
+  return stuecke;
+}
+
 /** Ein Treffer wiegt mehr als alle Bevorzugungen zusammen (höchstens eine je Platz). */
 const TREFFER = 4096;
 

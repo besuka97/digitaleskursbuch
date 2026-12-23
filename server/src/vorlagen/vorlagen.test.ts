@@ -320,3 +320,31 @@ test('Linien nach Unternehmen gruppiert: Unternehmen stehen beisammen, auch übe
   expect(v.linien({ seite: 1, seitenGroesse: 50 }).linien.map((l) => l.unternehmen)).not.toEqual(alle);
   v.schliessen();
 });
+
+test('Fernverkehr: zwei Minuten Halt sind die Regel, erst darüber bekommt ein Bahnhof Ankunfts- und Abfahrtszeile', async () => {
+  // Je eine Linie im Fern- und im Regionalverkehr mit gleichen Zeiten: in B zwei Minuten Halt, in C drei.
+  const db = await importiereMinifeed({
+    anpassen: (o) => {
+      appendFileSync(join(o, 'routes.txt'), 'fern,A,ICE 9,,2,,\nregio,A,RE 9,,2,,\n');
+      for (const [route, fahrt] of [['fern', 'f'], ['regio', 'g']]) {
+        for (const stunde of ['10', '11']) {
+          appendFileSync(join(o, 'trips.txt'), `${route},wt,${fahrt}${stunde},Y,0\n`);
+          appendFileSync(
+            join(o, 'stop_times.txt'),
+            `${fahrt}${stunde},${stunde}:00:00,${stunde}:00:00,A:1,1\n${fahrt}${stunde},${stunde}:10:00,${stunde}:12:00,B,2\n` +
+              `${fahrt}${stunde},${stunde}:20:00,${stunde}:23:00,C,3\n${fahrt}${stunde},${stunde}:30:00,${stunde}:30:00,Y,4\n`,
+          );
+        }
+      }
+    },
+  });
+  const ordner = tmpOrdner();
+  erzeugeVorlagen(db, ordner, { force: false, nurLinien: true });
+  const getrennt = (linie: string) => {
+    const pfad = readdirSync(ordner, { recursive: true }).map(String).find((p) => basename(p).startsWith(`${linie.toLowerCase().replace(' ', '-')}.`) && p.endsWith('-h.json'))!;
+    const zeilen = JSON.parse(readFileSync(join(ordner, pfad), 'utf8')).timetable.routeSections[0].rows as { stationId: string; stationRowMode: string }[];
+    return zeilen.filter((z) => z.stationRowMode === 'ARRIVAL').map((z) => z.stationId);
+  };
+  expect(getrennt('RE 9')).toEqual(['B', 'C']);
+  expect(getrennt('ICE 9')).toEqual(['C']);
+});

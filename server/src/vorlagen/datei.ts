@@ -55,6 +55,7 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
     gegenrichtungId: text('gegenrichtungId'),
     linie: text('linie'),
     bearbeitet: wahr('bearbeitet'),
+    ring: wahr('ring'),
   };
 }
 

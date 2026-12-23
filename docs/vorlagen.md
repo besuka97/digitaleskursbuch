@@ -13,7 +13,13 @@ liest den Ordner beim Start und nach jeder Änderung neu.
   Vorlage im Editor anlegen und unter „JSON“ ansehen.
 - **Zusatzblock `kursbuch`:** `verkehrsmittel`, `unternehmen`, `linienFarbe`,
   `linienTextfarbe`, `routeIds`, `gegenrichtungId`, `linie`, `bearbeitet`,
-  `nurSchneller`, `schnellerToleranz`.
+  `nurSchneller`, `schnellerToleranz`, `ring`.
+- **Ringlinie (`ring: true`):** Die Zeilen nennen genau eine Runde, vom ersten
+  Halt bis wieder zu ihm (derselbe Halt steht oben und unten). Eine Fahrt, die
+  über das Ende hinaus weiterfährt, steht je Runde in einer eigenen Spalte; der
+  Halt an der Naht erscheint unten als Ankunft und oben als Abfahrt. Der
+  Generator setzt das nicht selbst: Zeilen kürzen und den Haken „Ringlinie“ im
+  Editor setzen.
 
 Eine Vorlage darf höchstens 256 KiB groß sein und 400 Zeilen in 40 Abschnitten
 haben.
