@@ -143,27 +143,12 @@ a.blatt:hover {
   color: var(--tinte-leise);
 }
 
-.bearbeiten {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--raum-2);
-}
-
-.bearbeiten a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.25rem;
-  padding: 0 var(--raum-3);
-  border: 1px solid var(--tinte-leise);
-  border-radius: var(--rund);
-  background: var(--papier);
-  color: var(--tinte);
-  font-size: 0.875rem;
-  text-decoration: none;
-}
-
-.bearbeiten a:hover {
-  border-color: var(--tinte);
+/* Bearbeiten für die Verwaltung: „A“ mit kleinem Stift. */
+.stiftAdmin {
+  gap: 0.05rem;
+  font-family: var(--schrift-schmal);
+  font-weight: 700;
+  font-size: 1.0625rem;
 }
 
 .weitere {

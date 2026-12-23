@@ -174,9 +174,9 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
 
   // „Bearbeiten“ ändert die gezeigte Tabelle. Eine Vorlage des Servers ändern nur Angemeldete; alle anderen
   // (und auf Wunsch auch sie) bekommen eine eigene Kopie, die der Editor danach nur noch überschreibt.
-  // Nach der Sitzung wird erst gefragt, wenn die Steuerung offen ist; bis zur Antwort gibt es keinen Knopf.
+  // Die Knöpfe stehen in der Titelleiste; bis die Sitzung beantwortet ist, gibt es keinen.
   const [admin, setAdmin] = useState<boolean | null>(null);
-  const fragtSitzung = steuerungOffen && kopierbar !== undefined;
+  const fragtSitzung = kopierbar !== undefined;
   useEffect(() => {
     if (!fragtSitzung) return;
     let aktuell = true;
@@ -188,13 +188,13 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
       aktuell = false;
     };
   }, [fragtSitzung]);
-  const bearbeiten = useMemo((): { ziel: string; text: string; erklaerung: string }[] => {
+  const bearbeiten = useMemo((): { ziel: string; text: string; erklaerung: string; admin?: boolean }[] => {
     if (quelle.bearbeiten) return [{ ziel: quelle.bearbeiten, text: 'Bearbeiten', erklaerung: 'Diese Tabelle ändern.' }];
     if (kopierbar === undefined || admin === null) return [];
-    const wege: { ziel: string; text: string; erklaerung: string }[] = [];
+    const wege: { ziel: string; text: string; erklaerung: string; admin?: boolean }[] = [];
     // Angemeldete haben beide Wege und müssen sie auseinanderhalten können; alle anderen sehen schlicht „Bearbeiten“.
     if (admin) {
-      wege.push({ ziel: `/admin/vorlagen/${encodeURIComponent(kopierbar)}/bearbeiten`, text: 'Auf dem Server bearbeiten', erklaerung: 'Ändert die Vorlage auf dem Server, für alle.' });
+      wege.push({ ziel: `/admin/vorlagen/${encodeURIComponent(kopierbar)}/bearbeiten`, text: 'Auf dem Server bearbeiten', erklaerung: 'Ändert die Vorlage auf dem Server, für alle.', admin: true });
     }
     if (uebersicht?.eigeneTabellen) {
       wege.push({
@@ -406,6 +406,16 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
             <span aria-hidden="true">⇄</span>
           </Link>
         )}
+        {bearbeiten.map((w) => (
+          <Link key={w.ziel} to={w.ziel} className={w.admin ? `${stil.gegen} ${stil.stiftAdmin}` : stil.gegen} aria-label={w.text} title={`${w.text}. ${w.erklaerung}`}>
+            {/* Der Weg der Verwaltung trägt ein A vor dem Stift, damit Angemeldete die beiden auseinanderhalten. */}
+            {w.admin && <span aria-hidden="true">A</span>}
+            <svg viewBox="0 0 24 24" width={w.admin ? 14 : 18} height={w.admin ? 14 : 18} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 20l1-4.5L16.5 4 20 7.500 8.500 19z" />
+              <path d="M14 6.500l3.500 3.500" />
+            </svg>
+          </Link>
+        ))}
         <button
           type="button"
           className={stil.schalter}
@@ -492,15 +502,6 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
               </button>
             </div>
           </Tagesauswahl>
-          {bearbeiten.length > 0 && (
-            <nav className={stil.bearbeiten} aria-label="Tabelle bearbeiten">
-              {bearbeiten.map((w) => (
-                <Link key={w.ziel} to={w.ziel} title={w.erklaerung}>
-                  {w.text}
-                </Link>
-              ))}
-            </nav>
-          )}
           <p className={stil.unterzeile}>
             {istGesamt ? (
               <Link to={`/gesamt?art=${tabelle.art}`}>{tabelle.art === 'familie' ? 'Linienfamilie' : 'Strecke mit allen Linien'}</Link>
