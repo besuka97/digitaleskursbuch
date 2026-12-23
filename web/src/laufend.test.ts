@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Tabelle, TabellenLinie, TabellenSpalte, Zelle } from '@kursbuch/shared';
-import { bedienteZeilen, folgetagZellen, fuegeZusammen, zellenTage, nurZeilen, HOECHSTENS_TAGE, naechsterSchritt, parseLaufend, startTag, ZeilenWeichenAb, type Messung } from './laufend';
+import { bedienteZeilen, folgetagZellen, fuegeZusammen, zellenTage, nurZeilen, HOECHSTENS_TAGE, naechsterSchritt, formatLaufend, parseLaufend, startTag, ZeilenWeichenAb, type Messung } from './laufend';
 
 function spalte(zellen: Zelle[], o: Partial<TabellenSpalte> = {}): TabellenSpalte {
   return { linie: '1', linieNr: 0, zugnummer: null, von: null, nach: null, durchVon: null, durchNach: null, fussnote: null, hinweis: null, zellen, fahrten: [], ...o };
@@ -24,16 +24,19 @@ function tab(spalten: TabellenSpalte[], o: Partial<Tabelle> = {}): Tabelle {
 }
 
 test('parseLaufend liest Start und Sprungziel', () => {
-  expect(parseLaufend('laufend')).toEqual({ ab: null });
-  expect(parseLaufend('laufend:2026-12-25')).toEqual({ ab: '2026-12-25' });
-  for (const x of ['mo-fr', 'laufend:', 'laufend:2026-13-40', '2026-12-25']) expect(parseLaufend(x)).toBeNull();
+  expect(parseLaufend('laufend')).toEqual({ ab: null, zeit: null });
+  expect(parseLaufend('laufend:2026-12-25')).toEqual({ ab: '2026-12-25', zeit: null });
+  // Mit Uhrzeit, auch nach Mitternacht des Betriebstags; so schreibt sie auch formatLaufend.
+  expect(parseLaufend('laufend:2026-12-25T06:01')).toEqual({ ab: '2026-12-25', zeit: 6 * 3600 + 60 });
+  expect(parseLaufend(formatLaufend('2026-12-25', 25 * 3600 + 600))).toEqual({ ab: '2026-12-25', zeit: 25 * 3600 + 600 });
+  for (const x of ['mo-fr', 'laufend:', 'laufend:2026-13-40', '2026-12-25', 'laufend:2026-12-25T', 'laufend:2026-12-25T06:61', 'laufend:2026-12-25T06:01T07:00']) expect(parseLaufend(x)).toBeNull();
 });
 
 test('startTag bleibt im Fahrplanzeitraum', () => {
   const feed = { von: '2026-12-21', bis: '2027-01-03' };
-  expect(startTag({ ab: null }, '2026-12-22', feed)).toBe('2026-12-22');
-  expect(startTag({ ab: null }, '2027-02-01', feed)).toBe('2027-01-03');
-  expect(startTag({ ab: '2026-11-01' }, '2026-12-22', feed)).toBe('2026-12-21');
+  expect(startTag({ ab: null, zeit: null }, '2026-12-22', feed)).toBe('2026-12-22');
+  expect(startTag({ ab: null, zeit: null }, '2027-02-01', feed)).toBe('2027-01-03');
+  expect(startTag({ ab: '2026-11-01', zeit: null }, '2026-12-22', feed)).toBe('2026-12-21');
 });
 
 test('fuegeZusammen: Linien und Hinweiszeichen zweier Tage zeigen nach dem Zusammenführen auf das Richtige', () => {
@@ -103,7 +106,11 @@ test('naechsterSchritt', () => {
   expect(naechsterSchritt(m({ links: 3500, rechts: 1500 }), 3, offen)).toEqual({ art: 'lade', seite: 'rechts' });
   expect(naechsterSchritt(m({ links: 3500, rechts: 1500 }), 3, { links: true, rechts: false })).toBeNull();
   // Alles passt ins Fenster: geladen wird bis zur Obergrenze, dann ist Schluss.
-  expect(naechsterSchritt(m({ links: 0, rechts: 0 }), 30, offen)).toMatchObject({ art: 'lade' });
+  // Tabelle schmaler als das Fenster (Tage ohne Fahrt): nur rechts, auch während dort schon geladen wird; ein Tag
+  // links schöbe den Starttag vom Rand weg. Erst wenn rechts nichts mehr kommt, wird links geladen.
+  expect(naechsterSchritt(m({ links: 0, rechts: 0 }), 30, offen)).toEqual({ art: 'lade', seite: 'rechts' });
+  expect(naechsterSchritt(m({ links: 0, rechts: 0 }), 30, { links: true, rechts: false }, true)).toBeNull();
+  expect(naechsterSchritt(m({ links: 0, rechts: 0 }), 30, { links: true, rechts: false })).toEqual({ art: 'lade', seite: 'links' });
   expect(naechsterSchritt(m({ links: 0, rechts: 0 }), HOECHSTENS_TAGE, offen)).toBeNull();
   // Dünner Fahrplan an der Obergrenze: Nah am rechten Rand fällt links ein Tag weg, der nicht zu sehen ist; so ist
   // wieder Platz zum Laden. Das Fenster wandert, statt am Rand stehen zu bleiben.

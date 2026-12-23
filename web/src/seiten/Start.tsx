@@ -99,7 +99,7 @@ export function Start() {
     <>
       <Kopf />
       <main className={stil.inhalt}>
-        <h1 className={stil.unsichtbar}>Kursbuch{land === undefined ? '' : `, ${landName(land)}`}</h1>
+        <h1 className={stil.unsichtbar}>Digitales Kursbuch{land === undefined ? '' : `, ${landName(land)}`}</h1>
         {fehler && <Hinweis titel={fehler} />}
         {suche.trim() !== '' ? (
           <section aria-live="polite">

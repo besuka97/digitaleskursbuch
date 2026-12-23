@@ -10,7 +10,7 @@ export function Kopf({ children, schlicht = false }: { children?: ReactNode; sch
     <header className={stil.kopf}>
       <div className={stil.innen}>
         <Link to="/" className={stil.marke}>
-          Kursbuch
+          Digitales Kursbuch
         </Link>
         {!schlicht && <Suchfeld />}
         {!schlicht && <Landwahl />}

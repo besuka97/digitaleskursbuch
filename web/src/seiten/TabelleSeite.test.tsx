@@ -191,8 +191,11 @@ test('Fortlaufend: die Gegenrichtung öffnet sich an dem Tag, der gerade zu sehe
       <Ort />
     </MemoryRouter>,
   );
-  // Ohne Layout (jsdom) gilt der letzte geladene Tag als der sichtbare: das Ende des Testfahrplans.
   await waitFor(() => expect(tagKoepfe().at(-1)).toBe('2027-01-03'), lang);
+  // Verschieben: Ohne Layout (jsdom) gilt danach der letzte geladene Tag als der sichtbare, das Ende des Testfahrplans.
+  const rahmen = document.querySelector('[data-tag]')!.closest('[role="region"]')!;
+  rahmen.scrollLeft = 500;
+  fireEvent.scroll(rahmen);
   const gegen = await screen.findByRole('link', { name: 'Gegenrichtung' }, lang);
   await waitFor(() => expect(new URLSearchParams(gegen.getAttribute('href')!.split('?')[1]).get('tage')).toBe('laufend:2027-01-03'), lang);
   await userEvent.setup().click(gegen);

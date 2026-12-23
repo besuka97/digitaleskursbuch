@@ -156,7 +156,7 @@ export function useLaufend(
       const schritt = naechsterSchritt(m, liste.length, {
         links: seitenJetzt.current.links === 'frei' && liste[0]!.datum > feed.von,
         rechts: seitenJetzt.current.rechts === 'frei' && liste[liste.length - 1]!.datum < feed.bis,
-      });
+      }, seitenJetzt.current.rechts === 'laedt');
       if (schritt?.art === 'lade') lade(schritt.seite);
       else if (schritt?.art === 'verwirf') setTage(schritt.seite === 'links' ? liste.slice(1) : liste.slice(0, -1));
     },

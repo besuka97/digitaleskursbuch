@@ -4,6 +4,8 @@ import { tagPlus } from './zeit';
 /** Fortlaufende Ansicht aus der Adresse: `ab` ist das Sprungziel, null heißt „heute, jetzt“. */
 export interface Laufend {
   ab: string | null;
+  /** Uhrzeit am Zieltag in Sekunden (über 24 Uhr für Fahrten nach Mitternacht); null: die erste Fahrt des Tages. */
+  zeit: number | null;
 }
 
 function istDatum(text: string): boolean {
@@ -13,16 +15,26 @@ function istDatum(text: string): boolean {
   return d.toISOString().slice(0, 10) === text;
 }
 
-/** Liest den Adress-Parameter `tage`: `laufend` oder `laufend:JJJJ-MM-TT`; alles andere ist keine fortlaufende Ansicht. */
+/**
+ * Liest den Adress-Parameter `tage`: `laufend`, `laufend:JJJJ-MM-TT` oder mit Uhrzeit `laufend:JJJJ-MM-TTTHH:MM`;
+ * alles andere ist keine fortlaufende Ansicht.
+ */
 export function parseLaufend(tage: string): Laufend | null {
-  if (tage === 'laufend') return { ab: null };
+  if (tage === 'laufend') return { ab: null, zeit: null };
   if (!tage.startsWith('laufend:')) return null;
-  const ab = tage.slice('laufend:'.length);
-  return istDatum(ab) ? { ab } : null;
+  const [ab, uhr, ...rest] = tage.slice('laufend:'.length).split('T');
+  if (!istDatum(ab!) || rest.length > 0) return null;
+  if (uhr === undefined) return { ab: ab!, zeit: null };
+  const m = /^(\d{1,2}):(\d{2})$/.exec(uhr);
+  if (!m || Number(m[1]) >= 48 || Number(m[2]) >= 60) return null;
+  return { ab: ab!, zeit: Number(m[1]) * 3600 + Number(m[2]) * 60 };
 }
 
-export function formatLaufend(ab: string | null): string {
-  return ab === null ? 'laufend' : `laufend:${ab}`;
+export function formatLaufend(ab: string | null, zeit: number | null = null): string {
+  if (ab === null) return 'laufend';
+  if (zeit === null) return `laufend:${ab}`;
+  const minuten = Math.floor(zeit / 60);
+  return `laufend:${ab}T${String(Math.floor(minuten / 60)).padStart(2, '0')}:${String(minuten % 60).padStart(2, '0')}`;
 }
 
 /** Der Tag, an dem die Ansicht beginnt, auf den Fahrplanzeitraum begrenzt. */
@@ -295,9 +307,9 @@ export function nah(m: Messung, seite: Seite): boolean {
 /**
  * Was als Nächstes zu tun ist. `offen`: Seiten, an denen es noch Tage gibt und weder eine Anfrage läuft noch eine
  * fehlschlug. Erst fällt ein Tag weg, der ganz mehr als drei Fensterbreiten neben dem Ausschnitt liegt, dann wird
- * am näheren der nahen Ränder geladen.
+ * am näheren der nahen Ränder geladen, bei Gleichstand rechts. `rechtsLaedt`: rechts läuft gerade eine Anfrage.
  */
-export function naechsterSchritt(m: Messung, anzahl: number, offen: { links: boolean; rechts: boolean }): Schritt {
+export function naechsterSchritt(m: Messung, anzahl: number, offen: { links: boolean; rechts: boolean }, rechtsLaedt = false): Schritt {
   if (anzahl > 1) {
     if (m.links > m.ersterTag + 3 * m.breite) return { art: 'verwirf', seite: 'links' };
     if (m.rechts > m.letzterTag + 3 * m.breite) return { art: 'verwirf', seite: 'rechts' };
@@ -313,6 +325,9 @@ export function naechsterSchritt(m: Messung, anzahl: number, offen: { links: boo
     }
     return null;
   }
-  const seiten = (['links', 'rechts'] as const).filter((s) => offen[s] && nah(m, s)).sort((a, b) => m[a] - m[b]);
+  // Solange die Tabelle schmaler ist als das Fenster (Tage ohne Fahrt), lässt sie sich nicht verschieben: Ein Tag,
+  // der links dazukäme, schöbe den Starttag vom linken Rand weg. Dann wird nur rechts geladen, bis sie breit genug ist.
+  if (m.links + m.rechts <= 0 && (offen.rechts || rechtsLaedt)) return offen.rechts ? { art: 'lade', seite: 'rechts' } : null;
+  const seiten = (['rechts', 'links'] as const).filter((s) => offen[s] && nah(m, s)).sort((a, b) => m[a] - m[b]);
   return seiten.length > 0 ? { art: 'lade', seite: seiten[0]! } : null;
 }

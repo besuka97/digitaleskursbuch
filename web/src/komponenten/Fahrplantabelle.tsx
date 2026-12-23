@@ -5,7 +5,7 @@ import { linienStil } from '../farben';
 import { zellenTage, type LaufendeSpalte, type Messung } from '../laufend';
 import { laufhinweise, type Laufhinweis } from '../laufhinweise';
 import type { StartZiel } from '../startZiel';
-import { ersteZeit, formatZeit, spalteZurZeit, stundenMarken, tagKurz } from '../zeit';
+import { bezugsZeile, ersteZeit, formatZeit, spalteZurZeit, stundenMarken, tagKurz } from '../zeit';
 import stil from './Fahrplantabelle.module.css';
 
 /** Was am linken oder rechten Ende der fortlaufenden Tabelle steht; null am Ende des Fahrplanzeitraums. */
@@ -26,6 +26,11 @@ export interface LaufendProps {
   rechts: Rand;
   /** Nach jedem Verschieben und jeder Änderung der Tabelle: die Lage des Ausschnitts und der Tag an seinem linken Rand. */
   onLage: (m: Messung, tagLinks: string) => void;
+  /**
+   * Die Tabelle trägt hier ein, wie sich die Stelle am linken Rand des Ausschnitts erfragen lässt: Tag und Uhrzeit
+   * der ersten ganz sichtbaren Fahrt (an der Bezugszeile ihres Tages). Damit öffnet sich die Gegenrichtung dort.
+   */
+  stelleLinks?: { current: (() => { datum: string; zeit: number | null } | null) | null };
 }
 
 interface Props {
@@ -254,6 +259,8 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
   /** Der Tag am linken Rand samt Abstand des Ausschnitts zu seinem Beginn: Daran wird der Ausschnitt festgehalten. */
   const anker = useRef<{ datum: string; versatz: number } | null>(null);
   const erledigterSprung = useRef<string | null>(null);
+  /** Lage, auf die der Anker den Rahmen zuletzt selbst gestellt hat: Das Ereignis dazu ist kein Verschieben. */
+  const gehalten = useRef<number | null>(null);
   /** Ziel eines Sprungs, das noch nicht erreichbar war, weil rechts davon zu wenig geladen ist. */
   const offenesZiel = useRef<{ datum: string; versatz: number } | null>(null);
   // Wer selbst schiebt, hat das Ziel aufgegeben.
@@ -292,6 +299,28 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
     });
   };
   useEffect(() => () => cancelAnimationFrame(meldung.current), []);
+  const stelleLinks = laufend?.stelleLinks;
+  useEffect(() => {
+    if (!stelleLinks) return;
+    stelleLinks.current = () => {
+      const r = rahmen.current;
+      if (!r) return null;
+      const kante = r.scrollLeft + (r.querySelector<HTMLElement>('[data-ecke]')?.offsetWidth ?? 0) - 1;
+      const kopf = [...r.querySelectorAll<HTMLElement>('[data-spalte]')].find((k) => lage(k) >= kante);
+      const nr = Number(kopf?.dataset.spalte);
+      const spalte = tabelle.spalten[nr] as LaufendeSpalte | undefined;
+      const tag = tage.find((t) => nr >= t.erste && nr < t.erste + t.anzahl);
+      if (!spalte || !tag) return null;
+      if (spalte.leer) return { datum: spalte.datum, zeit: null };
+      const bezug = spalte.zellen[bezugsZeile(tabelle.spalten.slice(tag.erste, tag.erste + tag.anzahl))];
+      const zeit = typeof bezug === 'number' ? bezug : ersteZeit(spalte);
+      // Eine Fahrt des Folgetags, die noch im Block davor steht, zählt dort ab 24 Uhr.
+      return spalte.folgetag && zeit !== null ? { datum: spalte.folgetag, zeit: zeit - 86_400 } : { datum: spalte.datum, zeit };
+    };
+    return () => {
+      stelleLinks.current = null;
+    };
+  }, [stelleLinks, tabelle, tage]);
   const sprung = laufend?.sprung;
   const start = laufend?.start;
   useLayoutEffect(() => {
@@ -299,6 +328,7 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
     if (!r || !start || sprung === undefined) return;
     const kopfVon = (datum: string) => r.querySelector<HTMLElement>(`[data-tag="${datum}"]`);
     const ziel = tage.find((t) => t.datum === start.datum);
+    let bleibt = false;
     if (erledigterSprung.current !== sprung && ziel) {
       // Ein Sprung: zur Uhrzeit im Zieltag, sonst zu dessen erster Fahrt.
       erledigterSprung.current = sprung;
@@ -322,9 +352,15 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
     } else if (anker.current) {
       // Links kam etwas dazu oder fiel weg: Der Tag am linken Rand bleibt, wo er war.
       const kopf = kopfVon(anker.current.datum);
-      if (kopf) r.scrollLeft = lage(kopf) + anker.current.versatz;
+      if (kopf) {
+        // Der Anker bleibt, wie er war: Der Rahmen nimmt nur ganze Pixel an, und neu gemessen liefe der Rest mit
+        // jedem links geladenen Tag weiter auf, bis ein anderer Tag am Rand stünde.
+        r.scrollLeft = lage(kopf) + anker.current.versatz;
+        gehalten.current = r.scrollLeft;
+        bleibt = true;
+      }
     }
-    merkeAnker();
+    if (!bleibt) merkeAnker();
     melde();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabelle, sprung, start?.datum, laufend?.links?.art, laufend?.rechts?.art]);
@@ -408,7 +444,10 @@ function Tafel({ tabelle, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl
           const { scrollLeft, scrollTop } = e.currentTarget;
           setMenue((m) => (m && (m.links !== scrollLeft || m.oben !== scrollTop) ? null : m));
           if (istLaufend) {
-            merkeAnker();
+            if (scrollLeft !== gehalten.current) {
+              gehalten.current = null;
+              merkeAnker();
+            }
             melde();
           }
         }}

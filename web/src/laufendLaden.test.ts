@@ -8,7 +8,8 @@ import type { Messung } from './laufend';
 import type { Tabellenquelle } from './tabellenquelle';
 
 const FEED = { von: '2026-12-21', bis: '2027-01-03' };
-const NAH: Messung = { links: 0, rechts: 0, breite: 0, ersterTag: 0, letzterTag: 0 };
+/** Beide Ränder nah, der linke näher. */
+const NAH: Messung = { links: 0, rechts: 1, breite: 1, ersterTag: 0, letzterTag: 0 };
 
 function tabelle(): Tabelle {
   const spalte = { linie: '1', linieNr: 0, zugnummer: null, von: null, nach: null, durchVon: null, durchNach: null, fussnote: null, hinweis: null, zellen: [100] };

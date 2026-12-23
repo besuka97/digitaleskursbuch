@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { parseTagesauswahl, VERKEHRSMITTEL, type Tabelle, type TabellenNachbar, type Tagesart, type Uebersicht } from '@kursbuch/shared';
 import { ApiFehler, ladeUebersicht } from '../api';
@@ -218,11 +218,14 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   const feed = uebersicht?.feed ?? null;
   // Jeder Sprung zählt, auch einer zum selben Ziel („Jetzt“ bei unveränderter Adresse, „Noch einmal versuchen“).
   const [sprungNr, setSprungNr] = useState(0);
+  const stelleLinks = useRef<(() => { datum: string; zeit: number | null } | null) | null>(null);
   // Tag und Uhrzeit des Starts gelten je Sprung: Ein Datumswechsel um Mitternacht setzt die Ansicht nicht neu auf.
   const laufendBeginn = useMemo(() => {
     if (!laufend || !feed) return null;
     const datum = startTag(laufend, heuteIso(), feed);
-    return { datum, zeit: laufend.ab === null && datum === heuteIso() ? jetztSekunden() : null };
+    // Eine Uhrzeit aus der Adresse gilt nur an ihrem Tag, nicht an einem, auf den der Fahrplanzeitraum ihn begrenzt.
+    if (laufend.ab !== null) return { datum, zeit: datum === laufend.ab ? laufend.zeit : null };
+    return { datum, zeit: datum === heuteIso() ? jetztSekunden() : null };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quelle, laufend, feed?.von, feed?.bis, sprungNr]);
   const laufendStart = laufendBeginn?.datum ?? null;
@@ -360,11 +363,18 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   const istGesamt = tabelle.art !== 'linie';
   // Fortlaufend bleibt die Gegenrichtung am Tag, der gerade zu sehen ist; nur „heute, jetzt“ bleibt ohne Datum.
   const tageGegen = laufend && tagLinks && !(laufend.ab === null && tagLinks === heuteIso()) ? formatLaufend(tagLinks) : tage;
-  const gegenrichtung = quelle.gegenrichtung
-    ? pfadMitTagen(quelle.gegenrichtung, tageGegen)
-    : tabelle.vorlage.gegenrichtungId
-      ? mitTagen(tabelle.vorlage.gegenrichtungId, tageGegen)
-      : null;
+  const gegenPfad = (t: string) =>
+    quelle.gegenrichtung ? pfadMitTagen(quelle.gegenrichtung, t) : tabelle.vorlage.gegenrichtungId ? mitTagen(tabelle.vorlage.gegenrichtungId, t) : null;
+  const gegenrichtung = gegenPfad(tageGegen);
+  /** Beim Klick zählt die Stelle, die gerade am linken Rand steht: Tag und Uhrzeit. Der Link selbst nennt nur den Tag. */
+  const zurGegenrichtung = (e: React.MouseEvent) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const stelle = istFortlaufend ? stelleLinks.current?.() : null;
+    const ziel = stelle ? gegenPfad(formatLaufend(stelle.datum, stelle.zeit)) : null;
+    if (!ziel) return;
+    e.preventDefault();
+    navigate(ziel, { replace: true });
+  };
   // Blättern wie im Kursbuch: ganz links zur vorigen, ganz rechts zur nächsten Tabelle. Am Anfang und Ende bleibt der
   // Platz frei, damit die Leiste beim Blättern nicht springt; Tabellen außerhalb des Verzeichnisses blättern nicht.
   const blaettert = tabelle.nachbarn.vor !== null || tabelle.nachbarn.nach !== null;
@@ -391,7 +401,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
         <button type="button" className={stil.heim} aria-label="Zurück" title="Zurück" onClick={zurueck}>
           <span aria-hidden="true">‹</span>
         </button>
-        <Link to="/" className={stil.heim} aria-label="Kursbuch, zur Startseite" title="Startseite">
+        <Link to="/" className={stil.heim} aria-label="Digitales Kursbuch, zur Startseite" title="Startseite">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 11.5 12 4l9 7.5" strokeLinecap="round" />
             <path d="M5.5 10v9.5h13V10" />
@@ -410,7 +420,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
         )}
         <h1 className={stil.titel}>{tabelle.vorlage.titel}</h1>
         {gegenrichtung && (
-          <Link to={gegenrichtung} replace className={stil.gegen} aria-label="Gegenrichtung" title="Gegenrichtung">
+          <Link to={gegenrichtung} replace className={stil.gegen} aria-label="Gegenrichtung" title="Gegenrichtung" onClick={zurGegenrichtung}>
             <span aria-hidden="true">⇄</span>
           </Link>
         )}
@@ -578,7 +588,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
             tabelle={gezeigteTabelle}
             laufend={
               istFortlaufend
-                ? { sprung: String(fortlaufend.sprung), start: laufendBeginn!, links: fortlaufend.links, rechts: fortlaufend.rechts, onLage: fortlaufend.onLage }
+                ? { sprung: String(fortlaufend.sprung), start: laufendBeginn!, links: fortlaufend.links, rechts: fortlaufend.rechts, onLage: fortlaufend.onLage, stelleLinks }
                 : undefined
             }
             startZeit={startZeit}
