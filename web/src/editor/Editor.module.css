@@ -1,0 +1,547 @@
+.editor {
+  /* Der Editor nutzt die ganze Breite: Formular und Tabelle brauchen Platz. */
+  width: min(100vw - 2 * var(--raum-4), 110rem);
+  margin-left: 50%;
+  transform: translateX(-50%);
+}
+
+.leiste {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-2) var(--raum-4);
+  margin-bottom: var(--raum-3);
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--grund);
+  padding: var(--raum-2) 0;
+}
+
+.leiste h1 {
+  flex: 1 1 12rem;
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.knopfzeile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-2);
+}
+
+.fuell {
+  flex: 1;
+}
+
+.knopf,
+.vorschlag {
+  background: var(--papier);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  color: inherit;
+  padding: var(--raum-1) var(--raum-3);
+  cursor: pointer;
+  font: inherit;
+}
+
+.knopf:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.haupt {
+  background: var(--tinte);
+  border-color: var(--tinte);
+  color: var(--papier);
+  font-weight: 600;
+}
+
+.textknopf {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: var(--raum-1);
+  text-decoration: underline;
+  justify-self: start;
+}
+
+.textknopf:disabled {
+  opacity: 0.5;
+  cursor: default;
+  text-decoration: none;
+}
+
+.leise {
+  color: var(--tinte-leise);
+  font-size: 0.9rem;
+}
+
+.fehler {
+  color: var(--fehler);
+}
+
+.warnung {
+  background: var(--papier);
+  border-left: 0.25rem solid var(--fehler);
+  padding: var(--raum-2) var(--raum-3);
+  margin: 0 0 var(--raum-3);
+  display: grid;
+  gap: var(--raum-2);
+}
+
+.warnung ul {
+  margin: 0;
+  padding-left: var(--raum-4);
+}
+
+.reiter {
+  display: none;
+  gap: var(--raum-1);
+  margin-bottom: var(--raum-2);
+}
+
+.reiter button {
+  flex: 1;
+  background: var(--papier);
+  border: 1px solid var(--linie-fein);
+  border-radius: var(--rund);
+  color: inherit;
+  font: inherit;
+  padding: var(--raum-2);
+  cursor: pointer;
+}
+
+.reiter button[aria-selected='true'] {
+  border-color: var(--tinte);
+  font-weight: 600;
+}
+
+.spalten {
+  display: grid;
+  grid-template-columns: minmax(22rem, 34rem) minmax(0, 1fr);
+  gap: var(--raum-4);
+  align-items: start;
+}
+
+@media (max-width: 56rem) {
+  .reiter {
+    display: flex;
+  }
+
+  .spalten {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .spalten[data-reiter='formular'] .vorschau,
+  .spalten[data-reiter='vorschau'] .formular {
+    display: none;
+  }
+}
+
+.formular {
+  display: grid;
+  gap: var(--raum-3);
+  min-width: 0;
+}
+
+.gruppe {
+  background: var(--papier);
+  border: none;
+  border-radius: var(--rund);
+  padding: var(--raum-3) var(--raum-4);
+  margin: 0 0 var(--raum-3);
+  display: grid;
+  gap: var(--raum-2);
+  min-width: 0;
+}
+
+.gruppe legend {
+  font-family: var(--schrift-schmal);
+  font-weight: 700;
+  font-size: 1.05rem;
+  padding: 0;
+  float: left;
+  width: 100%;
+  margin-bottom: var(--raum-1);
+}
+
+.feld {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.feld > span:first-child {
+  color: var(--tinte-leise);
+  font-size: 0.85rem;
+}
+
+.editor input[type='text'],
+.editor select,
+.dialog textarea {
+  background: var(--papier);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  color: inherit;
+  font: inherit;
+  padding: var(--raum-1) var(--raum-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.editor input[type='text'] {
+  width: 100%;
+}
+
+.dreier {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--raum-2);
+}
+
+.haken,
+.wahlzeile label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--raum-1);
+}
+
+.wahlzeile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--raum-1) var(--raum-4);
+  margin: 0;
+}
+
+.marken {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-1) var(--raum-2);
+  margin: 0;
+}
+
+.marke {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--raum-1);
+  border: 1px solid var(--linie-fein);
+  border-radius: var(--rund);
+  padding: 0.125rem var(--raum-1) 0.125rem var(--raum-2);
+}
+
+.marke .schalter {
+  border: 1px solid var(--linie-fein);
+  border-radius: var(--rund);
+  color: var(--tinte-leise);
+  font-size: 0.8em;
+}
+
+.marke .schalter[aria-pressed='true'] {
+  border-color: var(--tinte);
+  background: var(--tinte);
+  color: var(--papier);
+}
+
+.marke button {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 var(--raum-1);
+}
+
+.vorschlag {
+  padding: 0.125rem var(--raum-2);
+  border-style: dashed;
+}
+
+.auswahl {
+  position: relative;
+  min-width: 0;
+}
+
+.treffer {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin: 0.125rem 0 0;
+  padding: 0;
+  list-style: none;
+  background: var(--papier);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  max-height: 18rem;
+  overflow-y: auto;
+  box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 0.2);
+}
+
+.treffer li {
+  padding: var(--raum-1) var(--raum-2);
+  cursor: pointer;
+}
+
+.treffer li[aria-selected='true'] {
+  background: var(--zebra);
+  outline: 1px solid var(--fokus);
+  outline-offset: -1px;
+}
+
+.unterpunkt {
+  padding-left: var(--raum-4);
+  color: var(--tinte-leise);
+}
+
+.abschnittKopf {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) auto;
+  gap: var(--raum-2);
+  align-items: end;
+}
+
+.abschnittKopf .knopfzeile {
+  grid-column: 1 / -1;
+}
+
+.zeilen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.zeile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-1) var(--raum-2);
+  padding: var(--raum-1) 0;
+  border-top: 1px solid var(--linie-fein);
+  /* Bezug für das Mehr-Menü: Es bleibt so innerhalb der Zeile, auch auf schmalen Bildschirmen. */
+  position: relative;
+}
+
+.zeile[data-unbekannt] .haltname {
+  color: var(--fehler);
+}
+
+.zeile[data-ziel] {
+  box-shadow: inset 0 -0.2rem 0 var(--fokus);
+}
+
+.haltname {
+  flex: 1 1 7rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.griff {
+  background: none;
+  border: none;
+  color: var(--tinte-leise);
+  cursor: grab;
+  font: inherit;
+  padding: var(--raum-1);
+  touch-action: none;
+}
+
+.editor select.modus {
+  width: 8.5rem;
+  flex: none;
+}
+
+.weg {
+  background: none;
+  border: none;
+  color: var(--tinte-leise);
+  cursor: pointer;
+  font: inherit;
+  padding: var(--raum-1);
+}
+
+.weg:hover {
+  color: var(--fehler);
+}
+
+.schieber {
+  display: none;
+}
+
+.schieber button,
+.gruppen button {
+  background: var(--papier);
+  border: 1px solid var(--linie-fein);
+  border-radius: var(--rund);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+  min-width: 1.6rem;
+  padding: 0.125rem;
+}
+
+/* Ohne Maus und Tastatur: sichtbare Knöpfe statt Ziehen. */
+@media (pointer: coarse) {
+  .schieber {
+    display: inline-flex;
+    gap: 0.125rem;
+  }
+
+  .griff {
+    display: none;
+  }
+
+  .schieber button {
+    min-width: 2.25rem;
+    padding: var(--raum-1);
+  }
+}
+
+.gruppen {
+  display: inline-flex;
+  gap: 0.125rem;
+}
+
+.gruppen button[aria-pressed='true'] {
+  background: var(--tinte);
+  border-color: var(--tinte);
+  color: var(--papier);
+}
+
+.gruppen button[aria-pressed='false'] {
+  color: var(--tinte-leise);
+}
+
+
+.mehr summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 0 var(--raum-2);
+}
+
+.mehr summary::-webkit-details-marker {
+  display: none;
+}
+
+.mehrInhalt {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: -0.25rem;
+  z-index: 4;
+  display: grid;
+  gap: var(--raum-1);
+  min-width: 16rem;
+  background: var(--papier);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  padding: var(--raum-2);
+  box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 0.2);
+}
+
+.zeilenHalte {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.125rem;
+}
+
+.zeilenHalte li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--raum-2);
+}
+
+.ersetzen {
+  flex: 1 1 100%;
+  display: flex;
+  gap: var(--raum-2);
+  align-items: center;
+}
+
+.ersetzen .auswahl {
+  flex: 1;
+}
+
+.zufuegen {
+  display: grid;
+  gap: var(--raum-2);
+  margin-top: var(--raum-2);
+}
+
+.vorschau {
+  background: var(--papier);
+  border-radius: var(--rund);
+  padding: var(--raum-3) var(--raum-4);
+  min-width: 0;
+  position: sticky;
+  top: 3.5rem;
+  max-height: calc(100vh - 4.5rem);
+  overflow: auto;
+}
+
+@media (max-width: 56rem) {
+  .vorschau {
+    position: static;
+    max-height: none;
+  }
+}
+
+.vorschauKopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-2) var(--raum-3);
+  margin-bottom: var(--raum-2);
+}
+
+.vorschauKopf h2 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+.veraltet {
+  opacity: 0.55;
+}
+
+.schleier {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: rgb(0 0 0 / 0.45);
+  display: grid;
+  place-items: center;
+  padding: var(--raum-4);
+}
+
+.dialog {
+  background: var(--papier);
+  border-radius: var(--rund);
+  padding: var(--raum-4);
+  width: min(100%, 52rem);
+  max-height: 100%;
+  display: grid;
+  gap: var(--raum-2);
+  overflow: auto;
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.dialog textarea {
+  width: 100%;
+  height: min(60vh, 32rem);
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  resize: vertical;
+}

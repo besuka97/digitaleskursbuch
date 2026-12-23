@@ -1,0 +1,86 @@
+.liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  column-gap: var(--raum-6);
+}
+
+.eintrag {
+  display: flex;
+  align-items: center;
+  gap: var(--raum-3);
+  min-height: 3.25rem;
+  padding: var(--raum-2) var(--raum-1);
+  border-bottom: 1px solid var(--linie-fein);
+  text-decoration: none;
+}
+
+.eintrag:hover .strecke {
+  text-decoration: underline;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.strecke {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unternehmen {
+  font-size: 0.8125rem;
+  color: var(--tinte-leise);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gruppe {
+  margin: var(--raum-6) 0 var(--raum-2);
+  padding-bottom: var(--raum-1, 0.25rem);
+  border-bottom: 1px solid var(--tinte-leise);
+  font-size: 1.125rem;
+}
+
+/* Startseite: mehr Linien auf einen Blick. */
+.dicht {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  column-gap: var(--raum-4);
+  font-size: 0.9375rem;
+}
+
+.dicht .eintrag {
+  min-height: 2.25rem;
+  padding: var(--raum-1);
+  gap: var(--raum-2);
+}
+
+.gruppeDicht {
+  margin: var(--raum-3) 0 0;
+  padding: var(--raum-1);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--tinte-leise);
+}
+
+.gruppeDicht a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.gruppeDicht a:hover {
+  text-decoration: underline;
+}
+
+/* Das Kennzeichen der Linie etwas kleiner. */
+.dicht .eintrag > span:first-child {
+  min-width: 2.5rem;
+  font-size: 1rem;
+  padding: 0.1rem 0.4rem;
+}

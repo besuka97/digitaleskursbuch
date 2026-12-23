@@ -1,0 +1,32 @@
+services:
+  kursbuch:
+    build: .
+    # Läuft mit der Kennung des aufrufenden Benutzers, damit ./data beschreibbar ist.
+    user: "${UID:-1000}:${GID:-1000}"
+    # Vorgabe: nur von diesem Rechner aus erreichbar. Docker gibt Ports an ufw vorbei frei; für alle
+    # Schnittstellen PORT_FREIGABE=3000 setzen, für einen anderen Port z. B. 127.0.0.1:3100.
+    ports:
+      - "${PORT_FREIGABE:-127.0.0.1:3000}:3000"
+    volumes:
+      - ./data:/data
+    environment:
+      # Feeds für den ersten Start; wird nur genutzt, solange noch keine Fahrplandaten in ./data liegen.
+      # Mehrere Feeds durch Leerzeichen getrennt, je wahlweise als kennung=adresse; aufbereitete Feeds gibt
+      # es bei Transitous unter https://api.transitous.org/gtfs/ (siehe README, „Feeds“).
+      # Leer = nichts importieren; dann braucht der Start ADMIN_PASSWORT oder vorhandene Daten.
+      GTFS_URL: ${GTFS_URL:-}
+      # Feiertage: DE (nur bundeseinheitliche) oder ein Bundesland, z. B. BW
+      FEIERTAGE: ${FEIERTAGE:-BW}
+      # Regeln je Linie aus ./data/regeln; "aus" erzwingt das feste Regime aus FEIERTAGE und schulferien.json
+      KALENDERREGELN: ${KALENDERREGELN:-}
+      # Schaltet die Verwaltung unter /admin ein (mindestens 12 Zeichen); leer = ausgeschaltet
+      ADMIN_PASSWORT: ${ADMIN_PASSWORT:-}
+      # 1, wenn genau ein Proxy davorsteht: Protokoll und Name der Seite aus X-Forwarded-* lesen
+      PROXY_VERTRAUEN: ${PROXY_VERTRAUEN:-}
+      # 0 = Nutzer können keine eigenen Tabellen anlegen
+      EIGENE_TABELLEN: ${EIGENE_TABELLEN:-}
+      # Höchstzahl an Fahrten, die eine eigene Tabelle ansehen darf (leer = Vorgabe)
+      EIGENE_TABELLEN_FAHRTEN: ${EIGENE_TABELLEN_FAHRTEN:-}
+      # Speichergrenze des Importprozesses der Verwaltung in MB (leer = 4096)
+      IMPORT_SPEICHER_MB: ${IMPORT_SPEICHER_MB:-}
+    restart: unless-stopped

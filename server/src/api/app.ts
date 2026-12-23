@@ -1,0 +1,181 @@
+import { existsSync } from 'node:fs';
+import Fastify, { type FastifyInstance } from 'fastify';
+import fastifyStatic from '@fastify/static';
+import { parseTagesauswahl, VERKEHRSMITTEL, type Quellenangaben, type Uebersicht, type VerkehrsmittelId } from '@kursbuch/shared';
+import { adminRouten, istAdmin, type AdminOptionen } from '../admin/routen.js';
+import { freieRouten, type EigeneTabellen } from './freieRouten.js';
+import { feedMeta, type Db } from '../gtfs/db.js';
+import type { TabellenDienst } from '../tabelle/tabelleBauen.js';
+import { erstelleAuskunft, type Auskunft } from '../vorlagen/auskunft.js';
+import type { VorlagenVerzeichnis } from '../vorlagen/verzeichnis.js';
+
+export interface AppOptionen {
+  /** Die Datenbank; als Funktion, wenn sie im Betrieb wechseln kann (Import aus der Verwaltung). */
+  db: Db | (() => Db);
+  verzeichnis: VorlagenVerzeichnis;
+  dienst: TabellenDienst;
+  /** Ordner mit dem gebauten Frontend. */
+  webOrdner?: string;
+  protokoll?: boolean;
+  /** Ohne diese Angabe gibt es keine Verwaltung. */
+  admin?: AdminOptionen;
+  /** Der Server steht hinter einem Proxy: Protokoll und Name der Seite (Host) aus X-Forwarded-* lesen. */
+  proxyVertrauen?: boolean;
+  /** Eigene Tabellen der Fahrgäste; Vorgabe: an. */
+  eigeneTabellen?: EigeneTabellen;
+  /** Vorgabe: eine Auskunft über `db`; anzugeben, wenn die Datenbank im Betrieb wechseln kann. */
+  auskunft?: Auskunft;
+  /** Datenquellen und Lizenzen für die öffentliche Seite; Vorgabe: keine. */
+  quellen?: () => Quellenangaben;
+  /** Linien und Gesamttabellen je Abruf der Listen; Vorgabe: 60. */
+  seitenGroesse?: number;
+}
+
+/**
+ * Vorgabe der Fahrtengrenze. Die größte erzeugte Gesamttabelle im KVV-Feed (Strecke S5) sieht etwa 58 000
+ * Fahrten an; die Vorgabe liegt beim Doppelten, damit sich jede erzeugte Tabelle als eigene anpassen lässt.
+ */
+export const FAHRTENGRENZE_VORGABE = 120_000;
+
+const SEITEN_GROESSE_VORGABE = 60;
+
+/**
+ * Der Parameter `land`: ein ISO-Kürzel, `ohne` für Linien ohne bekanntes Land (leerer Text), fehlend = alle
+ * (undefined). Alles andere ist ungültig (null).
+ */
+function landAus(wert: string | undefined): string | undefined | null {
+  if (wert === undefined || wert === '') return undefined;
+  if (wert === 'ohne') return '';
+  return /^[a-z]{2}$/.test(wert) ? wert : null;
+}
+
+export function baueApp(o: AppOptionen): FastifyInstance {
+  const app = Fastify({
+    logger: o.protokoll ? { level: 'warn' } : false,
+    // Genau dem unmittelbaren Gegenüber vertrauen: Sonst gälte der vorderste Eintrag in X-Forwarded-For,
+    // den der Aufrufer selbst setzen kann.
+    trustProxy: o.proxyVertrauen ? (_adresse: string, sprung: number) => sprung === 0 : false,
+  });
+  const db = (): Db => (typeof o.db === 'function' ? o.db() : o.db);
+  // Die Angaben zum Feed je Datenbank einmal lesen.
+  const metaJeDb = new WeakMap<Db, ReturnType<typeof feedMeta>>();
+  const meta = () => {
+    const d = db();
+    let m = metaJeDb.get(d);
+    if (!m) metaJeDb.set(d, (m = feedMeta(d)));
+    return m;
+  };
+  const eigeneTabellen = o.eigeneTabellen ?? { an: true, fahrtenGrenze: FAHRTENGRENZE_VORGABE };
+
+  app.addHook('onSend', async (anfrage, antwort) => {
+    if (anfrage.url.startsWith('/api')) antwort.header('Cache-Control', anfrage.url.startsWith('/api/admin') ? 'no-store' : 'no-cache');
+  });
+
+  // Doppelt angegebene Parameter liefert Fastify als Liste; alle Abfragen erwarten einfache Werte.
+  app.addHook('preValidation', async (anfrage, antwort) => {
+    const q = anfrage.query as Record<string, unknown> | undefined;
+    if (q && Object.values(q).some((w) => typeof w !== 'string')) {
+      return antwort.code(400).send({ meldung: 'Ungültige Anfrage: Parameter mehrfach angegeben.' });
+    }
+  });
+
+  app.get<{ Querystring: { land?: string } }>('/api/uebersicht', async (anfrage, antwort): Promise<Uebersicht> => {
+    const land = landAus(anfrage.query.land);
+    if (land === null) return antwort.code(400).send({ meldung: 'Unbekanntes Land.' });
+    const m = meta();
+    return {
+      feed: { von: m.von, bis: m.bis, version: m.version, herausgeber: m.herausgeber },
+      ...o.verzeichnis.uebersicht(land),
+      eigeneTabellen: eigeneTabellen.an,
+    };
+  });
+
+  app.get('/api/quellen', async (): Promise<Quellenangaben> => o.quellen?.() ?? { quellen: [], hinweise: [] });
+
+  app.get<{ Querystring: { verkehrsmittel?: string; unternehmen?: string; land?: string; suche?: string; gruppe?: string; seite?: string } }>(
+    '/api/linien',
+    async (anfrage, antwort) => {
+      const q = anfrage.query;
+      if (q.verkehrsmittel && !VERKEHRSMITTEL.some((v) => v.id === q.verkehrsmittel)) {
+        return antwort.code(400).send({ meldung: 'Unbekanntes Verkehrsmittel.' });
+      }
+      const land = landAus(q.land);
+      if (land === null) return antwort.code(400).send({ meldung: 'Unbekanntes Land.' });
+      return o.verzeichnis.linien({
+        land,
+        verkehrsmittel: (q.verkehrsmittel || undefined) as VerkehrsmittelId | undefined,
+        unternehmen: q.unternehmen || undefined,
+        suche: q.suche?.slice(0, 100) || undefined,
+        gruppe: q.gruppe === 'unternehmen' ? 'unternehmen' : undefined,
+        seite: Number(q.seite) || 1,
+        seitenGroesse: o.seitenGroesse ?? SEITEN_GROESSE_VORGABE,
+      });
+    },
+  );
+
+  app.get<{ Querystring: { art?: string; verkehrsmittel?: string; land?: string; suche?: string; seite?: string } }>('/api/gesamt', async (anfrage, antwort) => {
+    const q = anfrage.query;
+    if (q.verkehrsmittel && !VERKEHRSMITTEL.some((v) => v.id === q.verkehrsmittel)) {
+      return antwort.code(400).send({ meldung: 'Unbekanntes Verkehrsmittel.' });
+    }
+    if (q.art && q.art !== 'familie' && q.art !== 'strecke') return antwort.code(400).send({ meldung: 'Unbekannte Art.' });
+    const land = landAus(q.land);
+    if (land === null) return antwort.code(400).send({ meldung: 'Unbekanntes Land.' });
+    return o.verzeichnis.gesamt({
+      land,
+      art: (q.art || undefined) as 'familie' | 'strecke' | undefined,
+      verkehrsmittel: (q.verkehrsmittel || undefined) as VerkehrsmittelId | undefined,
+      suche: q.suche?.slice(0, 100) || undefined,
+      seite: Number(q.seite) || 1,
+      seitenGroesse: o.seitenGroesse ?? SEITEN_GROESSE_VORGABE,
+    });
+  });
+
+  app.get<{ Params: { vorlageId: string }; Querystring: { tage?: string; betrieb?: string; vergangen?: string; zeilen?: string } }>('/api/tabelle/:vorlageId', async (anfrage, antwort) => {
+    const auswahl = parseTagesauswahl(anfrage.query.tage);
+    if (!auswahl) return antwort.code(400).send({ meldung: 'Unbekannte Tagesauswahl.' });
+    const ergebnis = o.dienst.tabelle(anfrage.params.vorlageId, auswahl, anfrage.query.betrieb === '1', anfrage.query.vergangen === '1', anfrage.query.zeilen === 'alle');
+    if ('fehler' in ergebnis) {
+      return antwort.code(404).send({
+        meldung: ergebnis.fehler === 'gruppe-unbekannt' ? 'Diese Tagesgruppe gibt es nicht mehr.' : 'Diese Fahrplantabelle gibt es nicht.',
+      });
+    }
+    return ergebnis;
+  });
+
+  app.get<{ Querystring: { id?: string } }>('/api/fahrt', async (anfrage, antwort) => {
+    const fahrt = anfrage.query.id ? o.dienst.fahrt(anfrage.query.id) : null;
+    if (!fahrt) return antwort.code(404).send({ meldung: 'Diese Fahrt gibt es nicht.' });
+    return fahrt;
+  });
+
+  app.get<{ Params: { vorlageId: string }; Querystring: { vergangen?: string } }>('/api/tagesgruppen/:vorlageId', async (anfrage, antwort) => {
+    const ergebnis = o.dienst.tagesgruppen(anfrage.params.vorlageId, anfrage.query.vergangen === '1');
+    if ('fehler' in ergebnis) return antwort.code(404).send({ meldung: 'Diese Fahrplantabelle gibt es nicht.' });
+    return ergebnis;
+  });
+
+  freieRouten(app, { verzeichnis: o.verzeichnis, dienst: o.dienst, auskunft: o.auskunft ?? erstelleAuskunft(db(), o.verzeichnis), eigeneTabellen, istAdmin: (anfrage) => istAdmin(o.admin, anfrage) });
+
+  if (o.admin) adminRouten(app, o.admin);
+
+  const mitWeb = o.webOrdner !== undefined && existsSync(o.webOrdner);
+  if (mitWeb) {
+    app.register(fastifyStatic, { root: o.webOrdner!, wildcard: false });
+  }
+  app.setNotFoundHandler((anfrage, antwort) => {
+    if (anfrage.url.startsWith('/api') || !mitWeb || anfrage.method !== 'GET') {
+      return antwort.code(404).send({ meldung: 'Nicht gefunden.' });
+    }
+    return antwort.sendFile('index.html');
+  });
+
+  app.setErrorHandler((fehler, _anfrage, antwort) => {
+    app.log.error(fehler);
+    const status = (fehler as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) return antwort.code(status).send({ meldung: 'Ungültige Anfrage.' });
+    return antwort.code(500).send({ meldung: 'Interner Fehler.' });
+  });
+
+  return app;
+}

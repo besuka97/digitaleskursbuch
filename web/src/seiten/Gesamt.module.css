@@ -1,0 +1,82 @@
+.titel {
+  font-size: clamp(1.5rem, 5.5vw, 2.5rem);
+  margin: var(--raum-4) 0 var(--raum-4);
+}
+
+.inhalt {
+  max-width: var(--breite);
+  margin: 0 auto;
+  padding: var(--raum-4) var(--raum-4) var(--raum-8);
+}
+
+.zurueck {
+  margin-bottom: var(--raum-4);
+}
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--raum-3) var(--raum-6);
+  margin: 0 0 var(--raum-4);
+}
+
+.arten {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--raum-1);
+}
+
+.art {
+  min-height: 2.5rem;
+  padding: 0 var(--raum-3);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: var(--papier);
+  color: var(--tinte);
+  font-family: var(--schrift-schmal);
+  font-weight: 500;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.art[aria-pressed='true'] {
+  background: var(--tinte);
+  border-color: var(--tinte);
+  color: var(--papier);
+}
+
+.suche {
+  display: flex;
+  flex-direction: column;
+  gap: var(--raum-1);
+  flex: 1;
+  min-width: min(100%, 14rem);
+  max-width: 24rem;
+  font-size: 0.875rem;
+  color: var(--tinte-leise);
+}
+
+.suche input {
+  min-height: 2.5rem;
+  padding: var(--raum-1) var(--raum-3);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: var(--papier);
+  color: var(--tinte);
+  font-size: 1rem;
+}
+
+.anzahl {
+  margin: 0 0 var(--raum-2);
+  color: var(--tinte-leise);
+}
+
+.mehr {
+  margin-top: var(--raum-4);
+  padding: var(--raum-3) var(--raum-4);
+  border: 2px solid var(--tinte);
+  border-radius: var(--rund);
+  background: transparent;
+  cursor: pointer;
+}

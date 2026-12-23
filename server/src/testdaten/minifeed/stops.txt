@@ -1,0 +1,13 @@
+﻿stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+"A","Hauptbahnhof","49.0","8.4","1",""
+"A:1","Hauptbahnhof","49.0","8.4","","A"
+"A:2","Hauptbahnhof","49.0","8.4","","A"
+"B","Rathaus, Markt","49.0","8.4","",""
+"C","Kronenplatz","49.0","8.4","",""
+"D","Durlacher Tor","49.0","8.4","",""
+"de:1:5:0:1","Endstation","49.0","8.4","",""
+"de:1:5:0:2","Endstation","49.0","8.4","",""
+"F","Friedhof","49.0","8.4","",""
+"G","Gartenstadt","49.0","8.4","",""
+"X","Xantener Weg","51.0","6.4","",""
+"Y","Ypsilonplatz","51.0","6.4","",""

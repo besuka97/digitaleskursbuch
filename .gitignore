@@ -1,0 +1,42 @@
+# Abhängigkeiten und Gebautes
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Fahrplandaten, Vorlagen und Feeds (liegen im Datenordner, siehe DATA_DIR)
+/data/
+/data-*/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite.neu
+*.gtfs.zip
+
+# Zugangsdaten und lokale Einstellungen
+.env
+.env.*
+!.env.example
+
+# Protokolle und Testausgaben
+*.log
+npm-debug.log*
+coverage/
+test-results/
+playwright-report/
+
+# Editoren und Betriebssystem
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+
+# Arbeitsunterlagen, die nicht ins Repository gehören
+.claude/
+.superpowers/
+docs/superpowers/
+docs/deployment-ubuntu.md
+docs/deployment-docker.md

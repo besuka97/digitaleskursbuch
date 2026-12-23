@@ -1,0 +1,43 @@
+import type { Tabelle, Tagesgruppe } from '@kursbuch/shared';
+import { ladeTabelle, ladeTagesgruppen } from './api';
+import { rechneTabelle, rechneTagesgruppen } from './editor/editorApi';
+import type { Roh } from './editor/modell';
+
+/** Woher die Tabellenseite ihre Tabelle bekommt: aus einer Vorlage des Servers oder aus einer mitgeschickten. */
+export interface Tabellenquelle {
+  /** Unterscheidet Quellen für Effekte und gemerkte Zustände. */
+  schluessel: string;
+  /** Adresse dieser Tabelle ohne Parameter. */
+  pfad: string;
+  /** Wohin „Zurück“ bei direktem Aufruf führt; ohne Angabe zur Liste, in der die Tabelle steht. */
+  eltern?: string;
+  /** Adresse der Gegenrichtung, wenn sie nicht aus der Tabelle selbst hervorgeht. */
+  gegenrichtung?: string;
+  /** Adresse, unter der sich die Vorlage dieser Tabelle ändern lässt. */
+  bearbeiten?: string;
+  /** `alleZeilen`: auch Zeilen, an denen an diesen Tagen keine Fahrt hält (für die fortlaufende Ansicht). */
+  tabelle(tage: string, betrieb: boolean, vergangen: boolean, signal?: AbortSignal, alleZeilen?: boolean): Promise<Tabelle>;
+  tagesgruppen(vergangen: boolean): Promise<Tagesgruppe[]>;
+}
+
+export function serverQuelle(vorlageId: string): Tabellenquelle {
+  return {
+    schluessel: `server:${vorlageId}`,
+    pfad: `/tabelle/${encodeURIComponent(vorlageId)}`,
+    tabelle: (tage, betrieb, vergangen, signal, alleZeilen) => ladeTabelle(vorlageId, tage, betrieb, vergangen, signal, alleZeilen),
+    tagesgruppen: (vergangen) => ladeTagesgruppen(vorlageId, vergangen),
+  };
+}
+
+/** Eigene Tabelle: Die Vorlage liegt im Browser und geht bei jeder Berechnung mit. */
+export function freieQuelle(id: string, vorlage: Roh, o: { gegenrichtung?: string } = {}): Tabellenquelle {
+  return {
+    schluessel: `eigene:${id}`,
+    pfad: `/eigene/${encodeURIComponent(id)}`,
+    eltern: '/eigene',
+    bearbeiten: `/eigene/${encodeURIComponent(id)}/bearbeiten`,
+    gegenrichtung: o.gegenrichtung,
+    tabelle: (tage, betrieb, vergangen, signal, alleZeilen) => rechneTabelle(vorlage, tage, { betrieb, vergangen, alleZeilen }, signal),
+    tagesgruppen: (vergangen) => rechneTagesgruppen(vorlage, vergangen),
+  };
+}

@@ -1,0 +1,27 @@
+{
+  "name": "kursbuch",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "workspaces": ["shared", "server", "web"],
+  "scripts": {
+    "dev": "concurrently -n server,web \"npm run dev -w server\" \"npm run dev -w web\"",
+    "build": "npm run build -w shared && npm run build -w web && npm run build -w server",
+    "test": "vitest run",
+    "typecheck": "npm run build -w shared && npm run typecheck -w server && npm run typecheck -w web",
+    "import": "tsx server/src/cli/import.ts",
+    "ableitungen": "tsx server/src/cli/ableitungen.ts",
+    "ortsnamen": "tsx server/src/cli/ortsnamen.ts",
+    "linienfarben": "tsx server/src/cli/linienfarben.ts",
+    "vorlagen:erzeugen": "tsx server/src/cli/vorlagenErzeugen.ts",
+    "pruefen": "tsx server/src/cli/pruefen.ts",
+    "regeln": "tsx server/src/cli/regeln.ts",
+    "start": "node --env-file-if-exists=.env server/dist/start.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

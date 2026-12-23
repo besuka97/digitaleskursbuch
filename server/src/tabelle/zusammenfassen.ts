@@ -1,0 +1,116 @@
+import type { Durchbindung, Zelle } from '@kursbuch/shared';
+import type { SortierZeile } from './spaltenSortierung.js';
+
+export interface ZeitZelle {
+  an: number | null;
+  ab: number | null;
+  /** Hinweistext zu diesem Halt (z. B. „nur zum Einstieg“). */
+  hinweis?: string | null;
+  /** Steig, wenn die Fahrt hier nicht am Regelhalt der Zeile hält. */
+  steig?: string | null;
+}
+
+/** Eine Fahrt (oder mehrere gleiche) als Spalte, noch ohne Darstellung. */
+export interface RohSpalte {
+  linie: string;
+  /** Unterscheidet gleichnamige Linien (z. B. Bus 1 und Tram 1 in einer Streckentabelle). */
+  linieSchluessel: string;
+  zugnummer: string | null;
+  von: string | null;
+  nach: string | null;
+  durchVon: Durchbindung | null;
+  durchNach: Durchbindung | null;
+  /** Ein Byte (0/1) je Tag ab Feed-Beginn. */
+  tage: Uint8Array;
+  /** Je Tabellenzeile die Zeiten oder null. */
+  zeiten: (ZeitZelle | null)[];
+  /** Hinweistext zur ganzen Fahrt (z. B. Voranmeldung). */
+  hinweis?: string | null;
+  /** Die Linie soll nur dort stehen, wo sie die schnellste Verbindung ist, siehe `nurWoSchneller`. */
+  nurSchneller?: boolean;
+  /** Die Fahrten des Feeds hinter der Spalte, je mit ihren Tagen. */
+  fahrten?: RohFahrt[];
+}
+
+export interface RohFahrt {
+  id: string;
+  /** Gleich bei Fahrten, die auf ganzer Länge gleich sind (Halte, Zeiten, Unternehmen): Von ihnen bleibt eine. */
+  gleich: string;
+  /** Ein Byte (0/1) je Tag ab Feed-Beginn. */
+  tage: Uint8Array;
+}
+
+const TAG = 86_400;
+
+/**
+ * Ordnet eine Spalte dem Kalendertag zu: GTFS zählt Fahrten nach Mitternacht zum Betriebstag
+ * davor (24:30 am Freitag). Beginnt die Spalte um 24:00 oder später, werden die Zeiten auf
+ * die Uhrzeit des Folgetags gesetzt und die Verkehrstage um einen Tag verschoben. So steht
+ * die Fahrt in der Tabelle des Tages, an dem sie wirklich fährt, und dort vorn.
+ * Fahrten, die vor Mitternacht beginnen, bleiben mit Zeiten über 24 h am Ende ihres Tages.
+ */
+export function aufKalendertag(s: RohSpalte): RohSpalte {
+  const erste = s.zeiten.find((z) => z !== null && (z.ab ?? z.an) !== null);
+  const beginn = erste ? (erste.ab ?? erste.an)! : 0;
+  const tage = Math.floor(beginn / TAG);
+  if (tage < 1) return s;
+  const verschoben = new Uint8Array(s.tage.length);
+  for (let i = 0; i + tage < verschoben.length; i++) verschoben[i + tage] = s.tage[i];
+  const minus = (t: number | null) => (t === null ? null : t - tage * TAG);
+  return { ...s, tage: verschoben, fahrten: s.fahrten?.map((f) => ({ ...f, tage: verschoben })), zeiten: s.zeiten.map((z) => (z ? { ...z, an: minus(z.an), ab: minus(z.ab) } : null)) };
+}
+
+/**
+ * Was die Tabelle von einer Spalte zeigt: je Zeile die Ankunft oder die Abfahrt, 'h' für einen Halt
+ * ohne Zeit, '|' für eine Durchfahrt zwischen erstem und letztem Halt, sonst null.
+ */
+export function sichtbareZellen(s: RohSpalte, zeilen: SortierZeile[]): Zelle[] {
+  let erste = -1;
+  let letzte = -1;
+  s.zeiten.forEach((z, i) => {
+    if (!z) return;
+    if (erste < 0) erste = zeilen[i].platz;
+    letzte = zeilen[i].platz;
+  });
+  return s.zeiten.map((z, i) => {
+    const { art, platz } = zeilen[i];
+    if (!z) return platz > erste && platz < letzte ? '|' : null;
+    // Am ersten Halt der Spalte steht keine Ankunft, am letzten keine Abfahrt: Auch wenn die Fahrt von außerhalb
+    // kommt oder dorthin weiterfährt, stünde die Zeit allein, ohne Abfahrt davor bzw. Ankunft danach in dieser Tabelle.
+    // Die Fahrt hält hier; fehlt die Zeit im Feed, steht 'h' statt einer Durchfahrt.
+    if (art === 'an') return platz === erste ? null : (z.an ?? 'h');
+    if (art === 'ab') return platz === letzte ? null : (z.ab ?? 'h');
+    // In der letzten Zeile einer Fahrt steht ihre Ankunft, auch wenn sie außerhalb der Tabelle weiterfährt.
+    return (platz === letzte ? (z.an ?? z.ab) : (z.ab ?? z.an)) ?? 'h';
+  });
+}
+
+/**
+ * Fahrten mit gleicher Linie, gleichem Start/Ziel und gleichen sichtbaren Zeiten werden eine Spalte; die Tage
+ * werden vereinigt. Verglichen wird, was die Tabelle zeigt: Weicht nur eine Zeit ab, die in keiner Zeile steht
+ * (etwa die Ankunft an einem Halt, der nur die Abfahrt nennt), sähen zwei Spalten sonst gleich aus.
+ */
+export function fasseZusammen(spalten: RohSpalte[], zeilen: SortierZeile[]): RohSpalte[] {
+  const jeSchluessel = new Map<string, RohSpalte>();
+  for (const s of spalten) {
+    const durch = (d: Durchbindung | null) => (d ? `${d.linie}\u0002${d.ort}\u0002${d.wechsel}` : '');
+    let schluessel = `${s.linieSchluessel}\u0001${s.linie}\u0001${s.zugnummer ?? ''}\u0001${s.von ?? ''}\u0001${s.nach ?? ''}\u0001${durch(s.durchVon)}\u0001${durch(s.durchNach)}\u0001${s.hinweis ?? ''}`;
+    const zellen = sichtbareZellen(s, zeilen);
+    s.zeiten.forEach((z, i) => {
+      schluessel += z ? `|${zellen[i] ?? ''},${z.hinweis ?? ''},${z.steig ?? ''}` : `|${zellen[i] ?? ''}`;
+    });
+    const vorhanden = jeSchluessel.get(schluessel);
+    if (!vorhanden) {
+      jeSchluessel.set(schluessel, { ...s, tage: Uint8Array.from(s.tage), fahrten: s.fahrten?.map((f) => ({ ...f, tage: Uint8Array.from(f.tage) })) });
+    } else {
+      const t = vorhanden.tage;
+      for (let i = 0; i < t.length; i++) if (s.tage[i]) t[i] = 1;
+      for (const f of s.fahrten ?? []) {
+        const gleiche = (vorhanden.fahrten ??= []).find((x) => x.gleich === f.gleich);
+        if (!gleiche) vorhanden.fahrten.push({ ...f, tage: Uint8Array.from(f.tage) });
+        else for (let i = 0; i < f.tage.length; i++) if (f.tage[i]) gleiche.tage[i] = 1;
+      }
+    }
+  }
+  return [...jeSchluessel.values()];
+}

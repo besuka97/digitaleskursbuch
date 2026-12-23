@@ -1,0 +1,609 @@
+/**
+ * Die Vorlage, wie der Editor sie bearbeitet: das rohe JSON der Datei. Alle Funktionen hier sind rein und
+ * fassen nur die Felder an, die sie nennen; alles andere im JSON bleibt, wie es ist.
+ */
+import { SCHNELLER_TOLERANZ_VORGABE, type EditorLinie, type LineFilterMode, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
+
+export type Roh = Record<string, unknown>;
+type Zeile = Record<string, unknown>;
+interface Abschnitt extends Record<string, unknown> {
+  rows: Zeile[];
+}
+
+export type HaltModus = 'beide' | 'an' | 'ab' | 'getrennt';
+
+export type EditorZeile =
+  | {
+      art: 'halt';
+      /** Kennung der (ersten) Zeile in der Datei. */
+      schluessel: string;
+      stopRef: string;
+      /** Eigener Name der Zeile; leer: der Name des Bahnhofs. */
+      name: string;
+      /** Alle Halte, die die Zeile trifft; der erste ist der Regelhalt (`stopRef`). */
+      halte: string[];
+      /** Grundsteig (stop_id) oder null. */
+      grundsteig: string | null;
+      modus: HaltModus;
+      trennlinie: boolean;
+      /** Bedienungsgruppen, in der Datei Zahlen ab 1. */
+      gruppen: number[];
+      /** Zählt die Zeile für die Sortierung der Spalten? */
+      sortierung: boolean;
+    }
+  | { art: 'eigenschaft'; schluessel: string; typ: string };
+
+export interface EditorAbschnitt {
+  id: string;
+  name: string;
+  einrueckung: number;
+  zeilen: EditorZeile[];
+}
+
+const istObjekt = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+const neueKennung = (): string => crypto.randomUUID();
+const text = (x: unknown): string => (typeof x === 'string' ? x : '');
+const liste = (x: unknown): string[] => (Array.isArray(x) ? x.filter((e): e is string => typeof e === 'string') : []);
+const ausText = (t: unknown): string[] => text(t).split(',').map((s) => s.trim()).filter(Boolean);
+
+function timetable(v: Roh): Record<string, unknown> {
+  return istObjekt(v.timetable) ? v.timetable : {};
+}
+function kursbuch(v: Roh): Record<string, unknown> {
+  return istObjekt(v.kursbuch) ? v.kursbuch : {};
+}
+function sektionen(v: Roh): Abschnitt[] {
+  const s = timetable(v).routeSections;
+  return Array.isArray(s) ? (s as Abschnitt[]) : [];
+}
+
+/** Kopie mit geänderten Abschnitten. */
+function mitAbschnitten(v: Roh, neu: Abschnitt[]): Roh {
+  return { ...v, timetable: { ...timetable(v), routeSections: neu } };
+}
+function mitTimetable(v: Roh, felder: Record<string, unknown>): Roh {
+  return { ...v, timetable: { ...timetable(v), ...felder } };
+}
+/** Setzt Felder im Zusatzblock; `undefined` und der leere Text entfernen das Feld. */
+function mitKursbuch(v: Roh, felder: Record<string, unknown>): Roh {
+  const k = { ...kursbuch(v) };
+  for (const [feld, wert] of Object.entries(felder)) {
+    if (wert === undefined || wert === '' || wert === null) delete k[feld];
+    else k[feld] = wert;
+  }
+  return { ...v, kursbuch: k };
+}
+
+function leererAbschnitt(name: string): Abschnitt {
+  return { id: neueKennung(), name, indentationLevel: 0, rows: [] };
+}
+
+/**
+ * Bringt gelesenes JSON in die Form, mit der der Editor arbeitet: im Umschlag (auch eine nackte `timetable`),
+ * mit mindestens einem Abschnitt und einer Kennung an jeder Zeile. Wirft bei etwas, das keine Vorlage sein kann.
+ */
+export function inUmschlag(roh: unknown): Roh {
+  if (!istObjekt(roh)) throw new Error('Das ist keine Vorlage (kein JSON-Objekt).');
+  let v: Roh;
+  if (istObjekt(roh.timetable)) v = { ...roh };
+  else {
+    // Nackte Tabelle: Ihr Zusatzblock gehört neben die Tabelle, nicht hinein.
+    const { kursbuch: zusatz, ...tabelle } = roh;
+    v = { schemaVersion: 1, savedAt: '', timetable: tabelle, ...(istObjekt(zusatz) ? { kursbuch: zusatz } : {}) };
+  }
+  const t = timetable(v);
+  if (t.routeSections !== undefined && !Array.isArray(t.routeSections)) throw new Error('"routeSections" ist keine Liste.');
+  const abschnitte = sektionen(v).map((a) => {
+    if (!istObjekt(a) || !Array.isArray(a.rows)) throw new Error('Ein Abschnitt hat keine Zeilen.');
+    return {
+      ...a,
+      rows: a.rows.map((z) => {
+        if (!istObjekt(z)) throw new Error('Eine Zeile ist kein Objekt.');
+        const mitId = text(z.rowId) ? z : { ...z, rowId: neueKennung() };
+        // Ohne stationId steht jede Zeile für ihren eigenen Halt (wie beim Einlesen auf dem Server).
+        return mitId.kind === 'station' && !text(mitId.stationId) ? { ...mitId, stationId: mitId.stopRef } : mitId;
+      }),
+    };
+  });
+  const ergebnis = mitAbschnitten(v, abschnitte.length > 0 ? abschnitte : [leererAbschnitt('Hauptstrecke')]);
+  return { ...ergebnis, kursbuch: kursbuch(ergebnis) };
+}
+
+export function leereVorlage(): Roh {
+  return {
+    schemaVersion: 1,
+    savedAt: '',
+    timetable: {
+      id: '',
+      identifier: '',
+      title: '',
+      direction: '',
+      lineFilterMode: 'positive',
+      linePrimaryText: '',
+      lineHardExcludeText: '',
+      includedRouteTypes: [],
+      includeFullRoute: true,
+      includeTripHeadsignAsTrainName: false,
+      routeSections: [leererAbschnitt('Hauptstrecke')],
+    },
+    kursbuch: { routeIds: [] },
+  };
+}
+
+/** Ausgangspunkt für eine neue Vorlage aus einer vorhandenen: ohne das, was nur zur alten gehört. */
+export function kopieVon(roh: unknown): Roh {
+  const v = inUmschlag(structuredClone(roh));
+  const k = { ...kursbuch(v) };
+  delete k.gegenrichtungId;
+  delete k.bearbeitet;
+  return { ...mitTimetable(v, { id: '' }), kursbuch: k };
+}
+
+// ---- Lesen ----
+
+export interface Kopf {
+  titel: string;
+  richtung: string;
+  /** Linienbezeichnung, bei Gesamttabellen deren Bezeichnung. */
+  bezeichnung: string;
+  art: VorlagenArt;
+  verkehrsmittel: VerkehrsmittelId | '';
+  unternehmen: string;
+  linie: string;
+  gegenrichtungId: string;
+  ganzeRoute: boolean;
+}
+
+export function kopf(v: Roh): Kopf {
+  const t = timetable(v);
+  const k = kursbuch(v);
+  return {
+    titel: text(t.title),
+    richtung: text(t.direction),
+    bezeichnung: text(t.identifier),
+    art: k.art === 'familie' || k.art === 'strecke' ? k.art : 'linie',
+    verkehrsmittel: text(k.verkehrsmittel) as VerkehrsmittelId | '',
+    unternehmen: text(k.unternehmen),
+    linie: text(k.linie),
+    gegenrichtungId: text(k.gegenrichtungId),
+    ganzeRoute: t.includeFullRoute === true,
+  };
+}
+
+export interface Linienwahl {
+  /** Bestimmte Linien (Routenliste) oder Filter nach Liniennamen. */
+  modus: 'bestimmte' | 'namen';
+  routeIds: string[];
+  filter: { mode: LineFilterMode; primary: string[]; exclude: string[]; routeTypes: string[] };
+}
+
+export function linienwahl(v: Roh): Linienwahl {
+  const t = timetable(v);
+  const k = kursbuch(v);
+  return {
+    modus: Array.isArray(k.routeIds) ? 'bestimmte' : 'namen',
+    routeIds: liste(k.routeIds),
+    filter: {
+      mode: t.lineFilterMode === 'negative' ? 'negative' : 'positive',
+      primary: ausText(t.linePrimaryText),
+      exclude: ausText(t.lineHardExcludeText),
+      routeTypes: Array.isArray(t.includedRouteTypes) ? t.includedRouteTypes.map(String) : [],
+    },
+  };
+}
+
+const istHalt = (z: Zeile): boolean => z.kind === 'station';
+/** Bilden diese zwei Zeilen einen Halt mit getrennter Ankunft und Abfahrt? */
+function istPaar(a: Zeile | undefined, b: Zeile | undefined): boolean {
+  return (
+    !!a && !!b && istHalt(a) && istHalt(b) && a.stationRowMode === 'ARRIVAL' && b.stationRowMode === 'DEPARTURE' &&
+    text(a.stationId) !== '' && a.stationId === b.stationId
+  );
+}
+
+/** Zeilen eines Abschnitts, gebündelt zu dem, was der Editor als einen Eintrag führt. */
+function buendel(rows: Zeile[]): Zeile[][] {
+  const ergebnis: Zeile[][] = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (istPaar(rows[i], rows[i + 1])) ergebnis.push([rows[i]!, rows[++i]!]);
+    else ergebnis.push([rows[i]!]);
+  }
+  return ergebnis;
+}
+
+/** Die Halte einer Zeile: `stops`, sonst der eine aus `stopRef`. */
+function halteVon(z: Zeile): string[] {
+  const genannt = liste(z.stops);
+  return genannt.length > 0 ? genannt : [text(z.stopRef)];
+}
+
+function alsEintrag(b: Zeile[]): EditorZeile {
+  const erste = b[0]!;
+  const schluessel = text(erste.rowId);
+  if (!istHalt(erste)) return { art: 'eigenschaft', schluessel, typ: text(erste.rowType) };
+  const modus: HaltModus = b.length === 2 ? 'getrennt' : erste.stationRowMode === 'ARRIVAL' ? 'an' : erste.stationRowMode === 'DEPARTURE' ? 'ab' : 'beide';
+  const gruppen = Array.isArray(erste.requiredInGroups) ? erste.requiredInGroups.filter((n): n is number => typeof n === 'number') : [];
+  return {
+    art: 'halt', schluessel, stopRef: text(erste.stopRef), modus,
+    name: text(erste.label),
+    halte: halteVon(erste),
+    grundsteig: text(erste.basePlatform) || null,
+    trennlinie: b[b.length - 1]!.separatorAfter === true,
+    gruppen,
+    sortierung: erste.inSortingArea !== false,
+  };
+}
+
+/** Die Abschnitte mit ihren Einträgen, wie das Formular sie zeigt. */
+export function abschnitte(v: Roh): EditorAbschnitt[] {
+  return sektionen(v).map((a, i) => ({
+    id: text(a.id) || String(i),
+    name: text(a.name),
+    einrueckung: Number(a.indentationLevel) || 0,
+    zeilen: buendel(a.rows).map(alsEintrag),
+  }));
+}
+
+/** Kennungen (`stopRef`) aller Haltzeilen in Reihenfolge der Datei; so nummeriert auch die Auskunft des Servers. */
+export function haltzeilen(v: Roh): { rowId: string; stopRef: string }[] {
+  return sektionen(v).flatMap((a) => a.rows.filter(istHalt).map((z) => ({ rowId: text(z.rowId), stopRef: text(z.stopRef) })));
+}
+
+// ---- Zeilen ändern ----
+
+interface Fundort {
+  abschnitt: number;
+  /** Index im gebündelten Abschnitt. */
+  index: number;
+  buendel: Zeile[][];
+}
+
+function finde(v: Roh, schluessel: string): Fundort | null {
+  const alle = sektionen(v);
+  for (let a = 0; a < alle.length; a++) {
+    const b = buendel(alle[a]!.rows);
+    const index = b.findIndex((e) => text(e[0]!.rowId) === schluessel);
+    if (index >= 0) return { abschnitt: a, index, buendel: b };
+  }
+  return null;
+}
+
+/** Ersetzt die gebündelten Einträge eines Abschnitts. */
+function mitBuendel(v: Roh, abschnitt: number, neu: Zeile[][]): Roh {
+  return mitAbschnitten(v, sektionen(v).map((a, i) => (i === abschnitt ? { ...a, rows: neu.flat() } : a)));
+}
+
+/** Wendet `tun` auf die Zeilen eines Eintrags an; unbekannter Schlüssel ändert nichts. */
+function aendere(v: Roh, schluessel: string, tun: (zeilen: Zeile[]) => Zeile[]): Roh {
+  const ort = finde(v, schluessel);
+  if (!ort) return v;
+  return mitBuendel(v, ort.abschnitt, ort.buendel.map((b, i) => (i === ort.index ? tun(b) : b)));
+}
+
+/** Ein gewählter Halt: der Bahnhof (`steig` leer) oder einer seiner Steige. */
+export interface Haltwahl {
+  ref: string;
+  steig?: string | null;
+}
+
+/** Ein einzelner Steig steht genau für sich (`stops`); ein Bahnhof für alle seine Steige. */
+const genau = (halt: Haltwahl): { stops?: string[] } => (halt.steig ? { stops: [halt.ref] } : {});
+
+function neueHaltzeile(halt: Haltwahl): Zeile {
+  // Eigene stationId je Eintrag: Zwei gleiche Halte hintereinander bleiben zwei Zeilen der Tabelle.
+  return { kind: 'station', rowId: neueKennung(), stationId: `${halt.ref}#${neueKennung().slice(0, 8)}`, stopRef: halt.ref, ...genau(halt), stationRowMode: 'BOTH', inSortingArea: true };
+}
+
+/** Fügt Einträge hinter dem Eintrag `nach` ein, ohne ihn am Ende des Abschnitts. */
+function fuegeEin(v: Roh, abschnitt: number, nach: string | null, neu: Zeile[][]): Roh {
+  const alle = sektionen(v);
+  if (!alle[abschnitt]) return v;
+  const b = buendel(alle[abschnitt].rows);
+  const stelle = nach === null ? -1 : b.findIndex((e) => text(e[0]!.rowId) === nach);
+  const ziel = stelle < 0 ? b.length : stelle + 1;
+  return mitBuendel(v, abschnitt, [...b.slice(0, ziel), ...neu, ...b.slice(ziel)]);
+}
+
+/** Neuer Halt; `ref` ist die Kennung des Bahnhofs oder eines seiner Steige. Liefert auch den Schlüssel des Eintrags. */
+export function fuegeHaltEin(v: Roh, abschnitt: number, nach: string | null, halt: Haltwahl): { vorlage: Roh; schluessel: string } {
+  const zeile = neueHaltzeile(halt);
+  return { vorlage: fuegeEin(v, abschnitt, nach, [[zeile]]), schluessel: text(zeile.rowId) };
+}
+
+/** Übernimmt die Haltzeilen einer anderen Vorlage (ohne Eigenschaftszeilen), mit neuen Kennungen. */
+export function fuegeZeilenEin(v: Roh, abschnitt: number, nach: string | null, quelle: unknown): Roh {
+  const zeilen = sektionen(inUmschlag(structuredClone(quelle))).flatMap((a) => a.rows.filter(istHalt));
+  const neu = buendel(zeilen).map((b) => {
+    const stationId = `${text(b[0]!.stopRef)}#${neueKennung().slice(0, 8)}`;
+    return b.map((z) => ({ ...z, rowId: neueKennung(), stationId }));
+  });
+  return fuegeEin(v, abschnitt, nach, neu);
+}
+
+export function setzeModus(v: Roh, schluessel: string, modus: HaltModus): Roh {
+  return aendere(v, schluessel, (zeilen) => {
+    const erste = zeilen[0]!;
+    if (!istHalt(erste)) return zeilen;
+    const trennlinie = zeilen[zeilen.length - 1]!.separatorAfter === true;
+    if (modus !== 'getrennt') {
+      return [{ ...erste, stationRowMode: modus === 'an' ? 'ARRIVAL' : modus === 'ab' ? 'DEPARTURE' : 'BOTH', separatorAfter: trennlinie }];
+    }
+    // Beide Zeilen brauchen dieselbe, nicht leere stationId, sonst gelten sie als zwei Halte.
+    const stationId = text(erste.stationId) || `${text(erste.stopRef)}#${neueKennung().slice(0, 8)}`;
+    const zweite = zeilen[1] ?? { ...erste, rowId: neueKennung() };
+    return [
+      { ...erste, stationId, stationRowMode: 'ARRIVAL', separatorAfter: false },
+      { ...zweite, stationId, stationRowMode: 'DEPARTURE', separatorAfter: trennlinie },
+    ];
+  });
+}
+
+export function setzeTrennlinie(v: Roh, schluessel: string, an: boolean): Roh {
+  return aendere(v, schluessel, (zeilen) => zeilen.map((z, i) => (i === zeilen.length - 1 ? { ...z, separatorAfter: an } : z)));
+}
+
+export function setzeGruppen(v: Roh, schluessel: string, gruppen: number[]): Roh {
+  const sortiert = [...new Set(gruppen)].sort((a, b) => a - b);
+  return aendere(v, schluessel, (zeilen) =>
+    zeilen.map((z) => {
+      if (!istHalt(z)) return z;
+      if (sortiert.length > 0) return { ...z, requiredInGroups: sortiert };
+      const { requiredInGroups: _weg, ...rest } = z;
+      return rest;
+    }),
+  );
+}
+
+export function setzeSortierung(v: Roh, schluessel: string, an: boolean): Roh {
+  return aendere(v, schluessel, (zeilen) => zeilen.map((z) => (istHalt(z) ? { ...z, inSortingArea: an } : z)));
+}
+
+/** Ersetzt den Halt eines Eintrags (etwa wenn der Fahrplan ihn nicht mehr kennt); weitere Halte und der Grundsteig des alten entfallen. */
+export function setzeHalt(v: Roh, schluessel: string, halt: Haltwahl): Roh {
+  return aendere(v, schluessel, (zeilen) =>
+    zeilen.map((z) => {
+      if (!istHalt(z)) return z;
+      const { stops: _halte, basePlatform: _steig, ...rest } = z;
+      return { ...rest, stopRef: halt.ref, ...genau(halt) };
+    }),
+  );
+}
+
+/** Setzt Felder an allen Zeilen eines Halts (An- und Ab-Zeile tragen dasselbe); `undefined` entfernt das Feld. */
+function setzeAmHalt(v: Roh, schluessel: string, felder: (erste: Zeile) => Record<string, unknown>): Roh {
+  return aendere(v, schluessel, (zeilen) => {
+    if (!istHalt(zeilen[0]!)) return zeilen;
+    const neu = felder(zeilen[0]!);
+    return zeilen.map((z) => {
+      const ergebnis: Zeile = { ...z };
+      for (const [feld, wert] of Object.entries(neu)) {
+        if (wert === undefined) delete ergebnis[feld];
+        else ergebnis[feld] = wert;
+      }
+      return ergebnis;
+    });
+  });
+}
+
+/** Eigener Name der Zeile in der Tabelle; leer: wieder der Name des Bahnhofs. */
+export function setzeZeilenname(v: Roh, schluessel: string, name: string): Roh {
+  return setzeAmHalt(v, schluessel, () => ({ label: name === '' ? undefined : name }));
+}
+
+/** Die Zeile trifft zusätzlich diesen Halt (Bahnhof oder Steig). */
+export function fuegeHaltHinzu(v: Roh, schluessel: string, ref: string): Roh {
+  return setzeAmHalt(v, schluessel, (erste) => {
+    const halte = halteVon(erste);
+    return halte.includes(ref) ? {} : { stops: [...halte, ref] };
+  });
+}
+
+/** Nimmt einen Halt aus der Zeile; der letzte bleibt. War es der Regelhalt, rückt der nächste nach. */
+export function entferneHalt(v: Roh, schluessel: string, ref: string): Roh {
+  return setzeAmHalt(v, schluessel, (erste) => {
+    const halte = halteVon(erste);
+    const rest = halte.filter((h) => h !== ref);
+    return rest.length === 0 || rest.length === halte.length ? {} : { stops: rest, stopRef: rest[0] };
+  });
+}
+
+/** Grundsteig der Zeile (stop_id); null: keiner. */
+export function setzeGrundsteig(v: Roh, schluessel: string, steig: string | null): Roh {
+  return setzeAmHalt(v, schluessel, () => ({ basePlatform: steig ?? undefined }));
+}
+
+export function dupliziere(v: Roh, schluessel: string): Roh {
+  const ort = finde(v, schluessel);
+  if (!ort) return v;
+  const stationId = `${text(ort.buendel[ort.index]![0]!.stopRef)}#${neueKennung().slice(0, 8)}`;
+  const kopie = ort.buendel[ort.index]!.map((z) => ({ ...z, rowId: neueKennung(), ...(istHalt(z) ? { stationId } : {}) }));
+  return mitBuendel(v, ort.abschnitt, [...ort.buendel.slice(0, ort.index + 1), kopie, ...ort.buendel.slice(ort.index + 1)]);
+}
+
+export function loesche(v: Roh, schluessel: string): Roh {
+  const ort = finde(v, schluessel);
+  return ort ? mitBuendel(v, ort.abschnitt, ort.buendel.filter((_, i) => i !== ort.index)) : v;
+}
+
+/** Verschiebt einen Eintrag; `index` zählt im Zielabschnitt ohne den verschobenen Eintrag. */
+export function verschiebe(v: Roh, schluessel: string, ziel: { abschnitt: number; index: number }): Roh {
+  const ort = finde(v, schluessel);
+  if (!ort || !sektionen(v)[ziel.abschnitt]) return v;
+  const eintrag = ort.buendel[ort.index]!;
+  const ohne = mitBuendel(v, ort.abschnitt, ort.buendel.filter((_, i) => i !== ort.index));
+  const b = buendel(sektionen(ohne)[ziel.abschnitt]!.rows);
+  const index = Math.max(0, Math.min(ziel.index, b.length));
+  return mitBuendel(ohne, ziel.abschnitt, [...b.slice(0, index), eintrag, ...b.slice(index)]);
+}
+
+/** Einen Platz nach oben (-1) oder unten (1), am Rand in den Nachbarabschnitt. */
+export function verschiebeUm(v: Roh, schluessel: string, richtung: -1 | 1): Roh {
+  const ort = finde(v, schluessel);
+  if (!ort) return v;
+  const ziel = ort.index + richtung;
+  if (ziel >= 0 && ziel < ort.buendel.length) return verschiebe(v, schluessel, { abschnitt: ort.abschnitt, index: ziel });
+  const nachbar = ort.abschnitt + richtung;
+  const alle = sektionen(v);
+  if (!alle[nachbar]) return v;
+  return verschiebe(v, schluessel, { abschnitt: nachbar, index: richtung === 1 ? 0 : buendel(alle[nachbar].rows).length });
+}
+
+// ---- Abschnitte ----
+
+export function fuegeAbschnittEin(v: Roh, name: string): Roh {
+  return mitAbschnitten(v, [...sektionen(v), leererAbschnitt(name)]);
+}
+
+export function setzeAbschnitt(v: Roh, abschnitt: number, felder: { name?: string; indentationLevel?: number }): Roh {
+  return mitAbschnitten(v, sektionen(v).map((a, i) => (i === abschnitt ? { ...a, ...felder } : a)));
+}
+
+export function verschiebeAbschnitt(v: Roh, abschnitt: number, richtung: -1 | 1): Roh {
+  const alle = [...sektionen(v)];
+  const ziel = abschnitt + richtung;
+  if (!alle[abschnitt] || !alle[ziel]) return v;
+  [alle[abschnitt], alle[ziel]] = [alle[ziel]!, alle[abschnitt]!];
+  return mitAbschnitten(v, alle);
+}
+
+/** Der letzte Abschnitt bleibt immer stehen. */
+export function loescheAbschnitt(v: Roh, abschnitt: number): Roh {
+  const alle = sektionen(v);
+  return alle.length > 1 ? mitAbschnitten(v, alle.filter((_, i) => i !== abschnitt)) : v;
+}
+
+// ---- Kopf und Linien ----
+
+export function setzeKopf(v: Roh, felder: { title?: string; direction?: string; identifier?: string }): Roh {
+  return mitTimetable(v, felder);
+}
+
+export interface Zuordnung {
+  art?: VorlagenArt;
+  verkehrsmittel?: VerkehrsmittelId | '';
+  unternehmen?: string;
+  linienFarbe?: string | null;
+  linienTextfarbe?: string | null;
+  linie?: string;
+}
+
+/** Wozu die Vorlage gehört. Nur genannte Felder ändern sich; ein leerer Wert entfernt das Feld. */
+export function setzeZuordnung(v: Roh, z: Zuordnung): Roh {
+  const felder: Record<string, unknown> = {};
+  for (const [feld, wert] of Object.entries(z)) felder[feld] = wert ?? '';
+  // Gesamttabellen haben keinen eigenen Linienschlüssel, Linientabellen keine Liste beteiligter Linien.
+  if (z.art === 'linie') felder.linien = '';
+  if (z.art === 'familie' || z.art === 'strecke') felder.linie = '';
+  return mitKursbuch(v, felder);
+}
+
+export function setzeGegenrichtung(v: Roh, id: string | null): Roh {
+  return mitKursbuch(v, { gegenrichtungId: id ?? '' });
+}
+
+/**
+ * Bestimmte Linien: ihre Routen, dazu die Namen als Rückfall für einen anderen Fahrplanstand.
+ * `bekannt` = die bisher gewählten Linien, die der Fahrplan kennt. Mit dieser Angabe bleiben Routen und Namen
+ * stehen, die zu keiner davon gehören: Linien, die der Fahrplan gerade nicht kennt, gehen so nicht verloren.
+ */
+export function setzeLinien(v: Roh, linien: EditorLinie[], bekannt?: EditorLinie[]): Roh {
+  let routen = linien.flatMap((l) => l.routeIds);
+  let namen = linien.map((l) => l.name);
+  if (bekannt) {
+    const alt = linienwahl(v);
+    const bekannteRouten = new Set(bekannt.flatMap((l) => l.routeIds));
+    const bekannteNamen = new Set(bekannt.map((l) => l.name));
+    routen = [...routen, ...alt.routeIds.filter((r) => !bekannteRouten.has(r))];
+    namen = [...namen, ...alt.filter.primary.filter((n) => !bekannteNamen.has(n))];
+  }
+  const k: Record<string, unknown> = { ...kursbuch(v), routeIds: [...new Set(routen)] };
+  // Die Angabe „nur wo schneller“ hängt an den Routen: Mit der Linie geht auch sie.
+  const schneller = liste(k.nurSchneller).filter((r) => routen.includes(r));
+  if (schneller.length > 0) k.nurSchneller = schneller;
+  else delete k.nurSchneller;
+  return { ...mitTimetable(v, { lineFilterMode: 'positive', linePrimaryText: [...new Set(namen)].join(', ') }), kursbuch: k };
+}
+
+/** Routen, deren Fahrten nur dort stehen, wo sie die schnellste Verbindung sind. */
+export function nurSchnellerRouten(v: Roh): string[] {
+  return liste(kursbuch(v).nurSchneller);
+}
+
+/** Ist diese Linie nur dort zu zeigen, wo sie die schnellste Verbindung ist? */
+export function istNurSchneller(v: Roh, l: EditorLinie): boolean {
+  const routen = new Set(nurSchnellerRouten(v));
+  return l.routeIds.length > 0 && l.routeIds.every((r) => routen.has(r));
+}
+
+export function setzeNurSchneller(v: Roh, l: EditorLinie, an: boolean): Roh {
+  const ohne = nurSchnellerRouten(v).filter((r) => !l.routeIds.includes(r));
+  const k: Record<string, unknown> = { ...kursbuch(v) };
+  const neu = an ? [...ohne, ...l.routeIds] : ohne;
+  if (neu.length > 0) k.nurSchneller = neu;
+  else delete k.nurSchneller;
+  return { ...v, kursbuch: k };
+}
+
+/** Toleranz in Minuten, siehe `KursbuchZusatz.schnellerToleranz`. */
+export function schnellerToleranz(v: Roh): number {
+  const t = kursbuch(v).schnellerToleranz;
+  return typeof t === 'number' && Number.isFinite(t) ? t : SCHNELLER_TOLERANZ_VORGABE;
+}
+
+export function setzeSchnellerToleranz(v: Roh, minuten: number): Roh {
+  return { ...v, kursbuch: { ...kursbuch(v), schnellerToleranz: Math.min(120, Math.max(0, Math.round(minuten))) } };
+}
+
+/** Filter nach Liniennamen; die Routenliste entfällt, weil sie sonst Vorrang hätte. */
+export function setzeFilter(v: Roh, f: Linienwahl['filter']): Roh {
+  const k = { ...kursbuch(v) };
+  delete k.routeIds;
+  delete k.nurSchneller;
+  return {
+    ...mitTimetable(v, {
+      lineFilterMode: f.mode,
+      linePrimaryText: f.primary.join(', '),
+      lineHardExcludeText: f.exclude.join(', '),
+      includedRouteTypes: f.routeTypes,
+    }),
+    kursbuch: k,
+  };
+}
+
+export function setzeGanzeRoute(v: Roh, an: boolean): Roh {
+  return mitTimetable(v, { includeFullRoute: an });
+}
+
+// ---- Gegenrichtung ----
+
+/**
+ * Ausgangspunkt für die Gegenrichtung: Abschnitte und Einträge in umgekehrter Reihenfolge, Ankunft und Abfahrt
+ * getauscht, Trennlinien zwischen denselben Nachbarn. `name` liefert den Namen eines Halts für Titel und Richtung.
+ */
+export function gegenrichtung(v: Roh, ausgangId: string, name: (stopRef: string) => string): Roh {
+  const tausche = (z: Zeile): Zeile =>
+    !istHalt(z) || z.stationRowMode === 'BOTH' || z.stationRowMode === undefined
+      ? z
+      : { ...z, stationRowMode: z.stationRowMode === 'ARRIVAL' ? 'DEPARTURE' : 'ARRIVAL' };
+  const neu = [...sektionen(v)].reverse().map((a) => {
+    const b = buendel(a.rows);
+    // Trennlinie unter Eintrag i liegt zwischen i und i+1; umgekehrt gehört sie unter den früheren Nachfolger.
+    const linieUnter = b.map((e) => e[e.length - 1]!.separatorAfter === true);
+    const gedreht = b.map((e, i) => {
+      const paar = e.length === 2;
+      const zeilen = paar ? e : e.map(tausche);
+      const trennlinie = i > 0 && linieUnter[i - 1]!;
+      return zeilen.map((z, j): Zeile => ({ ...z, rowId: neueKennung(), separatorAfter: j === zeilen.length - 1 ? trennlinie : false }));
+    });
+    return { ...a, id: neueKennung(), rows: gedreht.reverse().flat() };
+  });
+  const halte = neu.flatMap((a) => a.rows.filter(istHalt));
+  const erster = halte[0] ? name(text(halte[0].stopRef)) : '';
+  const letzter = halte.length > 0 ? name(text(halte[halte.length - 1]!.stopRef)) : '';
+  const k: Record<string, unknown> = { ...kursbuch(v), gegenrichtungId: ausgangId };
+  delete k.bearbeitet;
+  return {
+    ...mitTimetable(mitAbschnitten(v, neu), { id: '', title: erster && letzter ? `${erster} – ${letzter}` : text(timetable(v).title), direction: letzter }),
+    kursbuch: k,
+  };
+}

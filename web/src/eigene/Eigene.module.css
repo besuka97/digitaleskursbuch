@@ -1,0 +1,82 @@
+.inhalt {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: var(--raum-4);
+}
+
+.inhalt h1 {
+  font-size: 1.5rem;
+  margin: 0 0 var(--raum-2);
+}
+
+.editor {
+  padding: var(--raum-3) var(--raum-4) var(--raum-6);
+}
+
+.leise {
+  color: var(--tinte-leise);
+}
+
+.warnung {
+  background: var(--papier);
+  border-left: 0.25rem solid var(--fehler);
+  padding: var(--raum-2) var(--raum-3);
+}
+
+.knopfzeile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--raum-2);
+}
+
+.knopf {
+  background: var(--papier);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: var(--raum-1) var(--raum-3);
+  text-decoration: none;
+}
+
+.liste {
+  list-style: none;
+  margin: var(--raum-4) 0;
+  padding: 0;
+  background: var(--papier);
+  border-radius: var(--rund);
+}
+
+.liste li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-1) var(--raum-4);
+  padding: var(--raum-2) var(--raum-3);
+}
+
+.liste li + li {
+  border-top: 1px solid var(--linie-fein);
+}
+
+.titel {
+  flex: 1 1 12rem;
+  font-weight: 600;
+}
+
+.textknopf {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.liste textarea {
+  width: 100%;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+}

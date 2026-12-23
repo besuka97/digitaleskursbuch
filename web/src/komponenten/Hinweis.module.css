@@ -1,0 +1,15 @@
+.hinweis {
+  max-width: var(--breite);
+  margin: var(--raum-6) auto;
+  padding: 0 var(--raum-4);
+  color: var(--tinte-leise);
+}
+
+.hinweis p {
+  margin: 0 0 var(--raum-2);
+}
+
+.titel {
+  color: var(--tinte);
+  font-weight: 600;
+}

@@ -1,0 +1,1072 @@
+import {
+  formatTagesauswahl,
+  type Durchbindung,
+  type ExportRowStation,
+  type Fussnote,
+  type Tabelle,
+  type TabellenLinie,
+  type TabellenSpalte,
+  type TabellenZeile,
+  type Tagesauswahl,
+  type Tagesgruppe,
+  type VorlagenDatei,
+  type Zelle,
+  type FahrtDetail,
+  SCHNELLER_TOLERANZ_VORGABE,
+} from '@kursbuch/shared';
+import { feedMeta, type Db } from '../gtfs/db.js';
+import { datumAusIndex, tagIndex, zeitraumLaenge } from '../kalender/datum.js';
+import type { FeiertagsGebiet } from '../kalender/feiertage.js';
+import { fahrgastTeil } from '../gtfs/ableitungen.js';
+import type { Punkt } from '../kalender/geometrie.js';
+import { oeffneRegeln, type Aufgeloest, type Kalenderregeln } from '../kalender/regeln.js';
+import { linienListe } from '../vorlagen/datei.js';
+import type { VorlagenEintrag, VorlagenVerzeichnis } from '../vorlagen/verzeichnis.js';
+import { beschreibeRelativ, type TageKontext } from '../verkehrstage/beschreibung.js';
+import type { Schulferien } from '../kalender/schulferien.js';
+import { createHash } from 'node:crypto';
+import { sortiereSpalten, type SortierZeile } from './spaltenSortierung.js';
+import { abweichendeTage, gleicheTage, bereichTage, fensterTage, presetTage, regelfahrten, sondertage, tagesgruppen, type TagesgruppeIntern, type Zeitfenster } from './tagesauswahl.js';
+import { ordneZu, type HaltDerFahrt, type Platz } from './zuordnung.js';
+import { nurWoSchneller } from './schneller.js';
+import { aufKalendertag, fasseZusammen, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
+
+/** Eine mitgeschickte Vorlage sähe mehr Fahrten an, als die offene Route erlaubt. */
+export class ZuVieleFahrten extends Error {
+  constructor() {
+    super('Diese Vorlage umfasst zu viele Fahrten. Bitte die Linien enger wählen.');
+  }
+}
+
+/** Die Rechnung hat ihr Zeitbudget überschritten. Wird wie ZuVieleFahrten behandelt. */
+export class ZuAufwendig extends ZuVieleFahrten {
+  constructor() {
+    super();
+    this.message = 'Diese Vorlage braucht zu lange zum Rechnen. Bitte Linien oder Halte enger wählen.';
+  }
+}
+
+export interface FreiOptionen {
+  betrieb?: boolean;
+  vergangen?: boolean;
+  /** Auch Zeilen behalten, an denen in dieser Ansicht keine Fahrt hält. */
+  alleZeilen?: boolean;
+  /** So lange darf die Rechnung am Stück dauern (Millisekunden); fehlt die Angabe, gibt es keine Grenze. */
+  zeitGrenzeMs?: number;
+  /** Höchstzahl der Fahrten, die die Rechnung ansehen darf; fehlt sie, gibt es keine Grenze. */
+  fahrtenGrenze?: number;
+}
+
+export interface TabellenDienst {
+  /** Wie `tabelle`, aber aus einer mitgeschickten, schon geprüften Vorlage. Wirft ZuVieleFahrten. */
+  tabelleAus(datei: VorlagenDatei, auswahl: Tagesauswahl, o?: FreiOptionen): Tabelle | { fehler: 'gruppe-unbekannt' };
+  tagesgruppenAus(datei: VorlagenDatei, o?: FreiOptionen): Tagesgruppe[];
+  /** `betrieb`: auch Abschnitte ohne Ein- und Ausstieg am Anfang und Ende der Fahrten zeigen (Betriebsfahrt). */
+  /** `vergangen`: Tagesarten und Tagesgruppen ab Feed-Beginn statt ab heute. */
+  /** `alleZeilen`: auch Zeilen behalten, an denen in dieser Ansicht keine Fahrt hält; so haben alle Tage dieselben Zeilen. */
+  tabelle(vorlageId: string, auswahl: Tagesauswahl, betrieb?: boolean, vergangen?: boolean, alleZeilen?: boolean): Tabelle | { fehler: 'vorlage-unbekannt' | 'gruppe-unbekannt' };
+  tagesgruppen(vorlageId: string, vergangen?: boolean): Tagesgruppe[] | { fehler: 'vorlage-unbekannt' };
+  /** Eine Fahrt des Feeds auf ganzer Länge; null, wenn es sie nicht gibt. */
+  fahrt(id: string): FahrtDetail | null;
+  /** Feiertags- und Schulferienregel einer Vorlage, zur Kontrolle der Zuordnung. */
+  regelnFuer(vorlageId: string): Aufgeloest | null;
+}
+
+export interface TabellenDienstOptionen {
+  db: Db;
+  verzeichnis: VorlagenVerzeichnis;
+  feiertagsGebiet: FeiertagsGebiet;
+  heute: () => string;
+  protokoll: (t: string) => void;
+  /** Liefert die hinterlegten Schulferien; `stand` ändert sich, wenn sie neu eingelesen wurden. */
+  schulferien?: () => Schulferien;
+  /** Regeln je Linie; fehlen sie, gilt für alle Tabellen das feste Regime aus `feiertagsGebiet` und `schulferien`. */
+  regeln?: Kalenderregeln;
+  cacheGroesse?: number;
+}
+
+/** Kleiner Zwischenspeicher: zuletzt genutzte Einträge bleiben. */
+class Lru<T> {
+  private eintraege = new Map<string, T>();
+  constructor(private groesse: number) {}
+  hole(schluessel: string): T | undefined {
+    const wert = this.eintraege.get(schluessel);
+    if (wert !== undefined) {
+      this.eintraege.delete(schluessel);
+      this.eintraege.set(schluessel, wert);
+    }
+    return wert;
+  }
+  setze(schluessel: string, wert: T): void {
+    this.eintraege.delete(schluessel);
+    this.eintraege.set(schluessel, wert);
+    if (this.eintraege.size > this.groesse) this.eintraege.delete(this.eintraege.keys().next().value!);
+  }
+}
+
+/** Vorlage, aufgelöst gegen den Feed, mit allen passenden Fahrten als Spalten (über alle Tage). */
+interface Grundlage {
+  eintrag: VorlagenEintrag;
+  zeilen: TabellenZeile[];
+  sortierZeilen: SortierZeile[];
+  platzAnzahl: number;
+  spalten: RohSpalte[];
+  /** Zeitraum, für den es zu den Routen der Tabelle Daten gibt: bei mehreren Feeds der ihrer Feeds, sonst der ganze. */
+  gueltig: { von: string; bis: string };
+  /** Toleranz in Sekunden für Spalten mit `nurSchneller`, siehe `nurWoSchneller`. */
+  schnellerToleranz: number;
+}
+
+/** Steht das Fahrzeug länger (Sekunden), gilt die nächste Fahrt des Umlaufs nicht als Durchbindung. */
+const LAENGSTE_STANDZEIT = 20 * 60;
+/** Dasselbe für Fahrten gleicher Zugnummer: ein Zug darf an einem Bahnhof länger stehen. */
+const LAENGSTE_STANDZEIT_ZUG = 60 * 60;
+/** So viele Anschlussfahrten werden je Richtung höchstens verfolgt. */
+const KETTEN_TIEFE = 4;
+export const OHNE_HALTNAME = 'Halt ohne Namen';
+const BUCHSTABEN = 'abcdefghijklmnopqrstuvwxyz';
+function fussnotenZeichen(nr: number): string {
+  // a … z, aa … zz, aaa … (ohne Obergrenze)
+  let text = '';
+  for (let n = nr; n >= 0; n = Math.floor(n / 26) - 1) text = BUCHSTABEN[n % 26] + text;
+  return text;
+}
+
+export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDienst {
+  const { db, verzeichnis } = o;
+  const meta = feedMeta(db);
+  const tageImFeed = Math.max(0, zeitraumLaenge(meta.von, meta.bis));
+  // Bei mehreren Feeds endet jeder zu seinem eigenen Datum; eine Tabelle reicht nur so weit wie die Feeds ihrer Routen.
+  const feedsMitKennung = meta.feeds.length > 1 ? meta.feeds.filter((f) => f.kennung) : [];
+  function gueltigFuer(routeIds: string[]): { von: string; bis: string } {
+    const beteiligt = feedsMitKennung.filter((f) => routeIds.some((id) => id.startsWith(`${f.kennung}:`)));
+    if (beteiligt.length === 0) return { von: meta.von, bis: meta.bis };
+    const von = beteiligt.reduce((a, f) => (f.von < a ? f.von : a), beteiligt[0].von);
+    const bis = beteiligt.reduce((a, f) => (f.bis > a ? f.bis : a), beteiligt[0].bis);
+    return { von: von > meta.von ? von : meta.von, bis: bis < meta.bis ? bis : meta.bis };
+  }
+  const regeln =
+    o.regeln ??
+    oeffneRegeln({ ordner: null, feiertagsGebiet: o.feiertagsGebiet, schulferien: o.schulferien, feedVon: meta.von, feedBis: meta.bis, protokoll: o.protokoll });
+  // Koordinaten fehlen in Datenbanken aus älteren Importen; dann entfällt die Zuordnung nach Lage.
+  const mitLage = db.prepare("SELECT 1 FROM pragma_table_info('bahnhoefe') WHERE name = 'lat'").get() !== undefined;
+  const sqlLage = mitLage ? db.prepare('SELECT lon, lat FROM bahnhoefe WHERE bahnhof_id = ? AND lat IS NOT NULL AND lon IS NOT NULL') : null;
+  // Ein Tage-Kontext je Regelpaar: an seiner Identität hängen die Zwischenspeicher der Verkehrstage-Texte.
+  const kontexte = new Lru<TageKontext>(50);
+  /** Regeln einer Vorlage. Für die Lage zählen die Bahnhöfe ihrer Zeilen; Fahrten braucht es dafür nicht. */
+  function kalender(e: VorlagenEintrag): { regel: Aufgeloest; kontext: TageKontext } {
+    const regel = regeln.fuer(
+      { verkehrsmittel: e.verkehrsmittel, unternehmen: e.unternehmen, linienName: e.regelLinie.name, linie: e.regelLinie.schluessel },
+      () => (sqlLage ? e.halte.map((ref) => sqlLage.get(bahnhofFuer(ref) ?? ref) as Punkt | undefined).filter((p): p is Punkt => p !== undefined) : []),
+    );
+    const schluessel = `${regeln.stand()}|${regel.schluessel}`;
+    let kontext = kontexte.hole(schluessel);
+    if (!kontext) {
+      const ferien = new Set<number>();
+      for (const datum of regel.schulferien) {
+        const i = tagIndex(meta.von, datum);
+        if (i >= 0 && i < tageImFeed) ferien.add(i);
+      }
+      kontext = { feedVon: meta.von, tageImFeed, feiertage: regel.feiertage, schulferien: ferien };
+      kontexte.setze(schluessel, kontext);
+    }
+    return { regel, kontext };
+  }
+
+  const sqlHalt = db.prepare('SELECT bahnhof_id FROM stops WHERE stop_id = ?').pluck();
+  const sqlBahnhofName = db.prepare('SELECT name FROM bahnhoefe WHERE bahnhof_id = ?').pluck();
+  // Steig aus platform_code; fehlt bei Datenbanken aus älteren Importen.
+  const sqlSteig =
+    db.prepare("SELECT 1 FROM pragma_table_info('stops') WHERE name = 'steig'").get() !== undefined
+      ? db.prepare('SELECT steig FROM stops WHERE stop_id = ?').pluck()
+      : null;
+  const steigCache = new Map<string, string | null>();
+  const steigVon = (stopId: string): string | null => {
+    let s = steigCache.get(stopId);
+    if (s === undefined) {
+      s = (sqlSteig?.get(stopId) as string | null | undefined) ?? null;
+      steigCache.set(stopId, s);
+    }
+    return s;
+  };
+  const sqlRoute = db.prepare('SELECT route_id, short_name, long_name, route_type, linie_id FROM routes WHERE route_id = ?');
+  const sqlRoutenDerLinie = db.prepare('SELECT route_id, short_name, long_name, route_type, linie_id FROM routes WHERE linie_id = ?');
+  const sqlAlleRouten = db.prepare('SELECT route_id, short_name, long_name, route_type, linie_id FROM routes');
+  const sqlLaufwege = db.prepare('SELECT bahnhoefe FROM laufwege WHERE linie_id = ?').pluck();
+  // Zugnummer und Umlauf fehlen in Datenbanken aus älteren Importen.
+  const mitUmlauf = db.prepare("SELECT 1 FROM pragma_table_info('trips') WHERE name = 'block_id'").get() !== undefined;
+  // Hinweistexte des Feeds (Voranmeldung, „nur zum Einstieg“ …) fehlen in Datenbanken aus älteren Importen.
+  const mitHinweisen = db.prepare("SELECT 1 FROM pragma_table_info('trips') WHERE name = 'hinweis'").get() !== undefined;
+  const hinweisTexte = new Map<string, string>(
+    mitHinweisen ? (db.prepare('SELECT hinweis_id, text FROM hinweise').all() as { hinweis_id: string; text: string }[]).map((h) => [h.hinweis_id, h.text]) : [],
+  );
+  const hinweisText = (id: string | null): string | null => (id ? hinweisTexte.get(id) || null : null);
+  const sqlFahrten = db.prepare(
+    `SELECT trip_id, service_id, ${mitUmlauf ? 'short_name, block_id' : 'NULL AS short_name, NULL AS block_id'}, ${mitHinweisen ? 'hinweis' : 'NULL AS hinweis'} FROM trips WHERE route_id = ?`,
+  );
+  const sqlUmlauf = mitUmlauf
+    ? db.prepare('SELECT trip_id, route_id, service_id, short_name, block_id, erste_ab, letzte_an FROM trips WHERE block_id = ? ORDER BY erste_ab')
+    : null;
+  const sqlGleicheNummer = mitUmlauf
+    ? db.prepare('SELECT trip_id, route_id, service_id, short_name, block_id, erste_ab, letzte_an FROM trips WHERE short_name = ? ORDER BY erste_ab')
+    : null;
+  // Ein- und Ausstiegsverbote fehlen in Datenbanken aus älteren Importen.
+  const mitVerbot = db.prepare("SELECT 1 FROM pragma_table_info('stop_times') WHERE name = 'verbot'").get() !== undefined;
+  const sqlHaltezeiten = db.prepare(`SELECT stop_id, an, ab, ${mitVerbot ? 'verbot' : '0 AS verbot'}, ${mitHinweisen ? 'hinweis' : 'NULL AS hinweis'} FROM stop_times WHERE trip_id = ? ORDER BY seq`);
+  const sqlDienst = db.prepare('SELECT bitmaske FROM dienste WHERE service_id = ?').pluck();
+
+  interface RouteZeile { route_id: string; short_name: string | null; long_name: string | null; route_type: number; linie_id: number | null }
+
+  // Zwischenspeicher mit Obergrenze, damit der Speicherbedarf bei großen Feeds nicht mit der Laufzeit wächst.
+  const bahnhofVonHalt = new Lru<{ id: string | null }>(100_000);
+  const bahnhofFuer = (stopId: string): string | null => {
+    let b = bahnhofVonHalt.hole(stopId);
+    if (b === undefined) {
+      b = { id: (sqlHalt.get(stopId) as string | undefined) ?? null };
+      bahnhofVonHalt.setze(stopId, b);
+    }
+    return b.id;
+  };
+  const nameCache = new Lru<string>(50_000);
+  const bahnhofName = (bahnhofId: string): string => {
+    let n = nameCache.hole(bahnhofId);
+    if (n === undefined) {
+      // Kennungen gehören nicht in die Anzeige: ohne Namen im Feed steht ein allgemeiner Text.
+      n = (sqlBahnhofName.get(bahnhofId) as string | undefined) || OHNE_HALTNAME;
+      nameCache.setze(bahnhofId, n);
+    }
+    return n;
+  };
+  const sqlFahrt = db.prepare(
+    `SELECT t.route_id, ${mitUmlauf ? 't.short_name' : 'NULL'} AS zugnummer, r.short_name, r.long_name, coalesce(a.name, '') AS unternehmen
+     FROM trips t JOIN routes r ON r.route_id = t.route_id LEFT JOIN agency a ON a.agency_id = r.agency_id WHERE t.trip_id = ?`,
+  );
+  const sqlUnternehmen = db.prepare("SELECT coalesce(a.name, '') FROM trips t JOIN routes r ON r.route_id = t.route_id LEFT JOIN agency a ON a.agency_id = r.agency_id WHERE t.trip_id = ?").pluck();
+  /** Kennzeichen einer Fahrt auf ganzer Länge: gleich bei gleichen Bahnhöfen, Steigen, Zeiten und gleichem Unternehmen. */
+  const gleichVon = (tripId: string): string => {
+    const h = createHash('sha1');
+    h.update(String(sqlUnternehmen.get(tripId) ?? ''));
+    // Verglichen wird, was die Einzelheiten zeigen: Zwei Halte desselben Bahnhofs ohne oder mit gleichem Steig sind gleich.
+    for (const x of halteDer(tripId)) h.update(`|${x.bahnhofId},${steigVon(x.stopId) ?? ''},${x.an},${x.ab},${x.verbot}`);
+    return h.digest('base64').slice(0, 12);
+  };
+  const dienstCache = new Lru<{ tage: Uint8Array | null }>(20_000);
+  const tageVonDienst = (serviceId: string): Uint8Array | null => {
+    let t = dienstCache.hole(serviceId);
+    if (t === undefined) {
+      const roh = sqlDienst.get(serviceId) as Buffer | undefined;
+      t = { tage: roh ? new Uint8Array(roh) : null };
+      dienstCache.setze(serviceId, t);
+    }
+    return t.tage;
+  };
+
+  // Linien je Bahnhof; fehlt in Datenbanken, die vor dieser Tabelle importiert wurden.
+  const hatLinieBahnhof = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='linie_bahnhof'").get() !== undefined;
+  const sqlLinienAn = hatLinieBahnhof ? db.prepare('SELECT linie_id FROM linie_bahnhof WHERE bahnhof_id = ?').pluck() : null;
+
+  interface UmlaufFahrt {
+    trip_id: string; route_id: string; service_id: string; short_name: string | null; block_id: string | null;
+    erste_ab: number | null; letzte_an: number | null;
+  }
+  const umlaufCache = new Lru<UmlaufFahrt[]>(2_000);
+  const umlaufVon = (blockId: string): UmlaufFahrt[] => {
+    let u = umlaufCache.hole(blockId);
+    if (!u) {
+      u = (sqlUmlauf?.all(blockId) as UmlaufFahrt[] | undefined) ?? [];
+      umlaufCache.setze(blockId, u);
+    }
+    return u;
+  };
+  const nummerCache = new Lru<UmlaufFahrt[]>(2_000);
+  const fahrtenMitNummer = (zugnummer: string): UmlaufFahrt[] => {
+    let u = nummerCache.hole(zugnummer);
+    if (!u) {
+      u = (sqlGleicheNummer?.all(zugnummer) as UmlaufFahrt[] | undefined) ?? [];
+      nummerCache.setze(zugnummer, u);
+    }
+    return u;
+  };
+  const gemeinsamerTag = (a: Uint8Array, b: Uint8Array): boolean => {
+    for (let i = 0; i < a.length; i++) if (a[i] && b[i]) return true;
+    return false;
+  };
+  const und = (a: Uint8Array, b: Uint8Array): Uint8Array => a.map((x, i) => (x && b[i] ? 1 : 0));
+  const ohne = (a: Uint8Array, b: Uint8Array): Uint8Array => a.map((x, i) => (x && !b[i] ? 1 : 0));
+  const halteCache = new Lru<HaltDerFahrt[]>(5_000);
+  const halteDer = (tripId: string): HaltDerFahrt[] => {
+    let h = halteCache.hole(tripId);
+    if (!h) {
+      h = (sqlHaltezeiten.all(tripId) as { stop_id: string; an: number | null; ab: number | null; verbot: number; hinweis: string | null }[]).map((z) => ({
+        stopId: z.stop_id, bahnhofId: bahnhofFuer(z.stop_id) ?? z.stop_id, an: z.an, ab: z.ab, verbot: z.verbot, hinweis: hinweisText(z.hinweis),
+      }));
+      halteCache.setze(tripId, h);
+    }
+    return h;
+  };
+  /** Halte ohne die Betriebsfahrt-Stücke am Anfang und Ende. Umläufe werden weiter über die ganzen Fahrten gesucht. */
+  const fuerFahrgaeste = (halte: HaltDerFahrt[]): HaltDerFahrt[] => {
+    const [von, bis] = fahrgastTeil(halte.map((h) => h.verbot ?? 0));
+    return von === 0 && bis === halte.length - 1 ? halte : halte.slice(von, bis + 1);
+  };
+
+  interface KettenGlied { fahrt: UmlaufFahrt; halte: HaltDerFahrt[] }
+  /** Anschlussfahrten in Fahrtrichtung geordnet (ohne die Ausgangsfahrt) für eine Teilmenge der Tage. */
+  interface Kette { tage: Uint8Array; glieder: KettenGlied[] }
+
+  /**
+   * Fahrtenketten vor (richtung -1) oder nach (richtung 1) einer Fahrt, aufgeteilt nach Tagen.
+   * Anschluss ist die zeitlich nächste Fahrt desselben Umlaufs (block_id), die am selben Bahnhof
+   * höchstens LAENGSTE_STANDZEIT entfernt beginnt bzw. endet und nicht bloß zurückwendet;
+   * hilfsweise die nächste Fahrt mit derselben Zugnummer, ebenfalls ohne Wenden.
+   * Fährt die Fahrt an verschiedenen Tagen verschieden weiter, entstehen mehrere Ketten.
+   */
+  function ketten(
+    start: { trip_id: string; block_id: string | null; short_name: string | null }, halte: HaltDerFahrt[], tage: Uint8Array,
+    richtung: 1 | -1, tiefe: number, besucht: Set<string>,
+  ): Kette[] {
+    const rand = richtung === 1 ? halte[halte.length - 1] : halte[0];
+    const zeit = richtung === 1 ? (rand.an ?? rand.ab) : (rand.ab ?? rand.an);
+    if (zeit === null || tiefe === 0 || !sqlUmlauf) return [{ tage, glieder: [] }];
+    const eigene = halte.map((h) => h.bahnhofId);
+    const ergebnis: Kette[] = [];
+    let rest = tage;
+    const quellen = [
+      { fahrten: start.block_id ? umlaufVon(start.block_id) : [], grenze: LAENGSTE_STANDZEIT },
+      { fahrten: start.short_name ? fahrtenMitNummer(start.short_name) : [], grenze: LAENGSTE_STANDZEIT_ZUG },
+    ];
+    for (const q of quellen) {
+      if (!gemeinsamerTag(rest, rest)) break;
+      // Kandidaten nach zeitlicher Nähe; je Tag zählt nur der nächste.
+      const kandidaten = q.fahrten
+        .filter((f) => !besucht.has(f.trip_id) && (richtung === 1 ? f.erste_ab !== null && f.erste_ab >= zeit : f.letzte_an !== null && f.letzte_an <= zeit))
+        .map((f) => ({ f, abstand: richtung === 1 ? f.erste_ab! - zeit : zeit - f.letzte_an! }))
+        .filter((k) => k.abstand <= q.grenze)
+        .sort((a, b) => a.abstand - b.abstand);
+      let verfuegbar = rest;
+      for (const { f } of kandidaten) {
+        const t = tageVonDienst(f.service_id);
+        if (!t || !gemeinsamerTag(verfuegbar, t)) continue;
+        const gemeinsam = und(verfuegbar, t);
+        verfuegbar = ohne(verfuegbar, gemeinsam);
+        const h = halteDer(f.trip_id);
+        if (h.length < 2) continue;
+        const b = h.map((x) => x.bahnhofId);
+        const schliesstAn = richtung === 1 ? b[0] === eigene[eigene.length - 1] : b[b.length - 1] === eigene[0];
+        // A–B–A: Die Anschlussfahrt fährt dorthin zurück, wo diese herkam (Zahnradbahnhof–Degerloch–Zahnradbahnhof).
+        // Das ist eine Wende, keine Durchbindung, auch unter derselben Zugnummer: Manche Feeds führen dort die Wagennummer.
+        const wendet = richtung === 1 ? eigene.length > 1 && b.includes(eigene[eigene.length - 2]) : eigene.includes(b[b.length - 2]);
+        if (!schliesstAn || wendet) continue;
+        rest = ohne(rest, gemeinsam);
+        for (const weiter of ketten(f, h, gemeinsam, richtung, tiefe - 1, new Set([...besucht, f.trip_id]))) {
+          const glied = { fahrt: f, halte: h };
+          ergebnis.push({ tage: weiter.tage, glieder: richtung === 1 ? [glied, ...weiter.glieder] : [...weiter.glieder, glied] });
+        }
+      }
+    }
+    if (gemeinsamerTag(rest, rest)) ergebnis.push({ tage: rest, glieder: [] });
+    return ergebnis;
+  }
+
+  const hatLinien = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='linien'").get() !== undefined;
+  const sqlLinie = hatLinien ? db.prepare('SELECT verkehrsmittel, name, unternehmen, farbe, textfarbe FROM linien WHERE linie_id = ?') : null;
+  /** So viele Gruppen abweichender Tage nennt eine Tabelle zur Direktwahl. */
+const ABWEICHENDE_TAGE = 6;
+
+const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
+
+  const linieDerRoute = (routeId: string): string => {
+    const r = sqlRoute.get(routeId) as RouteZeile | undefined;
+    return r?.short_name || r?.long_name || '';
+  };
+  /**
+   * Hinweis zur Kette: maßgeblich ist das Glied, an dem die Linie wechselt, sonst das angrenzende.
+   * `sichtbar` schneidet Betriebsfahrt-Stücke ab: Ohne sie endet die Kette vor der ersten Fahrt ganz
+   * ohne Fahrgäste, und Ort und Wechsel nennen nur Halte, an denen man ein- oder aussteigen kann.
+   */
+  function durchbindung(alle: KettenGlied[], linie: string, richtung: 1 | -1, sichtbar: (h: HaltDerFahrt[]) => HaltDerFahrt[], ortInSpalte = false): Durchbindung | null {
+    const folge: KettenGlied[] = []; // vom Übergang weg geordnet
+    for (const g of richtung === 1 ? alle : [...alle].reverse()) {
+      const halte = sichtbar(g.halte);
+      if (halte.length === 0) break;
+      folge.push({ fahrt: g.fahrt, halte });
+    }
+    if (folge.length === 0) return null;
+    const glied = folge.find((g) => linieDerRoute(g.fahrt.route_id) !== linie) ?? folge[0];
+    const aussen = folge[folge.length - 1].halte;
+    // Zeigt die Spalte die Kette bis zu ihrem Ende, sagen die Zeilen schon, woher sie kommt und wohin sie fährt.
+    // Übrig bleibt nur ein Linienwechsel unterwegs.
+    if (ortInSpalte && linieDerRoute(glied.fahrt.route_id) === linie) return null;
+    return {
+      linie: linieDerRoute(glied.fahrt.route_id),
+      ort: ortInSpalte ? null : bahnhofName((richtung === 1 ? aussen[aussen.length - 1] : aussen[0]).bahnhofId),
+      wechsel: bahnhofName((richtung === 1 ? glied.halte[0] : glied.halte[glied.halte.length - 1]).bahnhofId),
+    };
+  }
+
+  /** Routen der Vorlage: ausdrückliche Liste, sonst Linienfilter nach FaspuleWeb-Regel. */
+  function routenDer(eintrag: VorlagenEintrag, datei: VorlagenDatei, bahnhoefe: Set<string>, melde: (text: string) => void): RouteZeile[] {
+    const ids = datei.kursbuch?.routeIds;
+    if (ids && ids.length > 0) {
+      const vorhanden = ids.map((id) => sqlRoute.get(id) as RouteZeile | undefined).filter((r): r is RouteZeile => r !== undefined);
+      if (vorhanden.length > 0) return vorhanden;
+      // Routenliste stammt aus einem anderen Feed: lieber über den Liniennamen suchen als eine leere Tabelle zeigen.
+      melde(`Vorlage ${eintrag.id}: keine der ${ids.length} Routen aus "routeIds" gibt es im Feed, Linienfilter wird verwendet. Vorlagen neu erzeugen (--force).`);
+    }
+    const t = datei.timetable;
+    const liste = new Set(linienListe(t.linePrimaryText));
+    const ausschluss = new Set(linienListe(t.lineHardExcludeText));
+    const typen = new Set(t.includedRouteTypes.map(Number));
+    const passt = (r: RouteZeile): boolean => {
+      const name = r.short_name ?? '';
+      if (ausschluss.has(name)) return false;
+      if (typen.size > 0 && !typen.has(r.route_type)) return false;
+      return t.lineFilterMode === 'positive' ? liste.has(name) : !liste.has(name);
+    };
+    // Nur Linien, die die Strecke der Vorlage überhaupt berühren.
+    if (sqlLinienAn) {
+      const linien = new Set<number>();
+      for (const b of bahnhoefe) for (const l of sqlLinienAn.all(b) as number[]) linien.add(l);
+      const routen: RouteZeile[] = [];
+      for (const l of linien) for (const r of sqlRoutenDerLinie.all(l) as RouteZeile[]) if (passt(r)) routen.push(r);
+      return routen.sort((x, y) => (x.route_id < y.route_id ? -1 : 1));
+    }
+    const beruehrt = new Map<number, boolean>();
+    return (sqlAlleRouten.all() as RouteZeile[]).filter(passt).filter((r) => {
+      if (r.linie_id === null) return false;
+      let ja = beruehrt.get(r.linie_id);
+      if (ja === undefined) {
+        ja = (sqlLaufwege.all(r.linie_id) as string[]).some((json) => (JSON.parse(json) as string[]).some((b) => bahnhoefe.has(b)));
+        beruehrt.set(r.linie_id, ja);
+      }
+      return ja;
+    });
+  }
+
+  /**
+   * `frei`: Grenzen für mitgeschickte Vorlagen. Solche Vorlagen schreiben auch nichts ins Protokoll:
+   * Ihr Inhalt kommt von außen und gehört nicht in die Meldungen der Verwaltung.
+   */
+  function baueGrundlage(eintrag: VorlagenEintrag, datei: VorlagenDatei, betrieb: boolean, frei?: { fahrtenGrenze?: number; zeitGrenzeMs?: number }): Grundlage {
+    let angesehen = 0;
+    const fahrtenGrenze = frei?.fahrtenGrenze ?? Infinity;
+    const schluss = frei?.zeitGrenzeMs === undefined ? Infinity : Date.now() + frei.zeitGrenzeMs;
+    const melde = frei ? () => {} : o.protokoll;
+    const nurSchneller = new Set(datei.kursbuch?.nurSchneller ?? []);
+    const sichtbar = betrieb ? (h: HaltDerFahrt[]) => h : fuerFahrgaeste;
+    // 1. Zeilen und Plätze
+    /** Ein Halt, auf den eine Zeile zeigt: ein ganzer Bahnhof oder ein einzelner Steig. */
+    interface Bezug { ref: string; bahnhofId: string; ganz: boolean }
+    interface PlatzRoh {
+      stopRef: string; bahnhofId: string; ganzerBahnhof: boolean;
+      /** Aus `stops`: alle Halte der Zeile, genau genommen; der erste ist der Regelhalt. null = alte Regel über `stopRef`. */
+      bezuege: Bezug[] | null;
+      grundsteig: string | null;
+    }
+    const loese = (ref: string): Bezug | null => {
+      const alsHalt = bahnhofFuer(ref);
+      const bahnhofId = alsHalt ?? (sqlBahnhofName.get(ref) !== undefined ? ref : null);
+      return bahnhofId === null ? null : { ref, bahnhofId, ganz: ref === bahnhofId };
+    };
+    const zeilen: TabellenZeile[] = [];
+    const sortierZeilen: SortierZeile[] = [];
+    const gruppenJeZeile: number[][] = [];
+    const plaetzeRoh: PlatzRoh[] = [];
+    let letzteStation: string | null = null;
+    for (const abschnitt of datei.timetable.routeSections) {
+      for (const z of abschnitt.rows) {
+        if (z.kind !== 'station') continue;
+        const zeile = z as ExportRowStation;
+        if (letzteStation === null || zeile.stationId !== letzteStation) {
+          const genannt = zeile.stops && zeile.stops.length > 0 ? zeile.stops : null;
+          const bezuege = (genannt ?? [zeile.stopRef]).map(loese).filter((b): b is Bezug => b !== null);
+          if (bezuege.length === 0) {
+            melde(`Vorlage ${eintrag.id}: Halt "${zeile.stopRef}" gibt es im Feed nicht, Zeile ausgelassen.`);
+            letzteStation = null;
+            continue;
+          }
+          const regel = bezuege[0];
+          plaetzeRoh.push({
+            stopRef: regel.ref, bahnhofId: regel.bahnhofId, ganzerBahnhof: regel.ganz,
+            bezuege: genannt ? bezuege : null,
+            grundsteig: zeile.basePlatform && bahnhofFuer(zeile.basePlatform) !== null ? zeile.basePlatform : null,
+          });
+          letzteStation = zeile.stationId;
+        }
+        const platz = plaetzeRoh.length - 1;
+        zeilen.push({
+          name: zeile.label?.trim() || bahnhofName(plaetzeRoh[platz].bahnhofId),
+          art: zeile.stationRowMode === 'ARRIVAL' ? 'an' : zeile.stationRowMode === 'DEPARTURE' ? 'ab' : 'beide',
+          einrueckung: abschnitt.indentationLevel,
+          trennlinie: zeile.separatorAfter === true,
+        });
+        sortierZeilen.push({ art: zeilen[zeilen.length - 1].art, platz, inSortierung: zeile.inSortingArea !== false });
+        gruppenJeZeile.push(zeile.requiredInGroups ?? []);
+      }
+    }
+
+    // Stehen mehrere verschiedene Steige eines Bahnhofs in der Vorlage, trifft jeder Platz nur seinen Steig.
+    const steigeJeBahnhof = new Map<string, Set<string>>();
+    for (const p of plaetzeRoh) {
+      if (p.ganzerBahnhof || p.bezuege) continue;
+      const s = steigeJeBahnhof.get(p.bahnhofId) ?? new Set<string>();
+      s.add(p.stopRef);
+      steigeJeBahnhof.set(p.bahnhofId, s);
+    }
+    const trifft = (b: Bezug, h: HaltDerFahrt): boolean => (b.ganz ? h.bahnhofId === b.bahnhofId : h.stopId === b.ref);
+    const plaetze: Platz[] = plaetzeRoh.map((p) => {
+      const bevorzugt = p.grundsteig ? (h: HaltDerFahrt) => h.stopId === p.grundsteig : undefined;
+      if (p.bezuege) return { treffer: (h: HaltDerFahrt) => p.bezuege!.some((b) => trifft(b, h)), bevorzugt };
+      const nurSteig = !p.ganzerBahnhof && (steigeJeBahnhof.get(p.bahnhofId)?.size ?? 0) > 1;
+      return nurSteig ? { treffer: (h: HaltDerFahrt) => h.stopId === p.stopRef, bevorzugt } : { treffer: (h: HaltDerFahrt) => h.bahnhofId === p.bahnhofId, bevorzugt };
+    });
+    /** Hält die Fahrt am Regelhalt der Zeile? Sonst steht der Steig an der Zeit. */
+    const amRegelhalt = (platz: number, h: HaltDerFahrt): boolean => {
+      const p = plaetzeRoh[platz];
+      if (p.grundsteig) return h.stopId === p.grundsteig;
+      return !p.bezuege || p.bezuege.length < 2 || trifft(p.bezuege[0], h);
+    };
+
+    // Der Steig steht an einer Zeile, wenn derselbe Bahnhof unmittelbar davor oder danach noch einmal steht
+    // (zwei Steige nacheinander) oder die Vorlage einen einzelnen Steig nennt, und nur, wenn alle Fahrten
+    // dort denselben Steig nutzen. undefined = noch keine Fahrt, null = verschiedene Steige oder keine Angabe.
+    // Mit Grundsteig steht der fest.
+    const mitSteig = plaetzeRoh.flatMap((p, i) =>
+      p.grundsteig ? [] : !p.ganzerBahnhof || plaetzeRoh[i - 1]?.bahnhofId === p.bahnhofId || plaetzeRoh[i + 1]?.bahnhofId === p.bahnhofId ? [i] : [],
+    );
+    const steigJePlatz = new Map<number, string | null>();
+
+    // Bedienungsgruppen: Nummer → Plätze, die alle bedient sein müssen
+    const gruppen = new Map<number, Set<number>>();
+    gruppenJeZeile.forEach((nummern, zeile) => {
+      for (const nr of nummern) {
+        const s = gruppen.get(nr) ?? new Set<number>();
+        s.add(sortierZeilen[zeile].platz);
+        gruppen.set(nr, s);
+      }
+    });
+
+    // 2. Fahrten
+    const bahnhoefe = new Set(plaetzeRoh.flatMap((p) => (p.bezuege ? p.bezuege.map((b) => b.bahnhofId) : [p.bahnhofId])));
+    const spalten: RohSpalte[] = [];
+    /** Je Haltfolge die Zuordnung; null: die Fahrt läuft gegen die Richtung der Tabelle. */
+    const zuordnungCache = new Map<string, number[] | null>();
+    const ganzeRoute = datei.timetable.includeFullRoute === true;
+    const gezeigteKetten = new Set<string>();
+    let gueltig = { von: meta.von, bis: meta.bis };
+    if (plaetze.length >= 2) {
+      const routen = routenDer(eintrag, datei, bahnhoefe, melde);
+      gueltig = gueltigFuer(routen.map((r) => r.route_id));
+      const routeVon = new Map(routen.map((r) => [r.route_id, r]));
+      for (const route of routen) {
+        for (const fahrt of sqlFahrten.all(route.route_id) as { trip_id: string; service_id: string; short_name: string | null; block_id: string | null; hinweis: string | null }[]) {
+          if (++angesehen > fahrtenGrenze) throw new ZuVieleFahrten();
+          if (Date.now() >= schluss) throw new ZuAufwendig();
+          const tageDerFahrt = tageVonDienst(fahrt.service_id);
+          if (!tageDerFahrt) continue;
+          const ganzeHalte = halteDer(fahrt.trip_id);
+          const eigeneHalte = sichtbar(ganzeHalte);
+          if (eigeneHalte.length < 2) continue;
+          const verkettet = fahrt.block_id !== null || fahrt.short_name !== null;
+          const besucht = new Set([fahrt.trip_id]);
+          const davor = verkettet ? ketten(fahrt, ganzeHalte, tageDerFahrt, -1, KETTEN_TIEFE, besucht) : [{ tage: tageDerFahrt, glieder: [] }];
+          for (const vor of davor) {
+          const danach = verkettet ? ketten(fahrt, ganzeHalte, vor.tage, 1, KETTEN_TIEFE, besucht) : [{ tage: vor.tage, glieder: [] }];
+          for (const nach of danach) {
+          const tage = nach.tage;
+          const mitKette = vor.glieder.length + nach.glieder.length > 0;
+          let halte = eigeneHalte;
+          if (ganzeRoute && mitKette) {
+            // Dieselbe Kette kann von jedem ihrer Glieder aus gefunden werden: nur einmal zeigen.
+            const kette = [...vor.glieder.map((g) => g.fahrt.trip_id), fahrt.trip_id, ...nach.glieder.map((g) => g.fahrt.trip_id)].join('\u0001');
+            if (gezeigteKetten.has(kette)) continue;
+            gezeigteKetten.add(kette);
+            halte = [...vor.glieder.flatMap((g) => sichtbar(g.halte)), ...eigeneHalte, ...nach.glieder.flatMap((g) => sichtbar(g.halte))];
+          }
+          const schluessel = halte.map((h) => h.stopId).join('\u0001');
+          let zuordnung = zuordnungCache.get(schluessel);
+          if (zuordnung === undefined) {
+            zuordnung = ordneZu(plaetze, halte);
+            // Richtung: Trifft die Fahrt rückwärts gelesen mehr Zeilen als vorwärts, ist sie eine der Gegenrichtung.
+            // „Zwei Treffer in Reihenfolge“ genügt dafür nicht, sobald ein Bahnhof mehrmals in der Vorlage steht
+            // (zwei Steige nacheinander, Schleife): Dann trifft auch die Gegenfahrt mehrere Zeilen in Reihenfolge.
+            const zahl = (z: number[]) => z.reduce((n, h) => n + (h >= 0 ? 1 : 0), 0);
+            const vorwaerts = zahl(zuordnung);
+            if (vorwaerts >= 2 && zahl(ordneZu(plaetze, [...halte].reverse())) > vorwaerts) zuordnung = null;
+            zuordnungCache.set(schluessel, zuordnung);
+          }
+          if (zuordnung === null) continue;
+          let treffer = 0;
+          let erster = -1;
+          let letzter = -1;
+          for (const h of zuordnung) {
+            if (h < 0) continue;
+            treffer++;
+            if (erster < 0) erster = h;
+            letzter = h;
+          }
+          if (treffer < 2) continue;
+          // Zwei Zeilen desselben Bahnhofs (zwei Steige nacheinander) machen noch keine Fahrt dieser Tabelle:
+          // Auch die Gegenrichtung trifft sie in passender Reihenfolge. Es braucht Treffer an zwei Bahnhöfen.
+          const ersterBahnhof = halte[erster].bahnhofId;
+          if (bahnhoefe.size > 1 && zuordnung.every((h) => h < 0 || halte[h].bahnhofId === ersterBahnhof)) continue;
+          if (gruppen.size > 0) {
+            const zuordnungFest = zuordnung;
+            const erfuellt = [...gruppen.values()].some((noetig) => [...noetig].every((p) => zuordnungFest[p] >= 0));
+            if (!erfuellt) continue;
+          }
+          const zuordnungFest = zuordnung;
+          // Wechselt das Fahrzeug unterwegs zwischen Linien der Vorlage, gilt die Spalte als Fahrt der Linie,
+          // die die meisten Zeilen bedient (bei Gleichstand die frühere), unabhängig von der Reihenfolge der Routen.
+          let massgeblich = route;
+          let zugnummer = fahrt.short_name;
+          let vorGlieder = vor.glieder;
+          let nachGlieder = nach.glieder;
+          let alleGlieder: KettenGlied[] = [];
+          let bestesGlied = 0;
+          if (ganzeRoute && mitKette) {
+            const eigenes: KettenGlied = {
+              fahrt: { trip_id: fahrt.trip_id, route_id: route.route_id, service_id: fahrt.service_id, short_name: fahrt.short_name, block_id: fahrt.block_id, erste_ab: null, letzte_an: null },
+              halte: eigeneHalte,
+            };
+            const alle = [...vor.glieder, eigenes, ...nach.glieder];
+            const beginn: number[] = [];
+            let laenge = 0;
+            for (const g of alle) {
+              beginn.push(laenge);
+              laenge += sichtbar(g.halte).length;
+            }
+            const zeilenJeGlied = alle.map(() => 0);
+            for (const h of zuordnungFest) {
+              if (h < 0) continue;
+              let i = alle.length - 1;
+              while (beginn[i] > h) i--;
+              zeilenJeGlied[i]++;
+            }
+            let bestes = vor.glieder.length;
+            alle.forEach((g, i) => {
+              if (!routeVon.has(g.fahrt.route_id)) return;
+              if (zeilenJeGlied[i] > zeilenJeGlied[bestes] || (zeilenJeGlied[i] === zeilenJeGlied[bestes] && i < bestes)) bestes = i;
+            });
+            massgeblich = routeVon.get(alle[bestes].fahrt.route_id)!;
+            zugnummer = alle[bestes].fahrt.short_name;
+            vorGlieder = alle.slice(0, bestes);
+            nachGlieder = alle.slice(bestes + 1);
+            alleGlieder = alle;
+            bestesGlied = bestes;
+          }
+          const linie = massgeblich.short_name || massgeblich.long_name || '';
+          // Aufeinanderfolgende Halte am selben Bahnhof (Wendeschleife: Ankunfts- und Abfahrtssteig)
+          // gelten als ein Halt: Ankunft vom ersten, Abfahrt vom letzten. Ein Halt, der eine eigene Zeile
+          // hat (derselbe Bahnhof steht mehrmals hintereinander in der Vorlage), gehört nicht dazu.
+          // Ebenso wenig ein Halt, den die Zeile gar nicht trifft (Zeile nur für einen Steig).
+          const platzVon = new Map<number, number>();
+          zuordnungFest.forEach((h, p) => h >= 0 && platzVon.set(h, p));
+          const gehoertDazu = (h: number, nachbar: number): boolean =>
+            halte[nachbar].bahnhofId === halte[h].bahnhofId && !platzVon.has(nachbar) && plaetze[platzVon.get(h)!].treffer(halte[nachbar]);
+          const anfang = (h: number): number => {
+            let a = h;
+            while (a > 0 && gehoertDazu(h, a - 1)) a--;
+            return a;
+          };
+          const ende = (h: number): number => {
+            let e = h;
+            while (e < halte.length - 1 && gehoertDazu(h, e + 1)) e++;
+            return e;
+          };
+          for (const p of mitSteig) {
+            const h = zuordnungFest[p];
+            if (h < 0) continue;
+            // Fasst die Zeile mehrere Halte zusammen, gilt der Steig nur, wenn alle denselben haben.
+            let steig = steigVon(halte[h].stopId);
+            for (let i = anfang(h); i <= ende(h); i++) if (steigVon(halte[i].stopId) !== steig) steig = null;
+            const bisher = steigJePlatz.get(p);
+            steigJePlatz.set(p, bisher === undefined || bisher === steig ? steig : null);
+          }
+          const eigene = ganzeRoute && mitKette ? (alleGlieder[bestesGlied]?.fahrt.trip_id ?? fahrt.trip_id) : fahrt.trip_id;
+          spalten.push({
+            fahrten: [{ id: eigene, gleich: gleichVon(eigene), tage }],
+            nurSchneller: nurSchneller.has(massgeblich.route_id) || undefined,
+            linie,
+            linieSchluessel: massgeblich.linie_id !== null ? String(massgeblich.linie_id) : `n:${linie}`,
+            zugnummer: zugnummer || null,
+            durchVon: durchbindung(vorGlieder, linie, -1, sichtbar, ganzeRoute && mitKette && anfang(erster) === 0),
+            durchNach: durchbindung(nachGlieder, linie, 1, sichtbar, ganzeRoute && mitKette && ende(letzter) === halte.length - 1),
+            von: anfang(erster) > 0 ? bahnhofName(halte[0].bahnhofId) : null,
+            nach: ende(letzter) < halte.length - 1 ? bahnhofName(halte[halte.length - 1].bahnhofId) : null,
+            tage,
+            hinweis: hinweisText(fahrt.hinweis),
+            zeiten: sortierZeilen.map((z) => {
+              const h = zuordnungFest[z.platz];
+              return h < 0 ? null : { an: halte[anfang(h)].an, ab: halte[ende(h)].ab, hinweis: halte[h].hinweis ?? null, steig: amRegelhalt(z.platz, halte[h]) ? null : steigVon(halte[h].stopId) };
+            }),
+          });
+          }
+          }
+        }
+      }
+    }
+    zeilen.forEach((z, i) => {
+      const grundsteig = plaetzeRoh[sortierZeilen[i].platz].grundsteig;
+      const steig = grundsteig ? steigVon(grundsteig) : steigJePlatz.get(sortierZeilen[i].platz);
+      if (steig) z.steig = steig;
+    });
+    return { eintrag, zeilen, sortierZeilen, platzAnzahl: plaetze.length, spalten: fasseZusammen(spalten.map(aufKalendertag), sortierZeilen), gueltig, schnellerToleranz: (datei.kursbuch?.schnellerToleranz ?? SCHNELLER_TOLERANZ_VORGABE) * 60 };
+  }
+
+  /** Woher eine Tabelle ihre Vorlage bezieht: aus dem Verzeichnis oder aus der Anfrage. */
+  interface Quelle {
+    /** Steht in den Schlüsseln der Zwischenspeicher. */
+    kennung: string;
+    grundlage(betrieb?: boolean): Grundlage | null;
+    /** Zwischenspeicher dieser Art von Quelle: Vorschauen verdrängen keine Fahrgast-Tabellen. */
+    tabellen: Lru<Tabelle>;
+    gruppen: Lru<TagesgruppeIntern[]>;
+    /** Im Verzeichnis: Die Tabelle nennt Geschwister, Gesamttabellen und Gegenrichtung. */
+    gespeichert: boolean;
+  }
+
+  const grundlagen = new Lru<Grundlage>(60);
+  // Klein gehalten: Eine Grundlage kann Dutzende Megabyte belegen, und die Schlüssel bestimmt, wer anfragt.
+  const freieGrundlagen = new Lru<Grundlage>(4);
+  const freieTabellen = new Lru<Tabelle>(12);
+  const freieGruppen = new Lru<TagesgruppeIntern[]>(4);
+  function gespeicherteQuelle(vorlageId: string): Quelle {
+    return {
+      kennung: vorlageId,
+      gespeichert: true,
+      tabellen,
+      gruppen: gruppenCache,
+      grundlage(betrieb = false) {
+        const eintrag = verzeichnis.eintrag(vorlageId);
+        if (!eintrag) return null;
+        const schluessel = `${vorlageId}|${verzeichnis.stand()}|${betrieb ? 'b' : ''}`;
+        let g = grundlagen.hole(schluessel);
+        if (!g) {
+          const datei = verzeichnis.lade(vorlageId);
+          if (!datei) return null;
+          g = baueGrundlage(eintrag, datei, betrieb);
+          grundlagen.setze(schluessel, g);
+        }
+        return g;
+      },
+    };
+  }
+  function freieQuelle(datei: VorlagenDatei, grenzen: { fahrtenGrenze?: number; zeitGrenzeMs?: number }): Quelle {
+    const kennung = `frei:${createHash('sha256').update(JSON.stringify(datei)).digest('hex')}`;
+    return {
+      kennung,
+      gespeichert: false,
+      tabellen: freieTabellen,
+      gruppen: freieGruppen,
+      grundlage(betrieb = false) {
+        // Die Fahrten hängen nur an Zeilen, Linienwahl und Routen. Wer am Titel tippt, rechnet sie nicht neu.
+        const wesentlich = JSON.stringify([{ ...datei.timetable, id: '', title: '', direction: '', identifier: '' }, datei.kursbuch?.routeIds ?? null, datei.kursbuch?.nurSchneller ?? null, datei.kursbuch?.schnellerToleranz ?? null]);
+        const schluessel = `${createHash('sha256').update(wesentlich).digest('hex')}|${verzeichnis.stand()}|${betrieb ? 'b' : ''}`;
+        const eintrag = verzeichnis.eintragAus(kennung, datei);
+        let g = freieGrundlagen.hole(schluessel);
+        if (!g) {
+          g = baueGrundlage(eintrag, datei, betrieb, grenzen);
+          freieGrundlagen.setze(schluessel, g);
+        }
+        return { ...g, eintrag };
+      },
+    };
+  }
+
+  // Mit vergangenen Tagen beginnt das Fenster am Feed-Beginn: als wäre heute dessen erster Tag.
+  const zeitfenster = (g: Grundlage, feiertage: Set<string>, vergangen = false): Zeitfenster => ({
+    feedVon: meta.von, feedBis: g.gueltig.bis, heute: vergangen ? g.gueltig.von : o.heute(), feiertage,
+  });
+
+  const faehrtAn = (s: RohSpalte, tage: number[]): boolean => {
+    for (const i of tage) if (s.tage[i]) return true;
+    return false;
+  };
+
+  /** Tage je Tagesart. Mo–Fr wird geteilt, wenn es Schul- und Ferientage gibt und der Regelfahrplan an beiden verschieden ist. */
+  function tagesarten(g: Grundlage, z: Zeitfenster, kontext: TageKontext) {
+    const moFr = presetTage('mo-fr', z);
+    const ferien = moFr.filter((i) => kontext.schulferien?.has(i));
+    const schule = moFr.filter((i) => !kontext.schulferien?.has(i));
+    let geteilt = false;
+    if (ferien.length > 0 && schule.length > 0) {
+      const a = regelfahrten(g.spalten, schule);
+      const b = new Set(regelfahrten(g.spalten, ferien));
+      geteilt = a.length !== b.size || a.some((s) => !b.has(s));
+    }
+    return { 'mo-fr': moFr, 'mo-fr-schule': schule, 'mo-fr-ferien': ferien, sa: presetTage('sa', z), so: presetTage('so', z), geteilt };
+  }
+
+  const gruppenCache = new Lru<TagesgruppeIntern[]>(60);
+  function gruppenVon(q: Quelle, g: Grundlage, z: Zeitfenster, kontext: TageKontext): TagesgruppeIntern[] {
+    const schluessel = `${q.kennung}|${z.heute}|${verzeichnis.stand()}|${regeln.stand()}`;
+    let gruppen = q.gruppen.hole(schluessel);
+    if (!gruppen) {
+      const fenster = fensterTage(z);
+      gruppen = tagesgruppen(g.spalten, fenster, kontext);
+      q.gruppen.setze(schluessel, gruppen);
+    }
+    return gruppen;
+  }
+
+  /** Darstellung einer Spalte: je Zeile Zeit, Durchfahrt oder leer. */
+  const tabellen = new Lru<Tabelle>(o.cacheGroesse ?? 200);
+
+  function rechne(q: Quelle, auswahl: Tagesauswahl, betrieb: boolean, vergangen: boolean, alleZeilen = false): Tabelle | { fehler: 'vorlage-unbekannt' | 'gruppe-unbekannt' } {
+      const vorlageId = q.kennung;
+      const tabellen = q.tabellen;
+      const cacheSchluessel = `${vorlageId}|${betrieb ? 'b' : ''}${vergangen ? 'v' : ''}${alleZeilen ? 'z' : ''}|${formatTagesauswahl(auswahl)}|${o.heute()}|${verzeichnis.stand()}|${regeln.stand()}`;
+      const fertig = tabellen.hole(cacheSchluessel);
+      if (fertig) return fertig;
+
+      const g = q.grundlage(betrieb);
+      if (!g) return { fehler: 'vorlage-unbekannt' };
+      const { regel, kontext } = kalender(g.eintrag);
+      const z = zeitfenster(g, regel.feiertage, vergangen);
+
+      const arten = tagesarten(g, z, kontext);
+      let wirksam = auswahl;
+      let tage: number[];
+      let mitSondertagen = false;
+      switch (auswahl.art) {
+        case 'tag': {
+          const i = tagIndex(meta.von, auswahl.datum);
+          tage = i >= 0 && i < tageImFeed ? [i] : [];
+          break;
+        }
+        case 'bereich':
+          tage = bereichTage(auswahl.von, auswahl.bis, z);
+          break;
+        case 'tage':
+          tage = auswahl.daten.map((d) => tagIndex(meta.von, d)).filter((i) => i >= 0 && i < tageImFeed);
+          break;
+        case 'gruppen': {
+          // Tagesgruppen sind am Fahrplan für Fahrgäste gebildet; ihre Kennungen gelten in beiden Ansichten.
+          const alle = gruppenVon(q, betrieb ? (q.grundlage() ?? g) : g, z, kontext);
+          const gewaehlt = auswahl.ids.map((id) => alle.find((x) => x.id === id));
+          if (gewaehlt.some((x) => !x)) return { fehler: 'gruppe-unbekannt' };
+          tage = [...new Set(gewaehlt.flatMap((x) => x!.tage))].sort((a, b) => a - b);
+          break;
+        }
+        default: {
+          let art = auswahl.art;
+          if (art !== 'sa' && art !== 'so') {
+            if (!arten.geteilt) art = 'mo-fr';
+            // Ohne nähere Angabe gilt die Art des nächsten Tages Montag bis Freitag.
+            else if (art === 'mo-fr') art = arten['mo-fr-ferien'][0] === arten['mo-fr'][0] ? 'mo-fr-ferien' : 'mo-fr-schule';
+          }
+          wirksam = { art };
+          tage = arten[art];
+          mitSondertagen = true;
+        }
+      }
+      const abweichend = abweichendeTage(g.spalten, [
+        ...(arten.geteilt ? [arten['mo-fr-schule'], arten['mo-fr-ferien']] : [arten['mo-fr']]),
+        arten.sa,
+        arten.so,
+      ], meta.von);
+
+      let sonder: number[] = [];
+      if (mitSondertagen) {
+        // Abweichende Tage gehören nicht in den Regelfahrplan: Sie brächten nur Fußnoten und sind einzeln wählbar.
+        const ab = new Set(abweichend);
+        sonder = tage.filter((i) => ab.has(i));
+        tage = tage.filter((i) => !ab.has(i));
+      }
+      let spalten = g.spalten.filter((s) => faehrtAn(s, tage));
+      if (mitSondertagen) {
+        sonder = [...sonder, ...sondertage(spalten, tage)].sort((a, b) => a - b);
+        if (sonder.length > 0) {
+          const weg = new Set(sonder);
+          tage = tage.filter((i) => !weg.has(i));
+          spalten = spalten.filter((s) => faehrtAn(s, tage));
+        }
+      }
+      spalten = sortiereSpalten(g.sortierZeilen, nurWoSchneller(spalten, tage, g.sortierZeilen, (i) => g.zeilen[i].name, g.schnellerToleranz, g.spalten));
+
+      // Linien der Spalten mit Farbe; bei Gesamttabellen samt Verweis auf die Tabelle der einzelnen Linie.
+      const e = g.eintrag;
+      const beteiligt = e.art === 'linie' ? [] : verzeichnis.linienVon(e.id);
+      const linieVonSchluessel = new Map<string, TabellenLinie>();
+      for (const s of spalten) {
+        if (linieVonSchluessel.has(s.linieSchluessel)) continue;
+        const ausDb = s.linieSchluessel.startsWith('n:')
+          ? undefined
+          : (sqlLinie?.get(Number(s.linieSchluessel)) as Omit<TabellenLinie, 'vorlageId'> | undefined);
+        const linie: TabellenLinie = {
+          name: s.linie,
+          verkehrsmittel: ausDb?.verkehrsmittel ?? e.verkehrsmittel,
+          ...verzeichnis.signet(ausDb?.unternehmen ?? '', s.linie, ausDb?.farbe ?? null, ausDb?.textfarbe ?? null),
+          unternehmen: ausDb?.unternehmen ?? '',
+          vorlageId: null,
+        };
+        // In der Tabelle einer Linie gilt für sie die Farbe der Vorlage, falls diese eine nennt.
+        if (e.art === 'linie' && s.linie === e.linienName && e.farbe) {
+          linie.farbe = e.farbe;
+          linie.textfarbe = e.textfarbe;
+          linie.form = e.form;
+          linie.rand = e.rand;
+        }
+        linie.vorlageId = beteiligt.find((b) => b.name === linie.name && b.verkehrsmittel === linie.verkehrsmittel)?.vorlageId ?? null;
+        linieVonSchluessel.set(s.linieSchluessel, linie);
+      }
+      // Die Linie mit den meisten Fahrten steht vorn, damit Titelleiste und Legende mit dem Wichtigsten beginnen.
+      const fahrtenJe = new Map<TabellenLinie, number>();
+      for (const s of spalten) {
+        const l = linieVonSchluessel.get(s.linieSchluessel)!;
+        fahrtenJe.set(l, (fahrtenJe.get(l) ?? 0) + 1);
+      }
+      const linien = [...linieVonSchluessel.values()].sort((a, b) => fahrtenJe.get(b)! - fahrtenJe.get(a)! || sortierung.compare(a.name, b.name));
+      const linieNr = new Map([...linieVonSchluessel].map(([schluessel, l]) => [schluessel, linien.indexOf(l)]));
+
+      // Hinweise des Feeds: Gilt einer für alle Fahrten der Tabelle, steht er ohne Zeichen über der Tabelle;
+      // sonst bekommt er einen Großbuchstaben an der Spalte (Fahrt) oder an der Zeit (Halt).
+      const hinweise: Tabelle['hinweise'] = [];
+      const hinweisZeichen = new Map<string, string | null>();
+      const zeichenFuer = (text: string): string | null => {
+        let zeichen = hinweisZeichen.get(text);
+        if (zeichen === undefined) {
+          zeichen = fussnotenZeichen(hinweise.filter((h) => h.zeichen !== null).length).toUpperCase();
+          hinweisZeichen.set(text, zeichen);
+          hinweise.push({ zeichen, text });
+        }
+        return zeichen;
+      };
+      for (const text of new Set(spalten.map((s) => s.hinweis))) {
+        if (text && spalten.every((s) => s.hinweis === text)) {
+          hinweisZeichen.set(text, null);
+          hinweise.push({ zeichen: null, text });
+        }
+      }
+
+      const fussnoten: Fussnote[] = [];
+      const zeichenVonText = new Map<string, string>();
+      const fertigeSpalten: TabellenSpalte[] = spalten.map((s) => {
+        const text = beschreibeRelativ(s.tage, tage, kontext);
+        let zeichen: string | null = null;
+        if (text !== '') {
+          zeichen = zeichenVonText.get(text) ?? null;
+          if (zeichen === null) {
+            zeichen = fussnotenZeichen(fussnoten.length);
+            zeichenVonText.set(text, zeichen);
+            fussnoten.push({ zeichen, text });
+          }
+        }
+        return {
+          linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: s.zugnummer, von: s.von, nach: s.nach, durchVon: s.durchVon, durchNach: s.durchNach,
+          fussnote: zeichen, zellen: sichtbareZellen(s, g.sortierZeilen),
+          fahrten: (s.fahrten ?? []).filter((f) => tage.some((i) => f.tage[i])).map((f) => ({ id: f.id, tage: beschreibeRelativ(f.tage, tage, kontext) })),
+          hinweis: s.hinweis ? zeichenFuer(s.hinweis) : null,
+          zellenHinweise: s.zeiten.some((z) => z?.hinweis) ? s.zeiten.map((z) => (z?.hinweis ? zeichenFuer(z.hinweis) : null)) : undefined,
+          zellenSteige: s.zeiten.some((z) => z?.steig) ? s.zeiten.map((z) => z?.steig ?? null) : undefined,
+        };
+      });
+
+      // Zeilen, an denen in dieser Ansicht keine Fahrt hält (z. B. Umleitungshalte), entfallen.
+      // Zeilen, an denen in dieser Ansicht keine Fahrt hält, fallen weg.
+      const bedient = g.zeilen.map(
+        (_, i) => alleZeilen || fertigeSpalten.length === 0 || fertigeSpalten.some((s) => typeof s.zellen[i] === 'number' || s.zellen[i] === 'h'),
+      );
+      const zeilen: TabellenZeile[] = [];
+      const platzDerZeile: number[] = [];
+      g.zeilen.forEach((z, i) => {
+        if (bedient[i]) {
+          zeilen.push(z);
+          platzDerZeile.push(g.sortierZeilen[i].platz);
+        } else if (z.trennlinie && zeilen.length > 0) {
+          // Die Trennlinie einer ausgeblendeten Zeile wandert zur letzten sichtbaren Zeile davor.
+          zeilen[zeilen.length - 1] = { ...zeilen[zeilen.length - 1], trennlinie: true };
+        }
+      });
+      if (bedient.includes(false)) {
+        for (const s of fertigeSpalten) {
+          s.zellen = s.zellen.filter((_, i) => bedient[i]);
+          s.zellenHinweise = s.zellenHinweise?.filter((_, i) => bedient[i]);
+          s.zellenSteige = s.zellenSteige?.filter((_, i) => bedient[i]);
+        }
+      }
+      // Ein Hinweis steht nur an Zellen, die eine Zeit oder einen Halt zeigen.
+      for (const s of fertigeSpalten) {
+        if (s.zellenHinweise) s.zellenHinweise = s.zellenHinweise.map((h, i) => (typeof s.zellen[i] === 'number' || s.zellen[i] === 'h' ? h : null));
+        if (s.zellenSteige) s.zellenSteige = s.zellenSteige.map((h, i) => (typeof s.zellen[i] === 'number' || s.zellen[i] === 'h' ? h : null));
+      }
+      // Zwischen Ankunfts- und Abfahrtszeile desselben Halts steht immer eine Trennlinie.
+      for (let i = 0; i + 1 < zeilen.length; i++) {
+        if (zeilen[i].art === 'an' && zeilen[i + 1].art === 'ab' && platzDerZeile[i] === platzDerZeile[i + 1] && !zeilen[i].trennlinie) {
+          zeilen[i] = { ...zeilen[i], trennlinie: true };
+        }
+      }
+
+      const tabelle: Tabelle = {
+        vorlage: q.gespeichert
+          ? { id: e.id, titel: e.titel, richtung: e.richtung, gegenrichtungId: e.gegenrichtungId }
+          : { id: '', titel: e.titel, richtung: e.richtung, gegenrichtungId: null },
+        linie: { name: e.linienName, verkehrsmittel: e.verkehrsmittel, unternehmen: e.unternehmen, farbe: e.farbe, textfarbe: e.textfarbe, form: e.form, rand: e.rand },
+        geschwister: q.gespeichert ? verzeichnis.geschwister(e.id) : [],
+        nachbarn: q.gespeichert ? verzeichnis.nachbarn(e.id) : { vor: null, nach: null },
+        art: e.art,
+        linien,
+        gesamt: q.gespeichert && e.art === 'linie' ? verzeichnis.gesamtFuer(e.id) : [],
+        regeln: { feiertage: regel.feiertageName, schulferien: regel.schulferienName },
+        tage: {
+          auswahl: formatTagesauswahl(wirksam),
+          anzahl: tage.length,
+          von: tage.length ? datumAusIndex(meta.von, tage[0]) : null,
+          bis: tage.length ? datumAusIndex(meta.von, tage[tage.length - 1]) : null,
+          tagesarten: arten.geteilt ? ['mo-fr-schule', 'mo-fr-ferien', 'sa', 'so'] : ['mo-fr', 'sa', 'so'],
+          abweichend: gleicheTage(g.spalten, abweichend).slice(0, ABWEICHENDE_TAGE).map((gruppe) => gruppe.map((i) => datumAusIndex(meta.von, i))),
+        },
+        zeilen,
+        spalten: fertigeSpalten,
+        fussnoten,
+        hinweise,
+        sondertage: sonder.map((i) => datumAusIndex(meta.von, i)),
+      };
+      tabellen.setze(cacheSchluessel, tabelle);
+      return tabelle;
+  }
+
+  function gruppenFuer(q: Quelle, vergangen: boolean): Tagesgruppe[] | { fehler: 'vorlage-unbekannt' } {
+    const g = q.grundlage();
+    if (!g) return { fehler: 'vorlage-unbekannt' };
+    const { regel, kontext } = kalender(g.eintrag);
+    return gruppenVon(q, g, zeitfenster(g, regel.feiertage, vergangen), kontext).map((x) => ({
+      id: x.id,
+      text: x.text,
+      anzahl: x.tage.length,
+      beispielTag: datumAusIndex(meta.von, x.tage[0]),
+    }));
+  }
+
+  return {
+    tabelle: (vorlageId, auswahl, betrieb = false, vergangen = false, alleZeilen = false) => rechne(gespeicherteQuelle(vorlageId), auswahl, betrieb, vergangen, alleZeilen),
+
+    tabelleAus(datei, auswahl, o = {}) {
+      const ergebnis = rechne(freieQuelle(datei, o), auswahl, o.betrieb === true, o.vergangen === true, o.alleZeilen === true);
+      if ('fehler' in ergebnis && ergebnis.fehler === 'vorlage-unbekannt') throw new Error('Freie Quelle ohne Grundlage');
+      return ergebnis as Tabelle | { fehler: 'gruppe-unbekannt' };
+    },
+
+    fahrt(id) {
+      const f = sqlFahrt.get(id) as { zugnummer: string | null; short_name: string | null; long_name: string | null; unternehmen: string } | undefined;
+      if (!f) return null;
+      return {
+        id,
+        linie: f.short_name || f.long_name || '',
+        zugnummer: f.zugnummer || null,
+        unternehmen: f.unternehmen,
+        halte: halteDer(id).map((h) => ({ name: bahnhofName(h.bahnhofId), an: h.an, ab: h.ab, steig: steigVon(h.stopId), verbot: h.verbot ?? 0 })),
+      };
+    },
+
+    tagesgruppenAus: (datei, o = {}) => gruppenFuer(freieQuelle(datei, o), o.vergangen === true) as Tagesgruppe[],
+
+    regelnFuer(vorlageId) {
+      const eintrag = verzeichnis.eintrag(vorlageId);
+      return eintrag ? kalender(eintrag).regel : null;
+    },
+
+    tagesgruppen: (vorlageId, vergangen = false) => gruppenFuer(gespeicherteQuelle(vorlageId), vergangen),
+  };
+}

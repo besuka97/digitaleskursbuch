@@ -1,0 +1,36 @@
+.inhalt {
+  max-width: var(--breite);
+  margin: 0 auto;
+  padding: var(--raum-4) var(--raum-4) var(--raum-8);
+}
+
+.inhalt p {
+  max-width: 44rem;
+}
+
+.zurueck {
+  margin-bottom: var(--raum-4);
+}
+
+.titel {
+  font-size: clamp(1.5rem, 5.5vw, 2.5rem);
+  margin: var(--raum-4) 0 var(--raum-4);
+}
+
+.quellen {
+  list-style: none;
+  margin: 0 0 var(--raum-4);
+  padding: 0;
+}
+
+.quellen li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--raum-1);
+  padding: var(--raum-3) 0;
+  border-top: 1px solid var(--linie-fein);
+}
+
+.herausgeber {
+  font-weight: 700;
+}

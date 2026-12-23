@@ -1,0 +1,5 @@
+route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
+r1,A,1,,0,e30613,FFFFFF
+r21a,A,21,,3,0069b9,FFFFFF
+r21b,B,21,,3,,
+r21x,C,21,,3,,

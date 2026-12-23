@@ -1,0 +1,58 @@
+.kennzeichen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  max-width: 9rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--rund);
+  background: var(--kennzeichen);
+  color: var(--kennzeichen-text);
+  font-family: var(--schrift-schmal);
+  font-weight: 700;
+  font-size: 1.125rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.klein {
+  min-width: 0;
+  padding: 0 0.3rem;
+  font-size: 0.875rem;
+  border-radius: 0.2rem;
+}
+
+/* Formen aus der Linienfarben-Sammlung; ohne Angabe bleibt das abgerundete Feld. Der Rand liegt innen, damit alle Signets gleich groß bleiben. */
+.kennzeichen {
+  box-shadow: inset 0 0 0 var(--kennzeichen-randbreite, 0.125rem) var(--kennzeichen-rand, transparent);
+}
+
+.rechteck {
+  border-radius: 0;
+}
+
+.pille {
+  border-radius: 999px;
+}
+
+.kreis {
+  border-radius: 999px;
+  min-width: 1.9em;
+}
+
+/* Spitze Enden und schräge Seiten: ausgeschnitten, deshalb ohne Rand. */
+.sechseck {
+  border-radius: 0;
+  padding-inline: 0.7em;
+  clip-path: polygon(0.45em 0, calc(100% - 0.45em) 0, 100% 50%, calc(100% - 0.45em) 100%, 0.45em 100%, 0 50%);
+  box-shadow: none;
+}
+
+.trapez {
+  border-radius: 0;
+  padding-inline: 0.7em;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.35em) 100%, 0.35em 100%);
+  box-shadow: none;
+}

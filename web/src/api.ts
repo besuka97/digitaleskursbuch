@@ -1,0 +1,113 @@
+import type { FahrtDetail, GesamtSeite, LinienSeite, Quellenangaben, Tabelle, Tagesgruppe, Uebersicht, VerkehrsmittelId } from '@kursbuch/shared';
+
+export class ApiFehler extends Error {
+  constructor(public meldung: string, public status: number) {
+    super(meldung);
+  }
+}
+
+/** Anfrage an die API; wirft ApiFehler, wenn der Server nicht erreichbar ist oder einen Fehler meldet. */
+export async function rufe(pfad: string, optionen?: RequestInit): Promise<Response> {
+  let antwort: Response;
+  try {
+    antwort = await fetch(pfad, optionen);
+  } catch (fehler) {
+    if (fehler instanceof DOMException && fehler.name === 'AbortError') throw fehler;
+    throw new ApiFehler('Der Server ist nicht erreichbar. Bitte später erneut versuchen.', 0);
+  }
+  if (!antwort.ok) {
+    let meldung = 'Die Daten konnten nicht geladen werden.';
+    try {
+      const k = (await antwort.json()) as { meldung?: string };
+      if (k.meldung) meldung = k.meldung;
+    } catch {
+      // Antwort ohne JSON: allgemeine Meldung bleibt
+    }
+    throw new ApiFehler(meldung, antwort.status);
+  }
+  return antwort;
+}
+
+/** Wie `rufe`, liest dazu die JSON-Daten der Antwort. */
+export async function hole<T>(pfad: string, optionen?: RequestInit): Promise<T> {
+  const antwort = await rufe(pfad, optionen);
+  try {
+    return (await antwort.json()) as T;
+  } catch (fehler) {
+    if (fehler instanceof DOMException && fehler.name === 'AbortError') throw fehler;
+    // z. B. eine HTML-Seite eines vorgeschalteten Servers statt der erwarteten Daten
+    throw new ApiFehler('Der Server hat unerwartet geantwortet. Bitte später erneut versuchen.', antwort.status);
+  }
+}
+
+const uebersichten = new Map<string, Promise<Uebersicht>>();
+/** Die Übersicht des ganzen Bestands, mit `land` (Kürzel aus der Adresse) die eines Landes. */
+export function ladeUebersicht(land?: string): Promise<Uebersicht> {
+  const k = land ?? '';
+  let u = uebersichten.get(k);
+  if (!u) {
+    u = hole<Uebersicht>(`/api/uebersicht${land ? `?land=${encodeURIComponent(land)}` : ''}`).catch((f) => {
+      uebersichten.delete(k);
+      throw f;
+    });
+    uebersichten.set(k, u);
+  }
+  return u;
+}
+
+/** Datenquellen und Lizenzen der Fahrplandaten. */
+export function ladeQuellen(): Promise<Quellenangaben> {
+  return hole<Quellenangaben>('/api/quellen');
+}
+
+export interface LinienFilter {
+  /** Kürzel aus der Adresse (`de`, `ohne`). */
+  land?: string;
+  verkehrsmittel?: VerkehrsmittelId;
+  unternehmen?: string;
+  suche?: string;
+  gruppe?: 'unternehmen';
+  seite?: number;
+}
+
+export function ladeLinien(f: LinienFilter, signal?: AbortSignal): Promise<LinienSeite> {
+  const p = new URLSearchParams();
+  if (f.land) p.set('land', f.land);
+  if (f.verkehrsmittel) p.set('verkehrsmittel', f.verkehrsmittel);
+  if (f.unternehmen) p.set('unternehmen', f.unternehmen);
+  if (f.suche) p.set('suche', f.suche);
+  if (f.gruppe) p.set('gruppe', f.gruppe);
+  if (f.seite) p.set('seite', String(f.seite));
+  return hole<LinienSeite>(`/api/linien?${p}`, { signal });
+}
+
+export interface GesamtFilter {
+  land?: string;
+  art?: 'familie' | 'strecke';
+  suche?: string;
+  seite?: number;
+}
+
+export function ladeGesamt(f: GesamtFilter, signal?: AbortSignal): Promise<GesamtSeite> {
+  const p = new URLSearchParams();
+  if (f.land) p.set('land', f.land);
+  if (f.art) p.set('art', f.art);
+  if (f.suche) p.set('suche', f.suche);
+  if (f.seite) p.set('seite', String(f.seite));
+  return hole<GesamtSeite>(`/api/gesamt?${p}`, { signal });
+}
+
+/** `alleZeilen`: auch Zeilen, an denen an diesen Tagen keine Fahrt hält; so haben alle Tage dieselben Zeilen. */
+export function ladeTabelle(id: string, tage: string, betrieb: boolean, vergangen: boolean, signal?: AbortSignal, alleZeilen = false): Promise<Tabelle> {
+  const mehr = `${betrieb ? '&betrieb=1' : ''}${vergangen ? '&vergangen=1' : ''}${alleZeilen ? '&zeilen=alle' : ''}`;
+  return hole<Tabelle>(`/api/tabelle/${encodeURIComponent(id)}?tage=${encodeURIComponent(tage)}${mehr}`, { signal });
+}
+
+/** Eine einzelne Fahrt auf ganzer Länge, siehe `TabellenSpalte.fahrten`. */
+export function ladeFahrt(id: string, signal?: AbortSignal): Promise<FahrtDetail> {
+  return hole<FahrtDetail>(`/api/fahrt?id=${encodeURIComponent(id)}`, { signal });
+}
+
+export function ladeTagesgruppen(id: string, vergangen: boolean): Promise<Tagesgruppe[]> {
+  return hole<Tagesgruppe[]>(`/api/tagesgruppen/${encodeURIComponent(id)}${vergangen ? '?vergangen=1' : ''}`);
+}

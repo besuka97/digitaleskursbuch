@@ -1,0 +1,9 @@
+{
+  "name": "Baden-Württemberg",
+  "zeitraeume": [
+    { "name": "Weihnachtsferien", "von": "2026-12-23", "bis": "2027-01-09" },
+    { "name": "Fastnachtsferien", "von": "2027-02-08", "bis": "2027-02-12" },
+    { "name": "Osterferien", "von": "2027-03-30", "bis": "2027-04-03" },
+    { "name": "Pfingstferien", "von": "2027-05-18", "bis": "2027-05-29" }
+  ]
+}

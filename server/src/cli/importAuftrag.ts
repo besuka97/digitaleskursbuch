@@ -1,0 +1,37 @@
+/**
+ * Importprozess der Verwaltung: bekommt den Auftrag als Nachricht vom Server, importiert die Feeds,
+ * erzeugt die Vorlagen und meldet den Fortschritt zurück. Nicht für den Aufruf von Hand; dafür gibt es `npm run import`.
+ */
+import { oeffneDb } from '../gtfs/db.js';
+import { importiereGtfs } from '../gtfs/importieren.js';
+import type { ImportAuftrag, ImportNachricht } from '../import/auftrag.js';
+import { erzeugeVorlagen } from '../vorlagen/generator.js';
+
+const sende = (n: ImportNachricht, danach?: () => void) => process.send!(n, undefined, undefined, () => danach?.());
+
+if (!process.send) {
+  console.error('Dieses Skript startet der Server selbst. Von Hand: npm run import -- <Quelle>');
+  process.exit(1);
+}
+
+process.once('message', (auftrag: ImportAuftrag) => {
+  const melde = (t: string) => sende({ melde: t });
+  (async () => {
+    await importiereGtfs({ quelle: [], feeds: auftrag.feeds, zielDb: auftrag.dbPfad, fortschritt: melde });
+    sende({ phase: 'vorlagen' });
+    melde(auftrag.optionen.vorlagen === 'alle' ? 'Erzeuge alle Vorlagen neu …' : 'Erzeuge fehlende Vorlagen …');
+    const db = oeffneDb(auftrag.dbPfad);
+    try {
+      const e = erzeugeVorlagen(db, auftrag.vorlagenOrdner, { force: auftrag.optionen.vorlagen === 'alle', nurLinien: auftrag.optionen.nurLinien, fortschritt: melde });
+      melde(
+        `Vorlagen geschrieben: ${e.geschrieben}, vorhandene belassen: ${e.uebersprungen}` +
+          (e.bearbeitet > 0 ? ` (davon ${e.bearbeitet} in der Verwaltung bearbeitet und deshalb nicht überschrieben)` : ''),
+      );
+    } finally {
+      db.close();
+    }
+  })().then(
+    () => sende({ fertig: true }, () => process.exit(0)),
+    (fehler: unknown) => sende({ fehler: fehler instanceof Error ? fehler.message : String(fehler) }, () => process.exit(1)),
+  );
+});

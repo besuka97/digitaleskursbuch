@@ -1,0 +1,15 @@
+route_id,service_id,trip_id,trip_headsign,direction_id
+r1,wt,t0800,Endstation,0
+r1,wt,t0810,Endstation,0
+r1,wt,t0820,Kronenplatz,0
+r1,wt,t0830,Endstation,0
+r1,fr,t0830fr,Endstation,0
+r1,hl,hl0900,Endstation,0
+r1,sa,sa1000,Endstation,0
+r1,so,so1100,Endstation,0
+r1,wt,nacht,Endstation,0
+r1,wt,r0900,Hauptbahnhof,1
+r21a,wt,b21a,Gartenstadt,0
+r21a,wt,b21ar,Kronenplatz,1
+r21b,wt,b21b,Friedhof,0
+r21x,wt,x1,Ypsilonplatz,0

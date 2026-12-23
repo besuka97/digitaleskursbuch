@@ -1,0 +1,6 @@
+.legende {
+  margin: var(--raum-2) 0 0;
+  font-size: 0.8125rem;
+  color: var(--tinte-leise);
+  max-width: 70ch;
+}

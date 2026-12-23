@@ -1,0 +1,178 @@
+import { readFileSync } from 'node:fs';
+import { VERKEHRSMITTEL, type ExportRouteSection, type FahrplantabelleTimetablePersisted, type KursbuchZusatz, type VorlagenArt, type VorlagenDatei } from '@kursbuch/shared';
+
+const ARTEN: VorlagenArt[] = ['linie', 'familie', 'strecke'];
+
+function istObjekt(x: unknown): x is Record<string, unknown> {
+  return typeof x === 'object' && x !== null && !Array.isArray(x);
+}
+
+/** Prüft den Zusatzblock; falsche Typen würden sonst erst beim Tabellenabruf auffallen. */
+function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
+  if (roh === undefined || roh === null) return undefined;
+  if (!istObjekt(roh)) throw new Error('"kursbuch" ist kein Objekt');
+  const text = (feld: string): string | undefined => {
+    const w = roh[feld];
+    if (w === undefined || w === null) return undefined;
+    if (typeof w !== 'string') throw new Error(`"kursbuch.${feld}" ist kein Text`);
+    return w;
+  };
+  const verkehrsmittel = VERKEHRSMITTEL.find((v) => v.id === roh.verkehrsmittel)?.id;
+  if (roh.verkehrsmittel !== undefined && roh.verkehrsmittel !== null && !verkehrsmittel) {
+    throw new Error(`"kursbuch.verkehrsmittel" ist unbekannt (erlaubt: ${VERKEHRSMITTEL.map((v) => v.id).join(', ')})`);
+  }
+  const liste = (feld: string): string[] | undefined => {
+    const w = roh[feld];
+    if (w === undefined || w === null) return undefined;
+    if (!Array.isArray(w) || w.some((r) => typeof r !== 'string')) throw new Error(`"kursbuch.${feld}" ist keine Liste von Texten`);
+    return w as string[];
+  };
+  const wahr = (feld: string): boolean | undefined => {
+    const w = roh[feld];
+    if (w === undefined || w === null) return undefined;
+    if (typeof w !== 'boolean') throw new Error(`"kursbuch.${feld}" ist weder true noch false`);
+    return w;
+  };
+  const minuten = (feld: string): number | undefined => {
+    const w = roh[feld];
+    if (w === undefined || w === null) return undefined;
+    if (typeof w !== 'number' || !Number.isFinite(w) || w < 0 || w > 120) throw new Error(`"kursbuch.${feld}" ist keine Zahl von 0 bis 120`);
+    return w;
+  };
+  const routeIds = liste('routeIds');
+  const art = roh.art === undefined || roh.art === null ? undefined : ARTEN.find((a) => a === roh.art);
+  if (roh.art !== undefined && roh.art !== null && !art) throw new Error(`"kursbuch.art" ist unbekannt (erlaubt: ${ARTEN.join(', ')})`);
+  return {
+    art,
+    linien: liste('linien'),
+    verkehrsmittel,
+    unternehmen: text('unternehmen'),
+    linienFarbe: text('linienFarbe'),
+    linienTextfarbe: text('linienTextfarbe'),
+    routeIds,
+    nurSchneller: liste('nurSchneller'),
+    schnellerToleranz: minuten('schnellerToleranz'),
+    gegenrichtungId: text('gegenrichtungId'),
+    linie: text('linie'),
+    bearbeitet: wahr('bearbeitet'),
+  };
+}
+
+/**
+ * Liest eine Vorlagendatei. Akzeptiert das eigene Format, FaspuleWeb-Dateien
+ * (`{ schemaVersion: 1, timetable }`) und eine nackte `timetable`.
+ * Wirft mit verständlicher Meldung, wenn die Datei unbrauchbar ist.
+ */
+export function leseVorlagenDatei(pfad: string): VorlagenDatei {
+  let roh: unknown;
+  try {
+    roh = JSON.parse(readFileSync(pfad, 'utf8'));
+  } catch (fehler) {
+    throw new Error(`kein gültiges JSON (${fehler instanceof Error ? fehler.message : fehler})`);
+  }
+  return pruefeVorlage(roh);
+}
+
+/** Grenzen für Vorlagen, die über die Oberfläche kommen. */
+export const VORLAGE_HOECHSTENS = { bytes: 256 * 1024, zeilen: 400, abschnitte: 40, gruppen: 26, halteJeZeile: 12, zeilenname: 80 };
+
+/** Meldung, wenn die Vorlage zu groß für Editor und offene Routen ist, sonst null. */
+export function pruefeGroesse(datei: VorlagenDatei): string | null {
+  const abschnitte = datei.timetable.routeSections;
+  if (abschnitte.length > VORLAGE_HOECHSTENS.abschnitte) return `Die Vorlage hat mehr als ${VORLAGE_HOECHSTENS.abschnitte} Abschnitte.`;
+  const zeilen = abschnitte.reduce((n, a) => n + a.rows.length, 0);
+  if (zeilen > VORLAGE_HOECHSTENS.zeilen) return `Die Vorlage hat mehr als ${VORLAGE_HOECHSTENS.zeilen} Zeilen.`;
+  // Jede Gruppe kostet Rechenzeit je Fahrt: nur die Nummern, die der Editor vergibt (A bis Z).
+  const gruppenOk = (n: number) => Number.isInteger(n) && n >= 1 && n <= VORLAGE_HOECHSTENS.gruppen;
+  for (const a of abschnitte) {
+    for (const z of a.rows) {
+      const g = (z as { requiredInGroups?: number[] | null }).requiredInGroups;
+      if (g && (g.length > VORLAGE_HOECHSTENS.gruppen || !g.every(gruppenOk))) {
+        return `Bedienungsgruppen müssen Nummern von 1 bis ${VORLAGE_HOECHSTENS.gruppen} sein.`;
+      }
+      // Jeder weitere Halt einer Zeile kostet Rechenzeit je Fahrt.
+      const zeile = z as { stops?: string[] | null; label?: string | null };
+      if ((zeile.stops?.length ?? 0) > VORLAGE_HOECHSTENS.halteJeZeile) return `Eine Zeile kann höchstens ${VORLAGE_HOECHSTENS.halteJeZeile} Halte zusammenfassen.`;
+      if ((zeile.label?.length ?? 0) > VORLAGE_HOECHSTENS.zeilenname) return `Der Name einer Zeile darf höchstens ${VORLAGE_HOECHSTENS.zeilenname} Zeichen haben.`;
+    }
+  }
+  return null;
+}
+
+/** Trägt die Datei das Merkmal, dass sie in der Verwaltung bearbeitet wurde? Unlesbar gilt als nein. */
+export function istBearbeitet(pfad: string): boolean {
+  try {
+    const roh = JSON.parse(readFileSync(pfad, 'utf8')) as { kursbuch?: { bearbeitet?: unknown } } | null;
+    return roh?.kursbuch?.bearbeitet === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Prüft eine schon gelesene Vorlage und liefert sie in fester Form. `roh` bleibt unverändert.
+ * Wirft mit verständlicher Meldung, wenn sie unbrauchbar ist.
+ */
+export function pruefeVorlage(roh: unknown): VorlagenDatei {
+  if (!istObjekt(roh)) throw new Error('kein JSON-Objekt');
+  const t = istObjekt(roh.timetable) ? roh.timetable : Array.isArray(roh.routeSections) ? roh : null;
+  if (!t) throw new Error('"timetable" fehlt');
+  if (!Array.isArray(t.routeSections)) throw new Error('"routeSections" fehlt');
+
+  const abschnitte: ExportRouteSection[] = t.routeSections.map((a: unknown, i: number) => {
+    if (!istObjekt(a) || !Array.isArray(a.rows)) throw new Error(`Abschnitt ${i + 1} hat keine Zeilen`);
+    for (const z of a.rows) {
+      if (!istObjekt(z) || (z.kind !== 'station' && z.kind !== 'property')) throw new Error(`Abschnitt ${i + 1}: unbekannte Zeilenart`);
+      if (z.kind === 'station' && (typeof z.stopRef !== 'string' || z.stopRef === '')) {
+        throw new Error(`Abschnitt ${i + 1}: Haltzeile ohne stopRef`);
+      }
+      if (z.kind === 'station') {
+        const g = z.requiredInGroups;
+        if (g !== undefined && g !== null && (!Array.isArray(g) || g.some((n) => typeof n !== 'number'))) {
+          throw new Error(`Abschnitt ${i + 1}: "requiredInGroups" ist keine Liste von Zahlen`);
+        }
+        const leerOderText = (wert: unknown) => wert === undefined || wert === null || typeof wert === 'string';
+        if (!leerOderText(z.label)) throw new Error(`Abschnitt ${i + 1}: "label" ist kein Text`);
+        if (!leerOderText(z.basePlatform)) throw new Error(`Abschnitt ${i + 1}: "basePlatform" ist kein Text`);
+        const s = z.stops;
+        if (s !== undefined && s !== null && (!Array.isArray(s) || s.some((ref) => typeof ref !== 'string' || ref === ''))) {
+          throw new Error(`Abschnitt ${i + 1}: "stops" ist keine Liste von Haltkennungen`);
+        }
+      }
+    }
+    return {
+      id: String(a.id ?? i),
+      name: String(a.name ?? ''),
+      indentationLevel: Number(a.indentationLevel) || 0,
+      // Ohne stationId steht jede Zeile für ihren eigenen Halt.
+      rows: (a.rows as Record<string, unknown>[]).map((z) =>
+        z.kind === 'station' && (typeof z.stationId !== 'string' || z.stationId === '') ? { ...z, stationId: z.stopRef } : z,
+      ) as unknown as ExportRouteSection['rows'],
+    };
+  });
+
+  const timetable: FahrplantabelleTimetablePersisted = {
+    id: String(t.id ?? ''),
+    identifier: String(t.identifier ?? ''),
+    title: String(t.title ?? ''),
+    direction: String(t.direction ?? ''),
+    lineFilterMode: t.lineFilterMode === 'negative' ? 'negative' : 'positive',
+    linePrimaryText: String(t.linePrimaryText ?? ''),
+    lineHardExcludeText: String(t.lineHardExcludeText ?? ''),
+    includedRouteTypes: Array.isArray(t.includedRouteTypes) ? t.includedRouteTypes.map(String) : [],
+    includeFullRoute: t.includeFullRoute === true,
+    includeTripHeadsignAsTrainName: t.includeTripHeadsignAsTrainName === true,
+    routeSections: abschnitte,
+  };
+  return {
+    schemaVersion: 1,
+    savedAt: String(roh.savedAt ?? ''),
+    timetable,
+    kursbuch: leseZusatz(roh.kursbuch),
+  };
+}
+
+/** Kommagetrennte Liste aus dem Linienfilter. */
+export function linienListe(text: string): string[] {
+  return text.split(',').map((s) => s.trim()).filter(Boolean);
+}

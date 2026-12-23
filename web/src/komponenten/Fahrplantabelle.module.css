@@ -1,0 +1,416 @@
+.block {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.rahmen {
+  /* Bezugsrahmen für die unsichtbaren Vorlesetexte, sonst verbreitern sie die Seite */
+  position: relative;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  background: var(--papier);
+  border-top: 1px solid var(--linie-fein);
+  overscroll-behavior: contain;
+  /* Die fortlaufende Ansicht hält ihren Ausschnitt selbst fest; der Browser soll nicht zusätzlich nachrücken. */
+  overflow-anchor: none;
+}
+
+.tabelle {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--schrift-schmal);
+  font-variant-numeric: tabular-nums;
+  /* Alle Maße der Tabelle hängen an dieser Größe (em), damit die Schriftgröße-Wahl alles mitzieht. */
+  font-size: calc(1rem * var(--schrift, 1));
+  line-height: 1.2;
+}
+
+/* Der ganze Kopf bleibt beim senkrechten Verschieben stehen, auch mit der Zeile „Linie“. */
+.tabelle thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.ecke,
+.kopf,
+.linie {
+  background: var(--papier);
+  vertical-align: bottom;
+  font-weight: 400;
+}
+
+.tabelle thead tr:last-child > * {
+  border-bottom: 2px solid var(--tinte);
+}
+
+.ecke {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+  padding: var(--raum-1) var(--raum-3);
+  font-size: 0.8125em;
+  color: var(--tinte-leise);
+  border-right: 1px solid var(--linie-fein);
+}
+
+.kopf {
+  min-width: 3.1em;
+  padding: var(--raum-1) 0.3em var(--raum-1);
+  text-align: center;
+}
+
+.kopfKnopf {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tinte-leise);
+  font: inherit;
+  font-size: 0.8em;
+  font-style: italic;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.kopfKnopf:hover,
+.kopfKnopf:focus-visible {
+  color: var(--fokus);
+}
+
+.kopfInfo {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.2em;
+  min-height: 1.1em;
+}
+
+.linie {
+  padding: 0.15em 0.3em 0.3em;
+  text-align: center;
+}
+
+.signet {
+  display: inline-block;
+  max-width: 4.5em;
+  padding: 0 0.3em;
+  border-radius: 0.2em;
+  background: var(--kennzeichen);
+  color: var(--kennzeichen-text);
+  font-weight: 700;
+  font-size: 0.8125em;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.marke {
+  font-size: 0.75em;
+  font-weight: 700;
+  padding: 0 0.2em;
+  border: 1px solid var(--tinte-leise);
+  border-radius: 0.2em;
+  line-height: 1.2;
+}
+
+.halt {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: min(42vw, 17em);
+  min-width: min(42vw, 17em);
+  max-width: min(42vw, 17em);
+  padding: 0.3em var(--raum-3);
+  text-align: left;
+  font-weight: 500;
+  background: var(--papier);
+  border-right: 1px solid var(--linie-fein);
+  white-space: nowrap;
+}
+
+.haltName {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.anAb {
+  margin-left: var(--raum-2);
+  font-size: 0.75em;
+  font-weight: 400;
+  color: var(--tinte-leise);
+}
+
+.zelle {
+  padding: 0.3em 0.3em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Zeichen eines Hinweises zu diesem Halt, vor der Zeit. */
+.zellenHinweis {
+  font-size: 0.65em;
+  font-weight: 700;
+  margin-right: 0.15em;
+  color: var(--tinte-leise);
+}
+
+/* Steig neben der Zeit, wenn die Fahrt nicht am Regelhalt der Zeile hält */
+.zellenSteig {
+  font-size: 0.65em;
+  font-weight: 700;
+  margin-left: 0.2em;
+  color: var(--tinte-leise);
+}
+
+.durch {
+  color: var(--tinte-leise);
+  text-align: center;
+}
+
+tbody tr:nth-child(even) .halt,
+tbody tr:nth-child(even) .zelle {
+  background: var(--zebra);
+}
+
+.neueStunde {
+  border-left: 1px solid var(--linie-fein);
+}
+
+/* ---- Fortlaufende Ansicht: mehrere Tage hintereinander ---- */
+
+/* Datumsgrenze: senkrecht vor der ersten Fahrt des Tages, waagrecht in einer Fahrt, die über Mitternacht fährt. */
+.neuerTag {
+  border-left: 2px solid var(--tinte);
+}
+
+.tagesgrenze {
+  border-top: 2px solid var(--tinte);
+}
+
+.datum {
+  padding: var(--raum-1) 0.4em 0;
+  background: var(--papier);
+  text-align: left;
+  font-size: 0.8125em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Das Datum bleibt neben der Haltestellenspalte stehen, solange sein Tag zu sehen ist. */
+.datum span {
+  position: sticky;
+  /* Breite der Haltestellenspalte; deren em gilt in der Tabellenschrift, hier ist die Schrift kleiner. */
+  left: calc(min(42vw, 17em / 0.8125) + 0.4em);
+  display: inline-block;
+}
+
+.keinVerkehr {
+  min-width: 2.4em;
+  background: var(--papier);
+  color: var(--tinte-leise);
+  font-size: 0.8125em;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.keinVerkehr span {
+  writing-mode: vertical-rl;
+}
+
+/* Tabelle und Randspalten nebeneinander; so breit wie ihr Inhalt, damit der Kopf beim Verschieben mitläuft. */
+.band {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+}
+
+/* Die Tabelle behält ihre eigene Höhe; nur die Randspalten reichen über die ganze Höhe des Rahmens. */
+.band > .tabelle {
+  align-self: flex-start;
+}
+
+.rand {
+  flex: none;
+  width: 9rem;
+  border-inline: 1px solid var(--linie-fein);
+  color: var(--tinte-leise);
+  font-size: 0.875rem;
+}
+
+.randInhalt {
+  position: sticky;
+  top: 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--raum-2);
+  padding: var(--raum-3);
+}
+
+.randInhalt button {
+  padding: var(--raum-2);
+  border: 1px solid var(--tinte);
+  border-radius: var(--rund);
+  background: none;
+  color: var(--tinte);
+  font: inherit;
+  cursor: pointer;
+}
+
+.trennlinie .halt,
+.trennlinie .zelle {
+  border-bottom: 1px solid var(--tinte-leise);
+}
+
+/* Zeilen über und unter den Halten: Zugnummer, kommt von, weiter nach */
+tbody .zusatz:nth-child(n) .halt,
+tbody .zusatz:nth-child(n) .zelle {
+  font-size: 0.8125em;
+  font-weight: 400;
+  color: var(--tinte-leise);
+  background: var(--papier);
+}
+
+.zusatzOben .halt,
+.zusatzOben .zelle {
+  border-bottom: 1px solid var(--tinte-leise);
+}
+
+.zusatzUnten .halt,
+.zusatzUnten .zelle {
+  border-top: 1px solid var(--tinte-leise);
+}
+
+.unsichtbar {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Mehrere Marken einer Zelle (Ort und Linienwechsel) stehen untereinander. */
+.marken {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15em;
+  padding: 0.15em 0;
+}
+
+/* Sofort-Erklärung unter der Maus; fest zum Fenster, damit der Rollrahmen sie nicht abschneidet. */
+.tipp {
+  position: fixed;
+  z-index: 20;
+  left: 0;
+  top: 0;
+  max-width: min(22rem, calc(100vw - 12px));
+  padding: var(--raum-1) var(--raum-2);
+  border-radius: 0.25rem;
+  background: var(--tinte);
+  color: var(--papier);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+/* Als Start oder Ziel gewählte Haltestelle: Balken am linken Rand, der beim Verschieben stehen bleibt. */
+.gewaehlt .halt {
+  box-shadow: inset 0.3em 0 0 var(--gelb);
+  font-weight: 700;
+}
+
+.wahlMarke {
+  margin-left: var(--raum-2);
+  padding: 0 0.3em;
+  border-radius: 0.2em;
+  background: var(--gelb);
+  color: var(--gelb-tinte);
+  font-size: 0.75em;
+  font-weight: 700;
+}
+
+.halt:focus-visible {
+  outline: 2px solid var(--fokus);
+  outline-offset: -2px;
+}
+
+.menue {
+  position: fixed;
+  z-index: 30;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 11rem;
+  padding: var(--raum-1) 0;
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: var(--papier);
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 25%);
+}
+
+.menue button {
+  padding: var(--raum-2) var(--raum-3);
+  border: 0;
+  background: none;
+  color: var(--tinte);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menue button:hover,
+.menue button:focus-visible {
+  background: var(--zebra);
+  outline: none;
+}
+
+/* Formen aus der Linienfarben-Sammlung; ohne Angabe bleibt das abgerundete Feld. Der Rand liegt innen, damit alle Signets gleich groß bleiben. */
+.signet {
+  box-shadow: inset 0 0 0 var(--kennzeichen-randbreite, 0.125rem) var(--kennzeichen-rand, transparent);
+}
+
+.rechteck {
+  border-radius: 0;
+}
+
+.pille {
+  border-radius: 999px;
+}
+
+.kreis {
+  border-radius: 999px;
+  min-width: 1.5em;
+}
+
+/* Spitze Enden und schräge Seiten: ausgeschnitten, deshalb ohne Rand. */
+.sechseck {
+  border-radius: 0;
+  padding-inline: 0.6em;
+  clip-path: polygon(0.45em 0, calc(100% - 0.45em) 0, 100% 50%, calc(100% - 0.45em) 100%, 0.45em 100%, 0 50%);
+  box-shadow: none;
+}
+
+.trapez {
+  border-radius: 0;
+  padding-inline: 0.6em;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.35em) 100%, 0.35em 100%);
+  box-shadow: none;
+}
+
+.signet.kreis {
+  text-align: center;
+}

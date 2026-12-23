@@ -1,0 +1,24 @@
+// Entwicklerwerkzeug: zeigt eine Tabelle als Text.  Aufruf: npx tsx server/src/cli/zeig.ts <vorlageId> <tage> [abSpalte] [anzahl]
+import { join } from 'node:path';
+import { parseTagesauswahl, type Tabelle, type Zelle } from '@kursbuch/shared';
+import { oeffneDb } from '../gtfs/db.js';
+import { heuteIso } from '../kalender/datum.js';
+import { oeffneSchulferien } from '../kalender/schulferien.js';
+import { erstelleTabellenDienst } from '../tabelle/tabelleBauen.js';
+import { oeffneVerzeichnis } from '../vorlagen/verzeichnis.js';
+const daten = process.env.DATA_DIR ?? 'data';
+const db = oeffneDb(join(daten, 'gtfs.sqlite'));
+const v = oeffneVerzeichnis(join(daten, 'vorlagen'), db, console.log);
+const d = erstelleTabellenDienst({ db, verzeichnis: v, feiertagsGebiet: 'BW', heute: heuteIso, schulferien: oeffneSchulferien(daten, console.log), protokoll: console.log });
+const [id, tage, ab = '0', n = '12'] = process.argv.slice(2);
+const t = d.tabelle(id, parseTagesauswahl(tage)!) as Tabelle;
+const f = (z: Zelle) => (z === null ? '' : typeof z === 'string' ? z : `${Math.floor(z / 3600) % 24}:${String(Math.floor(z / 60) % 60).padStart(2, '0')}`);
+console.log(t.vorlage.titel, '|', t.tage, '| Spalten', t.spalten.length, '| Sondertage', t.sondertage.join(','));
+const sp = t.spalten.slice(Number(ab), Number(ab) + Number(n));
+console.log(''.padEnd(28) + sp.map((s) => (s.linie + (s.fussnote ?? '')).padStart(6)).join(''));
+t.zeilen.forEach((z, i) => console.log(z.name.slice(0, 27).padEnd(28) + sp.map((s) => f(s.zellen[i]).padStart(6)).join('')));
+console.log(sp.map((s) => `${s.von ?? ''}>${s.nach ?? ''}`).join(' ; '));
+for (const fn of t.fussnoten) console.log(fn.zeichen, '=', fn.text);
+const g = d.tagesgruppen(id);
+if (Array.isArray(g)) console.log('Gruppen:', g.length, g.slice(0, 8).map((x) => `${x.anzahl}× ${x.text}`).join(' || '));
+v.schliessen();

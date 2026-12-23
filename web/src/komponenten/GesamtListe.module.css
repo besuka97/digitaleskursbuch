@@ -1,0 +1,41 @@
+.liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  column-gap: var(--raum-6);
+}
+
+.eintrag {
+  display: flex;
+  flex-direction: column;
+  gap: var(--raum-1);
+  min-height: 3.25rem;
+  padding: var(--raum-2) var(--raum-1);
+  border-bottom: 1px solid var(--linie-fein);
+  text-decoration: none;
+}
+
+.eintrag:hover .strecke {
+  text-decoration: underline;
+}
+
+.strecke {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zeile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-2);
+}
+
+.art {
+  font-size: 0.8125rem;
+  color: var(--tinte-leise);
+}

@@ -1,0 +1,58 @@
+import { lazy, Suspense } from 'react';
+import { Route, Routes } from 'react-router';
+import { Start } from './seiten/Start';
+import { Linien } from './seiten/Linien';
+import { Gesamt } from './seiten/Gesamt';
+import { Lizenzen } from './seiten/Lizenzen';
+import { TabelleSeite } from './seiten/TabelleSeite';
+import { Hinweis } from './komponenten/Hinweis';
+import { Kopf } from './komponenten/Kopf';
+import { useScrollMerker } from './scrollmerker';
+
+// Eigener Chunk: Fahrgäste laden die Verwaltung nicht mit.
+const AdminBereich = lazy(() => import('./admin/AdminBereich'));
+// Eigener Chunk: Wer nur Fahrpläne liest, lädt den Editor nicht mit.
+const EigeneBereich = lazy(() => import('./eigene/EigeneBereich'));
+
+export function App() {
+  useScrollMerker();
+  return (
+    <Routes>
+      <Route path="/" element={<Start />} />
+      <Route path="/v/:verkehrsmittel" element={<Linien />} />
+      <Route path="/u/:unternehmen" element={<Linien />} />
+      <Route path="/gesamt" element={<Gesamt />} />
+      <Route path="/l/:land" element={<Start />} />
+      <Route path="/l/:land/v/:verkehrsmittel" element={<Linien />} />
+      <Route path="/l/:land/u/:unternehmen" element={<Linien />} />
+      <Route path="/l/:land/gesamt" element={<Gesamt />} />
+      <Route path="/tabelle/:vorlageId" element={<TabelleSeite />} />
+      <Route path="/lizenzen" element={<Lizenzen />} />
+      <Route
+        path="/admin/*"
+        element={
+          <Suspense fallback={null}>
+            <AdminBereich />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/eigene/*"
+        element={
+          <Suspense fallback={null}>
+            <EigeneBereich />
+          </Suspense>
+        }
+      />
+      <Route
+        path="*"
+        element={
+          <>
+            <Kopf />
+            <Hinweis titel="Diese Seite gibt es nicht." zurStartseite />
+          </>
+        }
+      />
+    </Routes>
+  );
+}

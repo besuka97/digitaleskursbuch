@@ -1,0 +1,73 @@
+import { join } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { erstelleMeldungen } from '../admin/meldungen.js';
+import { erstelleZugang } from '../admin/zugang.js';
+import { sammleZustand } from '../admin/zustand.js';
+import { baueApp } from '../api/app.js';
+import { oeffneRegeln } from '../kalender/regeln.js';
+import { erstelleTabellenDienst } from '../tabelle/tabelleBauen.js';
+import { erzeugeVorlagen } from '../vorlagen/generator.js';
+import { oeffneVerzeichnis } from '../vorlagen/verzeichnis.js';
+import { importiereMinifeed, tmpOrdner } from './minifeed.js';
+
+export const ADMIN_TEST_PASSWORT = 'sehr-geheim-123';
+
+export interface AdminAppOptionen {
+  jetzt?: () => number;
+  /** Wartezeit der Drossel; Vorgabe: gar nicht warten. */
+  warte?: (ms: number) => Promise<void>;
+  proxyVertrauen?: boolean;
+  melde?: (t: string) => void;
+  /** Wie eine Installation ohne ADMIN_PASSWORT. */
+  ohnePasswort?: boolean;
+  eigeneTabellen?: { an: boolean; fahrtenGrenze: number; zeitGrenzeMs?: number };
+  /** Kleine Seiten, um das Nachladen der Listen zu prüfen. */
+  seitenGroesse?: number;
+}
+
+export type AdminAppFabrik = ((o?: AdminAppOptionen) => FastifyInstance) & {
+  /** Temporäre Ablage der Vorlagen und der Sperrliste, von allen Apps der Fabrik geteilt. */
+  vorlagenOrdner: string;
+  sperrlistePfad: string;
+};
+
+/**
+ * Importiert den Minifeed einmal und liefert eine Fabrik für Apps mit Verwaltung.
+ * Jede App bekommt einen eigenen Zugang, damit sich Tests nicht gegenseitig ausbremsen.
+ */
+export async function bereiteAdminAppVor(): Promise<AdminAppFabrik> {
+  const db = await importiereMinifeed();
+  const ordner = tmpOrdner();
+  erzeugeVorlagen(db, ordner, { force: false });
+  const sperrlistePfad = join(tmpOrdner(), 'vorlagen-gesperrt.json');
+  const verzeichnis = oeffneVerzeichnis(ordner, db, () => {}, undefined, sperrlistePfad);
+  const erzeuge = () => {
+    const ergebnis = erzeugeVorlagen(db, ordner, { force: false });
+    verzeichnis.neuEinlesen();
+    return ergebnis;
+  };
+  const dienst = erstelleTabellenDienst({ db, verzeichnis, feiertagsGebiet: 'DE', heute: () => '2026-12-21', protokoll: () => {} });
+  const schulferien = () => ({ stand: 0, quelle: null, tage: new Set<string>() });
+  const regeln = oeffneRegeln({ ordner: null, feiertagsGebiet: 'DE', schulferien, feedVon: '2026-12-21', feedBis: '2027-12-31', protokoll: () => {} });
+  const zustand = () =>
+    sammleZustand({
+      db, dbPfad: db.name, verzeichnis, regeln, schulferien, meldungen: erstelleMeldungen({ ausgabe: () => {} }),
+      einstellungen: { feiertage: 'DE', kalenderregeln: 'aus', gtfsUrl: null, datenOrdner: ordner, port: 3000, proxyVertrauen: false },
+      version: '0.0.0', gestartetAm: '2026-12-21T00:00:00.000Z',
+    });
+  const neueApp = (o: AdminAppOptionen = {}) =>
+    baueApp({
+      db, verzeichnis, dienst,
+      proxyVertrauen: o.proxyVertrauen,
+      eigeneTabellen: o.eigeneTabellen,
+      seitenGroesse: o.seitenGroesse,
+      admin: {
+        zugang: o.ohnePasswort ? null : erstelleZugang({ passwort: ADMIN_TEST_PASSWORT, jetzt: o.jetzt, warte: o.warte ?? (async () => {}) }),
+        melde: o.melde ?? (() => {}),
+        zustand,
+        verzeichnis,
+        erzeuge,
+      },
+    });
+  return Object.assign(neueApp, { vorlagenOrdner: ordner, sperrlistePfad });
+}

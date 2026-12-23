@@ -1,0 +1,73 @@
+.kopf {
+  background: var(--gelb);
+  color: var(--gelb-tinte);
+}
+
+.innen {
+  max-width: var(--breite);
+  margin: 0 auto;
+  padding: var(--raum-2) var(--raum-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-2) var(--raum-4);
+}
+
+.marke {
+  font-family: var(--schrift-schmal);
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  display: inline-block;
+  padding: var(--raum-1) 0;
+}
+
+.marke:hover {
+  text-decoration: underline;
+}
+
+.suche {
+  flex: 1 1 14rem;
+  max-width: 32rem;
+}
+
+.feld {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: var(--raum-1) var(--raum-3);
+  font: inherit;
+  border: 2px solid var(--gelb-tinte);
+  border-radius: var(--rund);
+  background: #ffffff;
+  color: #14233b;
+}
+
+.feld::placeholder {
+  color: #6b7587;
+}
+
+@media (max-width: 30rem) {
+  .suche {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+.land {
+  margin-left: auto;
+  max-width: 12rem;
+  min-height: 2.25rem;
+  padding: 0 var(--raum-2);
+  font: inherit;
+  font-size: 0.9375rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: var(--rund);
+}
+
+.darunter {
+  flex-basis: 100%;
+}

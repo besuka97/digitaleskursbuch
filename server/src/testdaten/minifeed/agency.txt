@@ -1,0 +1,4 @@
+agency_id,agency_name,agency_url,agency_timezone
+A,Verkehrsbetriebe A,https://example.org,Europe/Berlin
+B,Taxi B,https://example.org,Europe/Berlin
+C,Busbetrieb C,https://example.org,Europe/Berlin

@@ -1,0 +1,611 @@
+// Gemeinsame Typen von Server und Oberfläche.
+
+export type VerkehrsmittelId =
+  | 'fernverkehr'
+  | 'regionalverkehr'
+  | 'sbahn'
+  | 'ubahn'
+  | 'tram'
+  | 'bus'
+  | 'rufbus'
+  | 'faehre'
+  | 'seilbahn'
+  | 'sonstige';
+
+export const VERKEHRSMITTEL: { id: VerkehrsmittelId; name: string }[] = [
+  { id: 'fernverkehr', name: 'Fernverkehr' },
+  { id: 'regionalverkehr', name: 'Regionalverkehr' },
+  { id: 'sbahn', name: 'S-Bahn' },
+  { id: 'ubahn', name: 'U-Bahn' },
+  { id: 'tram', name: 'Straßenbahn/Stadtbahn' },
+  { id: 'bus', name: 'Bus' },
+  { id: 'rufbus', name: 'Rufbus' },
+  { id: 'faehre', name: 'Fähre' },
+  { id: 'seilbahn', name: 'Seilbahn' },
+  { id: 'sonstige', name: 'Sonstige' },
+];
+
+// ---- Vorlagen-Modell (Format aus FaspuleWeb) ----
+
+export type LineFilterMode = 'positive' | 'negative';
+export type ExportPropertyRowType =
+  | 'TRAIN_NUMBER'
+  | 'TRAIN_CATEGORY'
+  | 'TRAIN_NAME'
+  | 'LINE_NUMBER'
+  | 'OPERATING_DAYS'
+  | 'VEHICLES'
+  | 'NOTES'
+  | 'COMES_FROM'
+  | 'CONTINUES_TO';
+export type ExportStationRowMode = 'BOTH' | 'ARRIVAL' | 'DEPARTURE';
+
+export interface ExportRowProperty {
+  kind: 'property';
+  rowId: string;
+  rowType: ExportPropertyRowType;
+  separatorAfter?: boolean;
+}
+
+export interface ExportRowStation {
+  kind: 'station';
+  rowId: string;
+  /** Gemeinsam für getrennte An-/Ab-Zeilen desselben Halts. */
+  stationId: string;
+  /** GTFS stop_id oder Bahnhofskennung. */
+  stopRef: string;
+  /** Name der Zeile in der Tabelle; fehlt oder leer: der Name des Bahnhofs. */
+  label?: string;
+  /**
+   * Alle Halte, die diese Zeile trifft, genau genommen: eine Bahnhofskennung steht für alle seine Steige, eine stop_id
+   * nur für diesen Steig. Der erste Eintrag ist der Regelhalt (wie `stopRef`). Fehlt die Liste, gilt `stopRef` nach der
+   * alten Regel (ein Steig steht für den ganzen Bahnhof, solange kein zweiter Steig desselben Bahnhofs in der Vorlage steht).
+   */
+  stops?: string[];
+  /** Grundsteig (stop_id): steht an der Zeile; hält eine Fahrt an einem anderen Steig, steht der an der Zeit. */
+  basePlatform?: string;
+  stationRowMode: ExportStationRowMode;
+  separatorAfter?: boolean;
+  inSortingArea: boolean;
+  /** Bedienungsgruppen: gleiche Nummer = alle nötig, verschiedene Nummern = eine genügt. */
+  requiredInGroups?: number[];
+}
+
+export type ExportRow = ExportRowProperty | ExportRowStation;
+
+export interface ExportRouteSection {
+  id: string;
+  name: string;
+  indentationLevel: number;
+  rows: ExportRow[];
+}
+
+export interface FahrplantabelleTimetablePersisted {
+  id: string;
+  identifier: string;
+  title: string;
+  direction: string;
+  lineFilterMode: LineFilterMode;
+  /** Kommagetrennte Liniennamen. */
+  linePrimaryText: string;
+  lineHardExcludeText: string;
+  /** Leer = alle route_types. */
+  includedRouteTypes: string[];
+  includeFullRoute: boolean;
+  includeTripHeadsignAsTrainName: boolean;
+  routeSections: ExportRouteSection[];
+  readingDirectionArrow?: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+}
+
+export type VorlagenArt = 'linie' | 'familie' | 'strecke';
+/** Arten der Gesamttabellen. */
+export type GesamtArt = Exclude<VorlagenArt, 'linie'>;
+
+export interface KursbuchZusatz {
+  /** Fehlt die Angabe, ist es die Tabelle einer einzelnen Linie. */
+  art?: VorlagenArt;
+  /** Gesamttabellen: Linienschlüssel (Feld `linie` der Linienvorlagen) aller beteiligten Linien. */
+  linien?: string[];
+  verkehrsmittel?: VerkehrsmittelId;
+  unternehmen?: string;
+  linienFarbe?: string;
+  linienTextfarbe?: string;
+  routeIds?: string[];
+  /**
+   * Routen, deren Fahrten nur dort in der Tabelle stehen, wo sie die schnellste Verbindung sind (eine S-Bahn neben
+   * dem Regionalverkehr derselben Strecke).
+   */
+  nurSchneller?: string[];
+  /** Dazu: So viele Minuten früher darf eine andere Fahrt abfahren und später ankommen und gilt doch als gleich schnell. Vorgabe 5. */
+  schnellerToleranz?: number;
+  gegenrichtungId?: string;
+  /** Hält Vorlagen einer Linie zusammen, wenn mehrere Linien eines Unternehmens gleich heißen. */
+  linie?: string;
+  /** In der Verwaltung gespeichert: Der Generator überschreibt die Datei nicht mehr, auch nicht mit --force. */
+  bearbeitet?: boolean;
+}
+
+/** Vorgabe für `KursbuchZusatz.schnellerToleranz` in Minuten. */
+export const SCHNELLER_TOLERANZ_VORGABE = 5;
+
+export interface VorlagenDatei {
+  schemaVersion: 1;
+  savedAt: string;
+  timetable: FahrplantabelleTimetablePersisted;
+  kursbuch?: KursbuchZusatz;
+}
+
+// ---- Tagesauswahl ----
+
+/**
+ * Tagesarten. `mo-fr` wählt selbst: Unterscheidet sich der Fahrplan an Schul- und Ferientagen,
+ * steht es für die Art, die als nächste gilt, sonst für alle Tage Montag bis Freitag.
+ */
+export type Tagesart = 'mo-fr' | 'mo-fr-schule' | 'mo-fr-ferien' | 'sa' | 'so';
+const TAGESARTEN: readonly string[] = ['mo-fr', 'mo-fr-schule', 'mo-fr-ferien', 'sa', 'so'];
+
+export type Tagesauswahl =
+  | { art: Tagesart }
+  | { art: 'tag'; datum: string }
+  | { art: 'bereich'; von: string; bis: string }
+  /** Einzelne Tage, aufsteigend, mit Komma getrennt. */
+  | { art: 'tage'; daten: string[] }
+  | { art: 'gruppen'; ids: string[] };
+
+function istDatum(text: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
+/** Liest den Adress-Parameter `tage`. Fehlt er, gilt Mo–Fr. Unlesbar → null. */
+export function parseTagesauswahl(text: string | undefined): Tagesauswahl | null {
+  if (text === undefined || text === '') return { art: 'mo-fr' };
+  if (TAGESARTEN.includes(text)) return { art: text as Tagesart };
+  if (text.startsWith('g:')) {
+    const ids = text.slice(2).split(',').filter(Boolean);
+    if (ids.length === 0 || !ids.every((id) => /^[0-9a-f]{4,40}$/.test(id))) return null;
+    return { art: 'gruppen', ids };
+  }
+  if (istDatum(text)) return { art: 'tag', datum: text };
+  if (text.includes(',')) {
+    const daten = text.split(',');
+    if (daten.length > 60 || !daten.every((d, i) => istDatum(d) && (i === 0 || daten[i - 1] < d))) return null;
+    return { art: 'tage', daten };
+  }
+  const teile = text.split('..');
+  if (teile.length === 2 && istDatum(teile[0]) && istDatum(teile[1]) && teile[0] <= teile[1]) {
+    return { art: 'bereich', von: teile[0], bis: teile[1] };
+  }
+  return null;
+}
+
+export function formatTagesauswahl(a: Tagesauswahl): string {
+  switch (a.art) {
+    case 'tag':
+      return a.datum;
+    case 'bereich':
+      return `${a.von}..${a.bis}`;
+    case 'tage':
+      return a.daten.join(',');
+    case 'gruppen':
+      return `g:${a.ids.join(',')}`;
+    default:
+      return a.art;
+  }
+}
+
+// ---- API ----
+
+/** Eine Quelle der Fahrplandaten mit ihrer Lizenz, für die öffentliche Seite „Datenquellen und Lizenzen“. */
+export interface Datenquelle {
+  herausgeber: string;
+  /** Name des Datensatzes; leer, wenn nicht angegeben. */
+  datensatz: string;
+  /** Adresse der Quelle; leer, wenn nicht angegeben. */
+  seite: string;
+  /** SPDX-Kennung (`CC-BY-4.0`) oder ein freier Text. */
+  lizenz: string;
+  /** Adresse des Lizenztexts; leer = aus der SPDX-Kennung, soweit bekannt. */
+  lizenzSeite: string;
+}
+
+export interface Quellenangaben {
+  quellen: Datenquelle[];
+  /** Zusätzliche Sätze, etwa zur Aufbereitung der Daten. */
+  hinweise: string[];
+}
+
+const LIZENZEN: Record<string, { name: string; seite: string }> = {
+  'CC0-1.0': { name: 'CC0 1.0 (gemeinfrei)', seite: 'https://creativecommons.org/publicdomain/zero/1.0/deed.de' },
+  'CC-BY-4.0': { name: 'CC BY 4.0 (Namensnennung)', seite: 'https://creativecommons.org/licenses/by/4.0/deed.de' },
+  'CC-BY-SA-4.0': { name: 'CC BY-SA 4.0 (Namensnennung, Weitergabe unter gleichen Bedingungen)', seite: 'https://creativecommons.org/licenses/by-sa/4.0/deed.de' },
+  'DL-DE-BY-2.0': { name: 'Datenlizenz Deutschland – Namensnennung 2.0', seite: 'https://www.govdata.de/dl-de/by-2-0' },
+  'ODbL-1.0': { name: 'Open Database License 1.0', seite: 'https://opendatacommons.org/licenses/odbl/1-0/' },
+};
+
+/** Name und Adresse einer Lizenz: bekannte SPDX-Kennungen ausgeschrieben, alles andere wie angegeben. */
+export function lizenzAngabe(q: Pick<Datenquelle, 'lizenz' | 'lizenzSeite'>): { name: string; seite: string } {
+  const bekannt = LIZENZEN[q.lizenz];
+  return { name: bekannt?.name ?? q.lizenz, seite: q.lizenzSeite || bekannt?.seite || '' };
+}
+
+export interface Uebersicht {
+  feed: { von: string; bis: string; version: string | null; herausgeber: string | null };
+  verkehrsmittel: { id: VerkehrsmittelId; name: string; linien: number }[];
+  /** `land`: ISO-Kürzel des Landes in Kleinbuchstaben (`de`), leer wenn unbekannt. Derselbe Name kann in mehreren Ländern vorkommen. */
+  unternehmen: { name: string; linien: number; land: string }[];
+  /** Alle Länder des Bestands mit ihrer Linienzahl, auch wenn die übrigen Angaben nur für eines gelten. */
+  laender: { land: string; linien: number }[];
+  gesamt: { familien: number; strecken: number };
+  /** Dürfen Fahrgäste eigene Tabellen anlegen (Schalter EIGENE_TABELLEN)? */
+  eigeneTabellen: boolean;
+}
+
+export interface VorlageKurz {
+  id: string;
+  titel: string;
+  richtung: string;
+  gegenrichtungId: string | null;
+}
+
+export interface LinieKurz extends SignetGestalt {
+  name: string;
+  verkehrsmittel: VerkehrsmittelId;
+  unternehmen: string;
+  farbe: string | null;
+  textfarbe: string | null;
+  vorlagen: VorlageKurz[];
+}
+
+/** Umriss eines Liniensignets; ohne Angabe das übliche abgerundete Feld. */
+export type SignetForm = 'rechteck' | 'abgerundet' | 'pille' | 'kreis' | 'sechseck' | 'trapez';
+
+/** Form und Randfarbe eines Signets, wenn die Linienfarben-Sammlung sie kennt. */
+export interface SignetGestalt {
+  form?: SignetForm | null;
+  /** Sechs Hex-Ziffern. */
+  rand?: string | null;
+}
+
+/** Was ein Liniensignet braucht. */
+export interface LinienSignet extends SignetGestalt {
+  name: string;
+  verkehrsmittel: VerkehrsmittelId;
+  farbe: string | null;
+  textfarbe: string | null;
+}
+
+/** Linie in den Spalten einer Tabelle; `vorlageId` führt zur Tabelle nur dieser Linie. */
+export interface TabellenLinie extends LinienSignet {
+  unternehmen: string;
+  vorlageId: string | null;
+}
+
+/** Gesamttabelle mit mehreren Linien: Linienfamilie oder Strecke. */
+export interface GesamtKurz {
+  id: string;
+  art: 'familie' | 'strecke';
+  titel: string;
+  gegenrichtungId: string | null;
+  linien: LinienSignet[];
+}
+
+export interface GesamtSeite {
+  eintraege: GesamtKurz[];
+  gesamt: number;
+  seite: number;
+  seitenGroesse: number;
+}
+
+export interface LinienSeite {
+  linien: LinieKurz[];
+  gesamt: number;
+  seite: number;
+  seitenGroesse: number;
+}
+
+/** Sekunden seit Betriebstagsbeginn | Durchfahrt | leer. */
+/** Sekunden seit Mitternacht, '|' = fährt durch, 'h' = hält ohne Zeitangabe im Feed, null = fährt hier nicht. */
+export type Zelle = number | '|' | 'h' | null;
+
+export interface TabellenZeile {
+  name: string;
+  /** Steig (platform_code): der Grundsteig der Zeile, sonst der gemeinsame Steig aller Fahrten, wenn derselbe Bahnhof mehrmals hintereinander steht oder die Vorlage einen Steig nennt. */
+  steig?: string;
+  art: 'an' | 'ab' | 'beide';
+  einrueckung: number;
+  trennlinie: boolean;
+}
+
+/** Durchbindung: dasselbe Fahrzeug kommt als diese Linie von dort bzw. fährt als diese Linie dorthin weiter. */
+export interface Durchbindung {
+  linie: string;
+  /** Start bzw. Ziel der ganzen Fahrtenkette; null, wenn es als Zeile in der Spalte steht. */
+  ort: string | null;
+  /** Bahnhof, an dem die Fahrt in die andere übergeht. */
+  wechsel: string;
+}
+
+export interface TabellenSpalte {
+  linie: string;
+  /** Index in `Tabelle.linien`. */
+  linieNr: number;
+  /** Zugnummer (trip_short_name), falls der Feed eine nennt. */
+  zugnummer: string | null;
+  /** Start der Fahrt, wenn sie vor der ersten Zeile der Tabelle beginnt. */
+  von: string | null;
+  /** Ziel der Fahrt, wenn sie über die letzte Zeile der Tabelle hinausgeht. */
+  nach: string | null;
+  durchVon: Durchbindung | null;
+  durchNach: Durchbindung | null;
+  fussnote: string | null;
+  /** Zeichen eines Hinweises zur ganzen Fahrt (siehe `Tabelle.hinweise`). */
+  hinweis: string | null;
+  zellen: Zelle[];
+  /** Je Zelle das Zeichen eines Hinweises zu diesem Halt; fehlt, wenn die Fahrt keine hat. */
+  zellenHinweise?: (string | null)[];
+  /** Je Zelle der Steig, wenn die Fahrt dort nicht am Regelhalt der Zeile hält (anderer Steig, andere Station); fehlt, wenn nie. */
+  zellenSteige?: (string | null)[];
+  /**
+   * Die Fahrten des Feeds hinter dieser Spalte, soweit sie an den gewählten Tagen fahren. Meist eine; mehrere, wenn
+   * Fahrten in der Tabelle gleich aussehen, außerhalb davon aber verschieden sind (anderer Laufweg, anderes Unternehmen).
+   */
+  fahrten: SpaltenFahrt[];
+}
+
+export interface SpaltenFahrt {
+  /** Kennung für `GET /api/fahrt`. */
+  id: string;
+  /** Verkehrstage dieser Fahrt relativ zu den gewählten Tagen; leer, wenn sie an allen fährt. */
+  tage: string;
+}
+
+/** Eine einzelne Fahrt auf ganzer Länge, auch vor und hinter dem Ausschnitt einer Tabelle. */
+export interface FahrtDetail {
+  id: string;
+  linie: string;
+  zugnummer: string | null;
+  /** Unternehmen der Route dieser Fahrt; kann von dem der Linie abweichen. */
+  unternehmen: string;
+  halte: FahrtHalt[];
+}
+
+export interface FahrtHalt {
+  name: string;
+  /** Sekunden seit Mitternacht des Betriebstags; ab 86 400 am Folgetag. */
+  an: number | null;
+  ab: number | null;
+  steig: string | null;
+  /** 1 = kein Einstieg, 2 = kein Ausstieg, 3 = beides (Betriebshalt). */
+  verbot: number;
+}
+
+export interface Fussnote {
+  zeichen: string;
+  text: string;
+}
+
+/** Tabelle davor oder danach beim Blättern. */
+export interface TabellenNachbar {
+  id: string;
+  /** Linienname; bei Gesamttabellen leer. */
+  linie: string;
+  titel: string;
+}
+
+export interface Tabelle {
+  vorlage: VorlageKurz;
+  linie: Omit<LinieKurz, 'vorlagen'>;
+  geschwister: VorlageKurz[];
+  /**
+   * Blättern wie im Kursbuch: Linientabellen in der Reihenfolge der Listen (Verkehrsmittel, Linienname, Unternehmen,
+   * je Linie ihre Tabellen), Gesamttabellen unter sich. null am Anfang und Ende und bei Tabellen außerhalb des Verzeichnisses.
+   */
+  nachbarn: { vor: TabellenNachbar | null; nach: TabellenNachbar | null };
+  art: VorlagenArt;
+  /** Linien, die in den Spalten vorkommen. */
+  linien: TabellenLinie[];
+  /** Bei einer Linientabelle: Gesamttabellen gleicher Richtung, an denen die Linie beteiligt ist. */
+  gesamt: GesamtKurz[];
+  /** Namen der geltenden Feiertags- und Schulferienregel; `schulferien` ist null, wenn keine hinterlegt sind. */
+  regeln: { feiertage: string; schulferien: string | null };
+  tage: {
+    /** Die gezeigte Auswahl; bei `mo-fr` in der Anfrage kann es `mo-fr-schule` oder `mo-fr-ferien` sein. */
+    auswahl: string;
+    anzahl: number;
+    von: string | null;
+    bis: string | null;
+    /** Tagesarten, die diese Tabelle zur Wahl stellt. */
+    tagesarten: Tagesart[];
+    /** Tage, deren Fahrplan deutlich von dem ihrer Tagesart abweicht; Tage mit gleichem Fahrplan bilden eine Gruppe. */
+    abweichend: string[][];
+  };
+  zeilen: TabellenZeile[];
+  spalten: TabellenSpalte[];
+  fussnoten: Fussnote[];
+  /** Hinweise des Feeds (Voranmeldung, „nur zum Einstieg“ …); ohne Zeichen: gilt für alle Fahrten der Tabelle. */
+  hinweise: { zeichen: string | null; text: string }[];
+  sondertage: string[];
+}
+
+export interface Tagesgruppe {
+  id: string;
+  text: string;
+  anzahl: number;
+  beispielTag: string;
+}
+
+/** Stand der Anmeldung an der Verwaltung. */
+export interface AdminSitzung {
+  /** false = ADMIN_PASSWORT ist nicht gesetzt. */
+  eingerichtet: boolean;
+  angemeldet: boolean;
+}
+
+export interface AdminMeldung {
+  /** ISO-Zeitstempel. */
+  zeit: string;
+  text: string;
+}
+
+/** Zustand der Installation für die Verwaltung. */
+export interface AdminZustand {
+  feed: {
+    herausgeber: string | null; version: string | null; von: string; bis: string; importiertAm: string; dbBytes: number | null;
+    /** Bei mehreren Feeds: Kennung und Ende der Gültigkeit je Feed; sonst leer. */
+    feeds: { kennung: string; bis: string }[];
+  };
+  /** Sichtbare Vorlagen nach Art; `ausgeblendet` zählt die gesperrten und die noch nicht freigegebenen. */
+  vorlagen: { linien: number; familien: number; strecken: number; uebersprungen: number; ausgeblendet: number };
+  kalender: { betriebsart: string; schulferien: { quelle: string; tage: number } | null };
+  einstellungen: {
+    feiertage: string;
+    kalenderregeln: string;
+    gtfsUrl: string | null;
+    datenOrdner: string;
+    port: number;
+    proxyVertrauen: boolean;
+  };
+  version: string;
+  gestartetAm: string;
+  /** Kam die Anfrage nach dem Zustand über HTTPS? */
+  https: boolean;
+  /** Neueste zuerst, höchstens 200. */
+  meldungen: AdminMeldung[];
+}
+
+/** Eine Zeile im Vorlagenbaum der Verwaltung: Hin- und Rückrichtung einer Tabelle. */
+export interface AdminVorlagenZeile {
+  /** Kennungen: Hinrichtung, dann Rückrichtung, falls vorhanden. */
+  ids: string[];
+  art: VorlagenArt;
+  /** Titel der Hinrichtung. */
+  titel: string;
+  /** true, sobald eine der Richtungen ausgeblendet (gesperrt oder noch nicht freigegeben) ist. */
+  ausgeblendet: boolean;
+}
+
+export interface AdminVorlagenLinie extends SignetGestalt {
+  schluessel: string;
+  name: string;
+  unternehmen: string;
+  farbe: string | null;
+  textfarbe: string | null;
+  /** Alle Vorlagen, in denen die Linie vorkommt: eigene Tabellen, dann Familien, dann Strecken. */
+  vorlagen: AdminVorlagenZeile[];
+}
+
+export interface AdminVorlagenBaum {
+  /** Einzelne Vorlagen (Dateien), nicht Zeilen. */
+  zahlen: { sichtbar: number; ausgeblendet: number };
+  /** Vorlagenarten, deren Vorlagen erst nach Freigabe gezeigt werden. */
+  erstNachFreigabe: GesamtArt[];
+  /** Gegliedert wie die Seiten für Fahrgäste: Land (ISO-Kürzel, leer = ohne bekanntes Land), Verkehrsmittel, Unternehmen, Linie. */
+  laender: {
+    land: string;
+    verkehrsmittel: { id: VerkehrsmittelId; name: string; unternehmen: { name: string; linien: AdminVorlagenLinie[] }[] }[];
+  }[];
+}
+
+/** Alle Linien des Baums in seiner Reihenfolge. */
+export function linienImBaum(baum: Pick<AdminVorlagenBaum, 'laender'>): AdminVorlagenLinie[] {
+  return baum.laender.flatMap((l) => l.verkehrsmittel.flatMap((v) => v.unternehmen.flatMap((u) => u.linien)));
+}
+
+// ---- Vorlageneditor ----
+
+/** Eine Linie des Fahrplans zur Auswahl im Editor. */
+export interface EditorLinie extends SignetGestalt {
+  /** `kursbuch.linie` der Linienvorlagen dieser Linie; leer, wenn es keine gibt. */
+  schluessel: string;
+  name: string;
+  verkehrsmittel: VerkehrsmittelId;
+  unternehmen: string;
+  farbe: string | null;
+  textfarbe: string | null;
+  routeIds: string[];
+}
+
+/** Treffer der Haltsuche: ein Bahnhof mit seinen Steigen. */
+export interface EditorHalt {
+  ref: string;
+  name: string;
+  /** Bis zu sechs Liniennamen, zur Unterscheidung gleichnamiger Halte. */
+  linien: string[];
+  /** Nur bei Bahnhöfen mit mehreren Steigen. */
+  /** `steig`: Bezeichnung aus dem Feed (platform_code), sofern vorhanden. */
+  steige: { ref: string; name: string; steig?: string | null }[];
+}
+
+/** Was der Editor über eine Vorlage wissen muss, um sie ohne technische Kennungen zu zeigen. */
+/** Fehler der Auskunft, der nur das Speichern hindert: Eine angefangene Vorlage hat ihn von Natur aus. */
+export const FEHLER_ZU_WENIG_HALTE = 'Die Vorlage braucht mindestens zwei Halte.';
+
+export interface VorlagenAuskunft {
+  /** Je Haltzeile, in Reihenfolge der Datei. */
+  zeilen: {
+    rowId: string; name: string; steig: string | null; unbekannt: boolean;
+    /** Alle Halte, die die Zeile trifft (`stops`, sonst `stopRef`), mit Anzeigenamen; der erste ist der Regelhalt. */
+    halte: { ref: string; name: string; unbekannt: boolean }[];
+    /** Steige der Bahnhöfe dieser Zeile, zur Wahl des Grundsteigs. */
+    steige: { ref: string; name: string }[];
+  }[];
+  /** Linien hinter `kursbuch.routeIds`; `fehlend` zählt Routen, die der Feed nicht kennt. */
+  gewaehlt: { linien: EditorLinie[]; fehlend: number };
+  /** Linien, die mindestens einen Halt der Vorlage bedienen, zur Auswahl; höchstens 200. */
+  amWeg: EditorLinie[];
+  /** Fehler, mit denen die Vorlage nicht gespeichert würde. */
+  fehler: string[];
+}
+
+// ---- Import in der Verwaltung ----
+
+/** Ein Feed in der Liste der Verwaltung. */
+export interface AdminFeed {
+  /** Steht als `kennung:` vor allen IDs dieses Feeds. */
+  kennung: string;
+  /** http(s)-Adresse oder Datei auf dem Server; Adressen ohne Zugangsdaten. */
+  quelle: string;
+  /** ISO-Kürzel in Kleinbuchstaben (`de`); leer = unbekannt. */
+  land: string;
+}
+
+export interface ImportOptionen {
+  /** `alle` überschreibt auch vorhandene Vorlagen (außer in der Verwaltung bearbeitete). */
+  vorlagen: 'fehlende' | 'alle';
+  /** Nur Tabellen je Linie und Richtung, keine Linienfamilien und Strecken. */
+  nurLinien: boolean;
+}
+
+export interface AdminImport {
+  /** Die Feeds, die der nächste Import lädt. */
+  feeds: AdminFeed[];
+  /** Was die laufende Datenbank enthält. */
+  geladen: { kennung: string; land: string; von: string; bis: string }[];
+  /** ISO-Zeitstempel des Imports der laufenden Datenbank. */
+  importiertAm: string;
+  /** Der laufende oder zuletzt beendete Import seit dem Start des Servers. */
+  auftrag: {
+    laeuft: boolean;
+    gestartetAm: string;
+    beendetAm: string | null;
+    /** Meldung, wenn der Import fehlschlug; die bisherigen Daten gelten dann weiter. */
+    fehler: string | null;
+    /** Fortschritt, älteste zuerst; nur die jüngsten Zeilen. */
+    meldungen: string[];
+  } | null;
+}
+
+/** Ein Feed aus dem Katalog von Transitous. */
+export interface KatalogFeed {
+  /** Dateiname ohne `.gtfs.zip`, z. B. `de_KVV`. */
+  name: string;
+  land: string;
+  kennung: string;
+  adresse: string;
+  /** ISO-Zeitstempel der Datei, leer wenn nicht lesbar. */
+  geaendert: string;
+  bytes: number;
+}

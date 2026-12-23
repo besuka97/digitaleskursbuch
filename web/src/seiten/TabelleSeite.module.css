@@ -1,0 +1,366 @@
+/* Die Tabelle bekommt allen Platz: Kopfleiste und Legende sind schmale Ränder, alles Weitere klappt auf. */
+.seite {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.leiste {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--raum-2);
+  padding: var(--raum-1) var(--raum-2);
+  background: var(--gelb);
+  color: var(--gelb-tinte);
+}
+
+.heim {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: 1.75rem;
+  line-height: 1;
+  text-decoration: none;
+  border: 0;
+  border-radius: var(--rund);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.blatt {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2.5rem;
+  font-size: 1rem;
+  line-height: 1;
+  text-decoration: none;
+  border-radius: var(--rund);
+  color: inherit;
+}
+
+a.blatt:hover {
+  background: rgb(20 35 59 / 0.12);
+}
+
+.heim + .heim {
+  margin-left: calc(-1 * var(--raum-2));
+}
+
+.heim:hover {
+  background: rgb(20 35 59 / 0.12);
+}
+
+.titel {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.125rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.schalter {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--raum-2);
+  min-height: 2.5rem;
+  padding: 0 var(--raum-3);
+  border: 2px solid var(--gelb-tinte);
+  border-radius: var(--rund);
+  background: transparent;
+  color: var(--gelb-tinte);
+  font-family: var(--schrift-schmal);
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.gegen {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 2px solid var(--gelb-tinte);
+  border-radius: var(--rund);
+  font-size: 1.25rem;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.gegen:hover {
+  background: rgb(20 35 59 / 0.12);
+}
+
+.pfeil {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-0.15rem) rotate(45deg);
+}
+
+.pfeilOffen {
+  transform: translateY(0.15rem) rotate(225deg);
+}
+
+.steuerung {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--raum-1);
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: var(--raum-2) var(--raum-3);
+}
+
+.unterzeile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--raum-4);
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--tinte-leise);
+}
+
+.bearbeiten {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--raum-2);
+}
+
+.bearbeiten a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 var(--raum-3);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: var(--papier);
+  color: var(--tinte);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.bearbeiten a:hover {
+  border-color: var(--tinte);
+}
+
+.weitere {
+  display: flex;
+  align-items: center;
+  gap: var(--raum-2);
+  min-width: 0;
+  margin-left: auto;
+  font-size: 0.875rem;
+  color: var(--tinte-leise);
+}
+
+/* Mit Tabellenwahl davor rückt das Folgende nicht noch einmal nach rechts. */
+.weitere + .schrift,
+.weitere + .weitere {
+  margin-left: 0;
+}
+
+.linien {
+  list-style: none;
+  margin: var(--raum-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--raum-1);
+}
+
+.linien li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--raum-3);
+}
+
+.weitere select {
+  min-height: 2.25rem;
+  max-width: min(70vw, 22rem);
+  color: var(--tinte);
+  padding: var(--raum-1) var(--raum-3);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: var(--papier);
+}
+
+.fehler {
+  flex: none;
+  margin: 0;
+  padding: var(--raum-2) var(--raum-3);
+  color: var(--fehler);
+}
+
+.haupt {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.veraltet {
+  opacity: 0.5;
+}
+
+.fuss {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--papier);
+  border-top: 2px solid var(--tinte);
+}
+
+.fussSchalter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--raum-3);
+  width: 100%;
+  min-height: 2.25rem;
+  padding: var(--raum-1) var(--raum-3);
+  border: 0;
+  background: transparent;
+  font-family: var(--schrift-schmal);
+  font-weight: 500;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.anmerkungen {
+  max-height: 40dvh;
+  overflow-y: auto;
+  padding: var(--raum-3) var(--raum-3) var(--raum-2);
+  font-size: 0.9375rem;
+  border-bottom: 1px solid var(--linie-fein);
+}
+
+.anmerkungen p {
+  margin: 0 0 var(--raum-3);
+  max-width: 80ch;
+}
+
+/* Mehrspaltig, sobald die Breite reicht; gelesen wird spaltenweise von oben nach unten. */
+.legende {
+  margin: 0;
+  columns: 19rem;
+  column-gap: var(--raum-6);
+}
+
+.legende div {
+  break-inside: avoid;
+  padding-bottom: var(--raum-1);
+  display: flex;
+  gap: var(--raum-3);
+  align-items: baseline;
+}
+
+.legende dt {
+  flex: none;
+  min-width: 1.5rem;
+  padding: 0 0.2em;
+  text-align: center;
+  font-family: var(--schrift-schmal);
+  font-weight: 700;
+  font-size: 0.8125rem;
+  border: 1px solid var(--tinte-leise);
+  border-radius: 0.2rem;
+}
+
+.legende dd {
+  margin: 0;
+}
+
+.unsichtbar {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.schrift {
+  display: flex;
+  align-items: center;
+  gap: var(--raum-1);
+  margin-left: auto;
+}
+
+.schrift button {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0 var(--raum-2);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: var(--papier);
+  color: var(--tinte);
+  font-family: var(--schrift-schmal);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.schrift button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.anmerkungen .regeln {
+  margin: var(--raum-3) 0 0;
+  font-size: 0.8125rem;
+  color: var(--tinte-leise);
+}
+
+.fuerAlle {
+  flex: none;
+  margin: 0;
+  padding: var(--raum-1) var(--raum-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--raum-1);
+  font-size: 0.875rem;
+  background: var(--papier);
+  border-bottom: 1px solid var(--linie-fein);
+}
+
+/* Gewählter Start und gewähltes Ziel über der Tabelle */
+.wahl {
+  flex: none;
+  margin: 0;
+  padding: var(--raum-1) var(--raum-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-2) var(--raum-4);
+  font-size: 0.875rem;
+  font-weight: 600;
+  background: var(--papier);
+  border-bottom: 1px solid var(--linie-fein);
+}
+
+.wahl button {
+  padding: var(--raum-1) var(--raum-2);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: var(--papier);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  cursor: pointer;
+}

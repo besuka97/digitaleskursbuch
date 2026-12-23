@@ -1,0 +1,304 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { linienImBaum, type EditorHalt, type VorlagenAuskunft } from '../../../shared/src/index';
+import { ADMIN_TEST_PASSWORT, bereiteAdminAppVor, type AdminAppFabrik } from '../../../server/src/testdaten/adminApp';
+import { ladeBaum, ladeAdminVorlage, meldeAn as meldeAnApi, speichereAdminVorlage } from '../admin/adminApi';
+import { meldeAn, oeffne, verbinde } from '../admin/testhilfe';
+import { ladeAuskunft, ladeVorlage, sucheHalte } from './editorApi';
+
+/** Je Test eine eigene Ablage: Die Tests ändern Vorlagen. */
+let fabrik: AdminAppFabrik;
+let id: string;
+
+beforeEach(async () => {
+  // jsdom kennt kein Rollen von Elementen; die Tabelle der Vorschau rollt beim Aufbau an den Anfang.
+  Element.prototype.scrollTo = () => {};
+  fabrik = await bereiteAdminAppVor();
+  verbinde(fabrik());
+  await meldeAnApi(ADMIN_TEST_PASSWORT);
+  const baum = await ladeBaum();
+  id = linienImBaum(baum).find((l) => l.vorlagen[0]!.ids.length === 2)!.vorlagen[0]!.ids[0]!;
+});
+
+afterEach(cleanup);
+
+const lang = { timeout: 5000 };
+
+type Datei = { timetable: { title: string; routeSections: { rows: { stopRef: string }[] }[] } };
+const datei = async () => (await ladeVorlage(id)) as Datei;
+const halteDer = (d: Datei) => d.timetable.routeSections.flatMap((a) => a.rows.map((z) => z.stopRef));
+/** Namen der Halte in Reihenfolge der Datei. */
+const namenDer = async (d: Datei) => ((await ladeAuskunft(d)) as VorlagenAuskunft).zeilen.map((z) => z.name);
+
+async function oeffneEditor() {
+  const nutzer = oeffne(fabrik(), `/admin/vorlagen/${id}/bearbeiten`);
+  await meldeAn(nutzer, ADMIN_TEST_PASSWORT);
+  await screen.findByRole('textbox', { name: /titel/i }, lang);
+  // Die Namen der Halte kommen mit der Auskunft nach.
+  await waitFor(() => expect(screen.queryAllByRole('button', { name: /^Verschieben: ./ }).length).toBeGreaterThan(1), lang);
+  return nutzer;
+}
+
+const speichern = () => screen.getByRole('button', { name: /^speichern$/i }) as HTMLButtonElement;
+async function speichere(nutzer: Awaited<ReturnType<typeof oeffneEditor>>) {
+  await waitFor(() => expect(speichern().disabled).toBe(false), lang);
+  await nutzer.click(speichern());
+  await waitFor(() => expect(speichern().disabled).toBe(true), lang);
+}
+const griffe = () => screen.getAllByRole('button', { name: /^Verschieben: / });
+
+test('Halt über die Suche hinzufügen und speichern', async () => {
+  const vorher = halteDer(await datei());
+  // Ein Halt des Fahrplans, der in der Vorlage noch nicht vorkommt.
+  let neu: EditorHalt | undefined;
+  for (const name of ['Friedhof', 'Gartenstadt', 'Xantener Weg', 'Durlacher Tor']) {
+    neu = (await sucheHalte(name)).find((h) => !vorher.includes(h.ref));
+    if (neu) break;
+  }
+  expect(neu).toBeDefined();
+
+  const nutzer = await oeffneEditor();
+  await nutzer.type(screen.getByRole('combobox', { name: /halt hinzufügen/i }), neu!.name.slice(0, 5));
+  await nutzer.click(await screen.findByRole('option', { name: new RegExp(neu!.name) }, lang));
+  await waitFor(() => expect(griffe().length).toBe(vorher.length + 1));
+  await speichere(nutzer);
+
+  expect(halteDer(await datei())).toEqual([...vorher, neu!.ref]);
+});
+
+test('Zeile umbenennen, Grundsteig wählen und einen weiteren Halt dazunehmen', async () => {
+  const vorher = await datei();
+  const erster = halteDer(vorher)[0]!;
+  let weiterer: EditorHalt | undefined;
+  for (const name of ['Friedhof', 'Gartenstadt', 'Xantener Weg']) {
+    weiterer = (await sucheHalte(name)).find((h) => !halteDer(vorher).includes(h.ref));
+    if (weiterer) break;
+  }
+  expect(weiterer).toBeDefined();
+
+  const nutzer = await oeffneEditor();
+  const zeile = griffe()[0]!.closest('li')!;
+  await nutzer.click(within(zeile).getByLabelText(/^Mehr zu /));
+  await nutzer.type(within(zeile).getByRole('textbox', { name: /^Name in der Tabelle/ }), 'Hbf');
+  // Die Steige des Bahnhofs kommen mit der Auskunft.
+  const grundsteig = within(zeile).getByRole('combobox', { name: /^Grundsteig/ }) as HTMLSelectElement;
+  await waitFor(() => expect(grundsteig.options.length).toBeGreaterThan(1), lang);
+  const steig = grundsteig.options[1]!.value;
+  await nutzer.selectOptions(grundsteig, steig);
+  await nutzer.type(within(zeile).getByRole('combobox', { name: /^Weiterer Halt/ }), weiterer!.name.slice(0, 5));
+  await nutzer.click(await within(zeile).findByRole('option', { name: new RegExp(weiterer!.name) }, lang));
+  await speichere(nutzer);
+
+  const zeilen = (await datei()).timetable.routeSections.flatMap((a) => a.rows) as Record<string, unknown>[];
+  expect(zeilen[0]).toMatchObject({ stopRef: erster, label: 'Hbf', basePlatform: steig, stops: [erster, weiterer!.ref] });
+  // Die Vorschau zeigt den neuen Namen.
+  await waitFor(() => expect(within(screen.getByRole('region', { name: /vorschau/i })).getAllByRole('rowheader')[0]!.textContent).toContain('Hbf'), lang);
+});
+
+test('Zeile mit den Tasten verschieben und rückgängig machen', async () => {
+  const vorher = halteDer(await datei());
+  const nutzer = await oeffneEditor();
+  // Zwei Schritte nacheinander: Der Griff behält beim Verschieben den Fokus.
+  griffe()[0]!.focus();
+  await nutzer.keyboard('{ArrowDown}{ArrowDown}');
+  await speichere(nutzer);
+  const verschoben = [vorher[1]!, vorher[2]!, vorher[0]!, ...vorher.slice(3)];
+  expect(halteDer(await datei())).toEqual(verschoben);
+
+  // Ein weiterer Schritt, zurückgenommen: Es gibt nichts zu speichern.
+  griffe()[2]!.focus();
+  await nutzer.keyboard('{ArrowDown}');
+  await waitFor(() => expect(speichern().disabled).toBe(false));
+  await nutzer.keyboard('{Control>}z{/Control}');
+  await waitFor(() => expect(speichern().disabled).toBe(true));
+  expect(halteDer(await datei())).toEqual(verschoben);
+});
+
+test('die Vorschau zeigt die Tabelle zur letzten Änderung, auch wenn eine ältere Antwort später kommt', async () => {
+  const namen = await namenDer(await datei());
+  expect(namen.length).toBeGreaterThanOrEqual(4);
+  const nutzer = await oeffneEditor();
+  const vorschau = screen.getByRole('region', { name: /vorschau/i });
+  await waitFor(() => expect(within(vorschau).getAllByText(namen[0]!).length).toBeGreaterThan(0), lang);
+
+  // Die nächste Rechnung wird aufgehalten und erst nach der übernächsten beantwortet.
+  const echt = globalThis.fetch;
+  let loslassen = () => {};
+  let rechnungen = 0;
+  globalThis.fetch = async (ziel, optionen) => {
+    const antwort = await echt(ziel, optionen);
+    if (String(ziel) === '/api/tabelle' && ++rechnungen === 1) await new Promise<void>((weiter) => (loslassen = weiter));
+    return antwort;
+  };
+  const loesche = async (name: string) => {
+    const zeile = screen.getByRole('button', { name: `Verschieben: ${name}` }).closest('li')!;
+    await nutzer.click(within(zeile).getByRole('button', { name: /löschen/i }));
+  };
+  await loesche(namen[0]!);
+  await waitFor(() => expect(rechnungen).toBe(1), lang);
+  await loesche(namen[1]!);
+  await waitFor(() => expect(rechnungen).toBe(2), lang);
+  await waitFor(() => expect(within(vorschau).queryByText(namen[1]!)).toBeNull(), lang);
+  loslassen();
+  await new Promise((weiter) => setTimeout(weiter, 50));
+
+  expect(within(vorschau).queryByText(namen[1]!)).toBeNull();
+  expect(within(vorschau).queryByText(namen[0]!)).toBeNull();
+  expect(within(vorschau).getAllByText(namen[2]!).length).toBeGreaterThan(0);
+});
+
+test('JSON einfügen ersetzt die Vorlage erst nach bestandener Prüfung und speichert nicht von selbst', async () => {
+  const alt = await datei();
+  const nutzer = await oeffneEditor();
+  const titel = () => screen.getByRole('textbox', { name: /titel/i }) as HTMLInputElement;
+  await nutzer.click(screen.getByRole('button', { name: /json/i }));
+  const dialog = await screen.findByRole('dialog');
+  const feld = within(dialog).getByRole('textbox');
+
+  await nutzer.clear(feld);
+  await nutzer.click(feld);
+  await nutzer.paste('{');
+  await nutzer.click(within(dialog).getByRole('button', { name: /übernehmen/i }));
+  expect(await within(dialog).findByRole('alert')).toBeTruthy();
+  expect(titel().value).toBe(alt.timetable.title);
+
+  await nutzer.clear(feld);
+  await nutzer.click(feld);
+  await nutzer.paste(JSON.stringify({ ...alt, timetable: { ...alt.timetable, title: 'Eingefügt' } }));
+  await nutzer.click(within(dialog).getByRole('button', { name: /übernehmen/i }));
+  await waitFor(() => expect(titel().value).toBe('Eingefügt'), lang);
+  expect((await datei()).timetable.title).toBe(alt.timetable.title);
+});
+
+test('wurde die Vorlage inzwischen geändert, lässt sie sich nach Rückfrage überschreiben', async () => {
+  const nutzer = await oeffneEditor();
+  const fremd = await ladeAdminVorlage(id);
+  (fremd.vorlage as Datei).timetable.title = 'Von anderswo';
+  await speichereAdminVorlage(id, fremd.vorlage, fremd.stand);
+
+  const titel = screen.getByRole('textbox', { name: /titel/i });
+  await nutzer.clear(titel);
+  await nutzer.type(titel, 'Meine Fassung');
+  await nutzer.click(speichern());
+  await nutzer.click(await screen.findByRole('button', { name: /überschreiben/i }, lang));
+  await waitFor(async () => expect((await datei()).timetable.title).toBe('Meine Fassung'), lang);
+});
+
+test('eine Änderung während laufender Rechnung lässt die Vorschau stehen statt einen Fehler zu zeigen', async () => {
+  const namen = await namenDer(await datei());
+  const nutzer = await oeffneEditor();
+  const vorschau = screen.getByRole('region', { name: /vorschau/i });
+  await waitFor(() => expect(within(vorschau).getAllByText(namen[0]!).length).toBeGreaterThan(0), lang);
+
+  // Wie im Browser: Eine abgebrochene Anfrage scheitert, statt zu antworten. Die erste Rechnung bleibt hängen.
+  const echt = globalThis.fetch;
+  let rechnungen = 0;
+  globalThis.fetch = (ziel, optionen) => {
+    if (String(ziel) !== '/api/tabelle') return echt(ziel, optionen);
+    const haengt = ++rechnungen === 1;
+    return new Promise((fertig, gescheitert) => {
+      optionen?.signal?.addEventListener('abort', () => gescheitert(new DOMException('Abgebrochen', 'AbortError')));
+      if (!haengt) echt(ziel, optionen).then(fertig, gescheitert);
+    });
+  };
+  const loesche = async (name: string) => {
+    const zeile = screen.getByRole('button', { name: `Verschieben: ${name}` }).closest('li')!;
+    await nutzer.click(within(zeile).getByRole('button', { name: /löschen/i }));
+  };
+  await loesche(namen[0]!);
+  await waitFor(() => expect(rechnungen).toBe(1), lang);
+  await loesche(namen[1]!);
+  await new Promise((weiter) => setTimeout(weiter, 50));
+
+  expect(within(vorschau).queryByRole('alert')).toBeNull();
+  expect(vorschau.getAttribute('aria-busy')).toBe('true');
+  await waitFor(() => expect(within(vorschau).queryByText(namen[1]!)).toBeNull(), lang);
+});
+
+test('was während des Speicherns geändert wird, gilt danach nicht als gespeichert', async () => {
+  const nutzer = await oeffneEditor();
+  const titel = screen.getByRole('textbox', { name: /titel/i });
+  await nutzer.type(titel, ' A');
+  await waitFor(() => expect(speichern().disabled).toBe(false), lang);
+
+  const echt = globalThis.fetch;
+  let loslassen = () => {};
+  globalThis.fetch = async (ziel, optionen) => {
+    if (optionen?.method === 'PUT') await new Promise<void>((weiter) => (loslassen = weiter));
+    return echt(ziel, optionen);
+  };
+  await nutzer.click(speichern());
+  await nutzer.type(titel, ' B');
+  globalThis.fetch = echt;
+  loslassen();
+
+  await waitFor(async () => expect((await datei()).timetable.title).toMatch(/ A$/), lang);
+  await waitFor(() => expect(speichern().disabled).toBe(false), lang);
+  await speichere(nutzer);
+  expect((await datei()).timetable.title).toMatch(/ A B$/);
+});
+
+test('eine erzeugte Gegenrichtung lässt sich nach dem Anlegen in der Ausgangsvorlage eintragen', async () => {
+  // Ausgangsvorlage ohne Gegenrichtung
+  const anfang = await ladeAdminVorlage(id);
+  const ohne = structuredClone(anfang.vorlage) as { kursbuch: Record<string, unknown> };
+  delete ohne.kursbuch.gegenrichtungId;
+  await speichereAdminVorlage(id, ohne, anfang.stand);
+  const vorher = halteDer(await datei());
+
+  const nutzer = await oeffneEditor();
+  await nutzer.click(screen.getByRole('button', { name: /gegenrichtung erzeugen/i }));
+  await waitFor(() => expect(speichern().disabled).toBe(false), lang);
+  await nutzer.click(speichern());
+  await nutzer.click(await screen.findByRole('button', { name: /eintragen/i }, lang));
+
+  type MitVerweis = Datei & { kursbuch: { gegenrichtungId?: string } };
+  let gegenId: string | undefined;
+  await waitFor(async () => {
+    gegenId = ((await datei()) as MitVerweis).kursbuch.gegenrichtungId;
+    expect(gegenId).toBeTruthy();
+  }, lang);
+  const gegen = (await ladeVorlage(gegenId!)) as MitVerweis;
+  expect(gegen.kursbuch.gegenrichtungId).toBe(id);
+  expect(halteDer(gegen)).toEqual([...vorher].reverse());
+});
+
+test('zusammenhängendes Tippen ist ein einziger Rückgängig-Schritt', async () => {
+  const anfang = (await datei()).timetable.title;
+  const nutzer = await oeffneEditor();
+  const titel = screen.getByRole('textbox', { name: /titel/i }) as HTMLInputElement;
+  await nutzer.type(titel, ' neu');
+  expect(titel.value).toBe(`${anfang} neu`);
+
+  await nutzer.click(screen.getByRole('button', { name: 'Rückgängig' }));
+  expect(titel.value).toBe(anfang);
+});
+
+test('„Speichern unter“ legt den geänderten Stand als neue Vorlage an und lässt die geöffnete unberührt', async () => {
+  const alleIds = async () => linienImBaum(await ladeBaum()).flatMap((l) => l.vorlagen.flatMap((z) => z.ids));
+  const vorher = await datei();
+  const idsVorher = new Set(await alleIds());
+  const nutzer = await oeffneEditor();
+
+  // Eine ungespeicherte Änderung: Der erste Halt fällt weg.
+  await nutzer.click(within(griffe()[0]!.closest('li')!).getByRole('button', { name: /löschen/i }));
+  const unter = () => screen.getByRole('button', { name: /^speichern unter/i }) as HTMLButtonElement;
+  await waitFor(() => expect(unter().disabled).toBe(false), lang);
+  const frage = window.prompt;
+  window.prompt = () => 'Neue Fassung';
+  try {
+    await nutzer.click(unter());
+    // Der Editor zeigt danach die neue Vorlage: gespeichert, mit dem gewählten Titel.
+    await waitFor(() => expect((screen.getByRole('textbox', { name: /titel/i }) as HTMLInputElement).value).toBe('Neue Fassung'), lang);
+  } finally {
+    window.prompt = frage;
+  }
+
+  const neue = (await alleIds()).filter((i) => !idsVorher.has(i));
+  expect(neue).toHaveLength(1);
+  const neu = (await ladeVorlage(neue[0]!)) as Datei;
+  expect(neu.timetable.title).toBe('Neue Fassung');
+  expect(halteDer(neu)).toEqual(halteDer(vorher).slice(1));
+  expect(await datei()).toEqual(vorher);
+});

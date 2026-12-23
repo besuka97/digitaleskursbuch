@@ -1,0 +1,106 @@
+.schleier {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--raum-3);
+  background: rgb(20 35 59 / 35%);
+}
+
+.fenster {
+  display: flex;
+  flex-direction: column;
+  max-width: min(100%, 60rem);
+  max-height: 100%;
+  padding: var(--raum-4);
+  border-radius: var(--rund);
+  background: var(--papier);
+  color: var(--tinte);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 30%);
+  overflow: auto;
+}
+
+.kopf {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--raum-4);
+}
+
+.kopf h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.nummer {
+  color: var(--tinte-leise);
+  font-weight: 400;
+}
+
+.zu {
+  padding: 0 var(--raum-2);
+  border: 0;
+  background: none;
+  color: var(--tinte);
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.durch {
+  margin: var(--raum-1) 0 0;
+  color: var(--tinte-leise);
+}
+
+.fahrten {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--raum-6);
+  margin-top: var(--raum-3);
+}
+
+.fahrt {
+  flex: none;
+}
+
+.tage {
+  margin: 0;
+  font-weight: 600;
+}
+
+.unternehmen {
+  margin: 0 0 var(--raum-2);
+}
+
+.halte {
+  border-collapse: collapse;
+  font-family: var(--schrift-schmal);
+  font-variant-numeric: tabular-nums;
+}
+
+.halte th {
+  padding: 0.1em var(--raum-4) 0.1em 0;
+  color: var(--tinte-leise);
+  font-weight: 400;
+  text-align: left;
+}
+
+.halte td {
+  min-width: 2.6em;
+  padding: 0.1em 0 0.1em var(--raum-2);
+  text-align: right;
+}
+
+.inTabelle th {
+  color: var(--tinte);
+  font-weight: 600;
+}
+
+.verbot,
+.halte td.steig {
+  color: var(--tinte-leise);
+  font-size: 0.85em;
+}

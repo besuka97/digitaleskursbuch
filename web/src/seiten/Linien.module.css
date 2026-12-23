@@ -1,0 +1,56 @@
+.titel {
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  margin: var(--raum-4) 0 var(--raum-4);
+}
+
+.inhalt {
+  max-width: var(--breite);
+  margin: 0 auto;
+  padding: var(--raum-4) var(--raum-4) var(--raum-8);
+}
+
+.zurueck {
+  margin-bottom: var(--raum-4);
+}
+
+.ort {
+  margin-left: var(--raum-2);
+  color: var(--tinte-leise);
+}
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-2);
+  margin: 0 0 var(--raum-4);
+}
+
+.filter select {
+  max-width: 100%;
+  padding: var(--raum-2) var(--raum-3);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: var(--papier);
+}
+
+.anzahl {
+  margin: 0 0 var(--raum-2);
+  color: var(--tinte-leise);
+}
+
+.mehr {
+  margin-top: var(--raum-4);
+  padding: var(--raum-3) var(--raum-4);
+  border: 2px solid var(--tinte);
+  border-radius: var(--rund);
+  background: transparent;
+  cursor: pointer;
+}
+
+.schalter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--raum-2);
+  margin-left: var(--raum-4);
+}
