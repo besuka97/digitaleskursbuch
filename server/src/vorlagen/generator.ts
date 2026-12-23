@@ -255,7 +255,11 @@ function staemmeDerLinien(linien: LinieZeile[]): Map<number, string> {
 export function erzeugeVorlagen(
   db: Db,
   ordner: string,
-  o: { force: boolean; fortschritt?: (t: string) => void; /** Keine Gesamtvorlagen (Linienfamilien und Strecken) anlegen. */ nurLinien?: boolean },
+  o: {
+    force: boolean; fortschritt?: (t: string) => void; /** Keine Gesamtvorlagen (Linienfamilien und Strecken) anlegen. */ nurLinien?: boolean;
+    /** Nur die Vorlagen dieser Linien (`linie_id`) anlegen, keine Gesamtvorlagen. */
+    linien?: ReadonlySet<number>;
+  },
 ): { geschrieben: number; uebersprungen: number; bearbeitet: number } {
   const linien = db
     .prepare(
@@ -280,6 +284,8 @@ export function erzeugeVorlagen(
   let bearbeitet = 0;
 
   for (const linie of linien) {
+    // Erst hier auswählen: Die Kürzel oben hängen von allen Linien ab.
+    if (o.linien && !o.linien.has(linie.linie_id)) continue;
     const unternehmenSlug = slug(linie.unternehmen) || 'unbekannt';
     const routen = routenVon.all(linie.linie_id) as { route_id: string; route_type: number }[];
     const wege = wegeVon.all(linie.linie_id) as { direction_id: number; bahnhoefe: string; fahrten: number; lange_halte: string | null; fahrgast: string | null; steige: string | null }[];
@@ -346,7 +352,7 @@ export function erzeugeVorlagen(
       if (geschrieben % 5000 === 0) o.fortschritt?.(`  ${geschrieben} Vorlagen geschrieben`);
     }
   }
-  if (o.nurLinien) return { geschrieben, uebersprungen, bearbeitet };
+  if (o.nurLinien || o.linien) return { geschrieben, uebersprungen, bearbeitet };
   const gesamt = erzeugeGesamtvorlagen(db, ordner, o, stammVon);
   return { geschrieben: geschrieben + gesamt.geschrieben, uebersprungen: uebersprungen + gesamt.uebersprungen, bearbeitet: bearbeitet + gesamt.bearbeitet };
 }

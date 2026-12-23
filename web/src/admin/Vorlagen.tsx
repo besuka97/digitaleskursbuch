@@ -254,6 +254,11 @@ function Linie(p: { linie: AdminVorlagenLinie; verkehrsmittel: VerkehrsmittelId;
             {alleAusgeblendet ? 'alle einblenden' : 'alle ausblenden'}
           </button>
         )}
+        {p.offen && (
+          <Link className={stil.textknopf} to={`/admin/daten?${new URLSearchParams({ unternehmen: l.unternehmen, linie: l.name, farbe: l.farbe ?? '' })}`}>
+            Farbe ändern
+          </Link>
+        )}
       </div>
       {p.offen && (
         <ul>

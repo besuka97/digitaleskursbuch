@@ -1,12 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { SignetForm } from '@kursbuch/shared';
+import { SIGNET_FORMEN, type EigeneLinienfarbe, type SignetForm } from '@kursbuch/shared';
 
 /**
  * Farben und Formen der Liniensignets aus der Sammlung von Träwelling (github.com/Traewelling/line-colors, CC0).
  * Die Dateien liegen unverändert in `<daten>/linienfarben/`; `npm run linienfarben` holt sie.
  */
 export const LINIENFARBEN_ORDNER = 'linienfarben';
+/** Eigene Farben je Linie, in der Verwaltung gepflegt; sie gehen Feed und Sammlung vor. */
+export const EIGENE_FARBEN_DATEI = 'linienfarben.json';
 
 export interface Signetangabe {
   /** Sechs Hex-Ziffern ohne `#`, wie die Farben aus dem Feed. */
@@ -14,6 +16,8 @@ export interface Signetangabe {
   textfarbe: string | null;
   rand: string | null;
   form: SignetForm | null;
+  /** Eigene Angabe aus `linienfarben.json`: gilt auch gegen die Farbe des Feeds. */
+  vorrang?: boolean;
 }
 
 /** Angabe der Sammlung zu einer Linie eines Unternehmens, null ohne Eintrag. */
@@ -68,9 +72,8 @@ function felder(zeile: string): string[] {
  */
 export function leseLinienfarben(daten: string, melde: (t: string) => void): Linienfarben {
   const ordner = join(daten, LINIENFARBEN_ORDNER);
-  if (!existsSync(ordner)) return KEINE_LINIENFARBEN;
   const angaben = new Map<string, Signetangabe>();
-  for (const datei of readdirSync(ordner).filter((d) => d.toLowerCase().endsWith('.csv')).sort()) {
+  for (const datei of !existsSync(ordner) ? [] : readdirSync(ordner).filter((d) => d.toLowerCase().endsWith('.csv')).sort()) {
     try {
       const zeilen = readFileSync(join(ordner, datei), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
       const kopf = felder(zeilen[0] ?? '');
@@ -99,15 +102,62 @@ export function leseLinienfarben(daten: string, melde: (t: string) => void): Lin
       melde(`Linienfarben: ${datei} ist nicht lesbar (${fehler instanceof Error ? fehler.message : fehler}).`);
     }
   }
+  try {
+    for (const e of leseEigeneFarben(daten)) {
+      const k = schluessel(e.unternehmen, e.linie);
+      angaben.set(k, { farbe: e.farbe, textfarbe: e.textfarbe ?? null, rand: e.rand ?? null, form: e.form ?? angaben.get(k)?.form ?? null, vorrang: true });
+    }
+  } catch (fehler) {
+    melde(`Linienfarben: ${fehler instanceof Error ? fehler.message : fehler}`);
+  }
+  if (angaben.size === 0) return KEINE_LINIENFARBEN;
   return (unternehmen, linie) => angaben.get(schluessel(unternehmen, linie)) ?? null;
 }
 
-/** Was ein Signet zeigt: Die Farbe des Feeds geht vor, die Sammlung füllt Lücken; der Rand gehört zur Farbe der Sammlung, die Form gilt immer. */
+/** Prüft den Inhalt von `linienfarben.json` und liefert die Einträge in fester Form. Wirft mit verständlicher Meldung. */
+export function pruefeEigeneFarben(roh: unknown): EigeneLinienfarbe[] {
+  const liste = (roh as { linien?: unknown } | null)?.linien;
+  if (!Array.isArray(liste)) throw new Error('"linien" fehlt oder ist keine Liste');
+  return liste.map((eintrag: unknown, i) => {
+    const e = (typeof eintrag === 'object' && eintrag !== null ? eintrag : {}) as Record<string, unknown>;
+    const wo = `Eintrag ${i + 1}`;
+    const text = (w: unknown) => (typeof w === 'string' ? w.trim() : '');
+    if (!text(e.unternehmen)) throw new Error(`${wo}: "unternehmen" fehlt`);
+    if (!text(e.linie)) throw new Error(`${wo}: "linie" fehlt`);
+    const farbe = hex(text(e.farbe));
+    if (!farbe) throw new Error(`${wo}: "farbe" braucht sechs Hex-Ziffern, etwa a765a2`);
+    const wahlfrei = (name: 'textfarbe' | 'rand'): string | null => {
+      if (!text(e[name])) return null;
+      const f = hex(text(e[name]));
+      if (!f) throw new Error(`${wo}: "${name}" braucht sechs Hex-Ziffern`);
+      return f;
+    };
+    const form = text(e.form) ? SIGNET_FORMEN.find((f) => f.id === e.form)?.id : null;
+    if (form === undefined) throw new Error(`${wo}: "form" ist unbekannt (erlaubt: ${SIGNET_FORMEN.map((f) => f.id).join(', ')})`);
+    return { unternehmen: text(e.unternehmen), linie: text(e.linie), farbe, textfarbe: wahlfrei('textfarbe'), rand: wahlfrei('rand'), form };
+  });
+}
+
+/** Die eigenen Farben aus `linienfarben.json`, leer ohne Datei. Wirft bei einer fehlerhaften Datei. */
+export function leseEigeneFarben(daten: string): EigeneLinienfarbe[] {
+  const pfad = join(daten, EIGENE_FARBEN_DATEI);
+  if (!existsSync(pfad)) return [];
+  try {
+    return pruefeEigeneFarben(JSON.parse(readFileSync(pfad, 'utf8')));
+  } catch (fehler) {
+    throw new Error(`${pfad}: ${fehler instanceof Error ? fehler.message : fehler}`);
+  }
+}
+
+/**
+ * Was ein Signet zeigt: Eine eigene Angabe aus `linienfarben.json` gilt immer. Sonst geht die Farbe des Feeds vor,
+ * die Sammlung füllt Lücken; der Rand gehört zur Farbe der Sammlung, die Form gilt immer.
+ */
 export function mitSignet(
   farben: Linienfarben, unternehmen: string, linie: string, farbe: string | null, textfarbe: string | null,
 ): { farbe: string | null; textfarbe: string | null; rand: string | null; form: SignetForm | null } {
   const angabe = farben(unternehmen, linie);
   if (!angabe) return { farbe, textfarbe, rand: null, form: null };
-  if (farbe) return { farbe, textfarbe, rand: null, form: angabe.form };
-  return angabe;
+  if (farbe && !angabe.vorrang) return { farbe, textfarbe, rand: null, form: angabe.form };
+  return { farbe: angabe.farbe, textfarbe: angabe.textfarbe, rand: angabe.rand, form: angabe.form };
 }

@@ -1,0 +1,43 @@
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { BestandBelegt, DatenFehlerhaft, type DatenDienst } from './daten.js';
+
+function lehneAb(antwort: FastifyReply, fehler: unknown) {
+  if (fehler instanceof DatenFehlerhaft) return antwort.code(400).send({ meldung: fehler.message });
+  if (fehler instanceof BestandBelegt) return antwort.code(409).send({ meldung: fehler.message });
+  throw fehler;
+}
+
+/** Routen unter /api/admin/daten; der umgebende Bereich prüft Sitzung und Herkunft. */
+export function datenRouten(admin: FastifyInstance, dienst: DatenDienst, melde: (t: string) => void): void {
+  admin.get('/daten', async () => dienst.lies());
+
+  admin.put('/daten/quellen', async (anfrage, antwort) => {
+    try {
+      const angaben = dienst.setzeQuellen(anfrage.body);
+      melde(`Datenquellen gespeichert: ${angaben.quellen.length}`);
+      return angaben;
+    } catch (fehler) {
+      return lehneAb(antwort, fehler);
+    }
+  });
+
+  admin.put('/daten/linienfarben', async (anfrage, antwort) => {
+    try {
+      const linien = dienst.setzeLinienfarben(anfrage.body);
+      melde(`Eigene Linienfarben gespeichert: ${linien.length}`);
+      return { linien };
+    } catch (fehler) {
+      return lehneAb(antwort, fehler);
+    }
+  });
+
+  admin.put('/daten/verkehrsmittel', async (anfrage, antwort) => {
+    try {
+      const ergebnis = dienst.setzeVerkehrsmittel(anfrage.body);
+      melde(`Verkehrsmittel gespeichert: ${ergebnis.linien} Linien geändert, ${ergebnis.erzeugt} Vorlagen neu erzeugt`);
+      return ergebnis;
+    } catch (fehler) {
+      return lehneAb(antwort, fehler);
+    }
+  });
+}

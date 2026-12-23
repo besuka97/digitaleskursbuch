@@ -3,6 +3,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AdminSitzung, AdminZustand } from '@kursbuch/shared';
 import type { VorlagenVerzeichnis } from '../vorlagen/verzeichnis.js';
 import type { ImportDienst } from '../import/dienst.js';
+import type { DatenDienst } from './daten.js';
+import { datenRouten } from './datenRouten.js';
 import { importRouten } from './importRouten.js';
 import { vorlagenRouten } from './vorlagenRouten.js';
 import type { Zugang } from './zugang.js';
@@ -23,6 +25,8 @@ export interface AdminOptionen {
   erzeuge: () => { geschrieben: number; uebersprungen: number };
   /** Import aus der Oberfläche; ohne diese Angabe gibt es ihn nicht. */
   import?: ImportDienst;
+  /** Verkehrsmittel, Quellen und eigene Linienfarben; ohne diese Angabe gibt es die Seite „Daten“ nicht. */
+  daten?: DatenDienst;
 }
 
 /** Alles andere unter /api/admin verlangt eine Sitzung, auch jede später hinzukommende Route. */
@@ -108,6 +112,7 @@ export function adminRouten(app: FastifyInstance, o: AdminOptionen): void {
 
       vorlagenRouten(admin, o);
       if (o.import) importRouten(admin, o.import);
+      if (o.daten) datenRouten(admin, o.daten, o.melde);
     },
     { prefix: PRAEFIX },
   );

@@ -452,3 +452,65 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Seite „Daten“: Listen zum Bearbeiten */
+.daten {
+  border-collapse: collapse;
+  margin: var(--raum-2) 0;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.daten th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 0.875rem;
+  color: var(--tinte-leise);
+  padding: 0 var(--raum-2) var(--raum-1) 0;
+}
+
+.daten td {
+  padding: 0 var(--raum-2) var(--raum-1) 0;
+  vertical-align: middle;
+}
+
+.daten input,
+.daten select,
+.datenHinweise textarea {
+  background: var(--papier);
+  color: var(--tinte);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  padding: var(--raum-1) var(--raum-2);
+  font-size: 1rem;
+  max-width: 100%;
+}
+
+.datenHinweise textarea {
+  font: inherit;
+  font-size: 1rem;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* Die Listen dürfen breiter sein als die Seite und laufen dann in sich. */
+.stapel > section {
+  min-width: 0;
+}
+
+.datenHinweise {
+  display: grid;
+  gap: 0.125rem;
+  margin-top: var(--raum-3);
+  font-size: 0.875rem;
+  color: var(--tinte-leise);
+}
+
+.datenFuss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-2) var(--raum-3);
+  margin-top: var(--raum-3);
+}

@@ -32,8 +32,22 @@ aus der Kennung, wenn sie mit dem Kürzel beginnt.
 `unternehmen` ist der Name aus dem Feed, `linie` freiwillig; mit `statt` gilt
 die Vorgabe nur für Routen, die der Feed unter diesem Verkehrsmittel führt.
 Erlaubt: `fernverkehr`, `regionalverkehr`, `sbahn`, `ubahn`, `tram`, `bus`,
-`rufbus`, `faehre`, `seilbahn`, `sonstige`. Die Datei wirkt beim Import. Nach
-einer Änderung genügt (Server vorher anhalten):
+`rufbus`, `faehre`, `seilbahn`, `sonstige`. Die Datei wirkt beim Import.
+
+Die Verwaltung pflegt sie unter `/admin/daten` und bringt den vorhandenen
+Bestand beim Speichern gleich auf ihren Stand, ohne Import: Die betroffenen
+Linien wechseln das Verkehrsmittel, und nur ihre Vorlagen entstehen neu (in
+der Verwaltung bearbeitete bleiben und bekommen allein das neue
+Verkehrsmittel). Eine entfernte Vorgabe stellt die Linie auf den Feed zurück.
+Nach einer Änderung von Hand leistet dasselbe
+
+```bash
+npm run verkehrsmittel
+```
+
+und danach ein Neustart des Servers. Gleichnamige Linien, die erst durch die Korrektur dasselbe
+Verkehrsmittel haben, fasst nur die vollständige Neuberechnung zusammen
+(Server vorher anhalten):
 
 ```bash
 npm run ableitungen
@@ -42,8 +56,8 @@ npm run vorlagen:erzeugen -- --force
 
 ## quellen.json
 
-`quellen.json` füllt die öffentliche Seite `/lizenzen`. Genannt wird nur,
-was hier steht:
+`quellen.json` füllt die öffentliche Seite `/lizenzen`; die Verwaltung pflegt
+sie unter `/admin/daten`. Genannt wird nur, was hier steht:
 
 ```json
 {
@@ -61,9 +75,29 @@ was hier steht:
 ## linienfarben/
 
 `linienfarben/` ergänzt Farbe und Form der Liniensignets, wo der Feed keine
-nennt. `npm run linienfarben` lädt die Sammlung
+nennt. Fehlt der Ordner, lädt der Server beim Start die Sammlung
 [Traewelling/line-colors](https://github.com/Traewelling/line-colors) (CC0);
-eigene `.csv` mit denselben Spalten dürfen dazu. Danach den Server neu starten.
+ein leerer Ordner stellt das ab. `npm run linienfarben` lädt sie neu, etwa
+um sie zu aktualisieren. Eigene `.csv` mit denselben Spalten dürfen dazu.
+Nach Änderungen den Server neu starten.
+
+## linienfarben.json
+
+`linienfarben.json` legt die Farbe einzelner Linien fest. Sie gilt vor der
+Farbe aus dem Feed und vor der Sammlung. Die Verwaltung pflegt die Datei
+unter `/admin/daten`; dort wirkt eine Änderung sofort, von Hand geändert
+nach einem Neustart.
+
+```json
+{ "linien": [
+  { "unternehmen": "Albtal-Verkehrs-Gesellschaft mbH", "linie": "S1",
+    "farbe": "00a76d", "textfarbe": "ffffff", "rand": null, "form": "pille" }
+] }
+```
+
+`textfarbe`, `rand` und `form` sind freiwillig; ohne `form` bleibt die der
+Sammlung. Erlaubt: `rechteck`, `abgerundet`, `pille`, `kreis`, `sechseck`,
+`trapez`.
 
 ## schulferien.json
 

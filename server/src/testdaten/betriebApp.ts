@@ -8,7 +8,7 @@ import { importiereGtfs, legeLeereDbAn } from '../gtfs/importieren.js';
 import type { ImportLauf } from '../import/auftrag.js';
 import { erzeugeVorlagen } from '../vorlagen/generator.js';
 import { ADMIN_TEST_PASSWORT } from './adminApp.js';
-import { minifeedOrdner, tmpOrdner } from './minifeed.js';
+import { importiereMinifeed, minifeedOrdner, tmpOrdner } from './minifeed.js';
 
 export const BETRIEB_HEUTE = '2026-12-21';
 
@@ -28,6 +28,17 @@ export const importImProzess: ImportLauf = async (a, melde, vorVorlagen) => {
 export function leererBetrieb(o: { katalog?: Parameters<typeof baueBetrieb>[0]['katalog'] } = {}): Betrieb & { daten: string } {
   const daten = tmpOrdner();
   legeLeereDbAn(join(daten, 'gtfs.sqlite'), BETRIEB_HEUTE);
+  return betriebUeber(daten, o);
+}
+
+/** Ein Server mit dem importierten Minifeed und seinen Vorlagen. `schliesse` nach dem Test rufen. */
+export async function minifeedBetrieb(): Promise<Betrieb & { daten: string }> {
+  const daten = tmpOrdner();
+  (await importiereMinifeed({ ziel: join(daten, 'gtfs.sqlite'), heute: BETRIEB_HEUTE })).close();
+  return betriebUeber(daten);
+}
+
+function betriebUeber(daten: string, o: { katalog?: Parameters<typeof baueBetrieb>[0]['katalog'] } = {}): Betrieb & { daten: string } {
   const betrieb = baueBetrieb({
     daten, feiertagsGebiet: 'DE', regelnAus: true, meldungen: erstelleMeldungen({ ausgabe: () => {} }),
     zugang: erstelleZugang({ passwort: ADMIN_TEST_PASSWORT, warte: async () => {} }),

@@ -52,6 +52,12 @@ http(s)-Adresse oder eine hochgeladene ZIP-Datei (bis 2 GiB). Mit
 Bei mehreren Ländern gelten Startseite, Listen und Suche für das rechts oben
 gewählte Land.
 
+**Daten (`/admin/daten`).** Eigene Farbe je Linie (gilt vor Feed und
+Sammlung; im Vorlagenbaum führt „Farbe ändern“ dorthin), Vorgaben für falsch
+eingeordnete Verkehrsmittel und die Angaben der Seite „Datenquellen und
+Lizenzen“. Alles wirkt beim Speichern, ohne Import
+([Dateien](docs/datenordner.md)).
+
 **Vorlagen.** ✎ öffnet den Editor, „Neue Vorlage“ legt eine leere an. Links
 das Formular, rechts die Tabelle mit dem aktuellen Stand, auch vor dem
 Speichern.
@@ -150,7 +156,8 @@ location / {
 | `npm run vorlagen:erzeugen` | Vorlagen aus den Linien erzeugen |
 | `npm run ableitungen` | Linien und Laufwege neu berechnen |
 | `npm run ortsnamen` | fehlende Orte in Haltnamen ergänzen |
-| `npm run linienfarben` | Farben und Formen der Liniensignets laden |
+| `npm run linienfarben` | Farben und Formen der Liniensignets neu laden (der erste Start holt sie selbst) |
+| `npm run verkehrsmittel` | Bestand auf den Stand von `verkehrsmittel.json` bringen, ohne Import |
 | `npm run regeln` | Zuordnung der Kalenderregeln zeigen |
 | `npm run pruefen` | alle Tabellen bauen, Dauer und Auffälligkeiten melden |
 

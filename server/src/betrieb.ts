@@ -19,6 +19,8 @@ import { erstelleAuskunft } from './vorlagen/auskunft.js';
 import { erzeugeVorlagen } from './vorlagen/generator.js';
 import { oeffneVerzeichnis } from './vorlagen/verzeichnis.js';
 import { leseLinienfarben } from './linienfarben.js';
+import { erstelleDatenDienst } from './admin/daten.js';
+import { leseQuellen } from './quellen.js';
 
 /**
  * Stellvertreter für einen Dienst, der im Betrieb wechseln kann (nach einem Import aus der Verwaltung):
@@ -59,7 +61,7 @@ export interface BetriebOptionen {
   protokoll?: boolean;
   proxyVertrauen?: boolean;
   eigeneTabellen?: EigeneTabellen;
-  /** Datenquellen und Lizenzen für die öffentliche Seite. */
+  /** Datenquellen und Lizenzen für die öffentliche Seite; Vorgabe: `quellen.json` im Datenordner. */
   quellen?: AppOptionen['quellen'];
   heute?: () => string;
   /** Wie lange die abgelöste Datenbank für auslaufende Anfragen offen bleibt. */
@@ -120,23 +122,26 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
   const verzeichnis = umschaltbar(() => stand.verzeichnis);
   const schliessende = new Set<NodeJS.Timeout>();
 
+  /** Löst den Stand durch einen frisch gelesenen ab: nach einem Import und nach Änderungen der Seite „Daten“. */
+  const erneuere = () => {
+    const alt = stand;
+    stand = oeffneStand();
+    alt.verzeichnis.schliessen();
+    // Anfragen, die noch mit dem alten Stand rechnen, laufen aus, bevor seine Datenbank schließt.
+    const wecker = setTimeout(() => {
+      schliessende.delete(wecker);
+      alt.db.close();
+    }, o.schonfristMs ?? 10_000);
+    wecker.unref();
+    schliessende.add(wecker);
+  };
+
   const steuerung = erstelleImportSteuerung({
     lauf: o.importLauf,
     melde,
     // Solange der Import Vorlagen schreibt, liest der alte Stand den Ordner nicht bei jeder Datei neu ein.
     vorVorlagen: () => stand.verzeichnis.schliessen(),
-    uebernimm: () => {
-      const alt = stand;
-      stand = oeffneStand();
-      alt.verzeichnis.schliessen();
-      // Anfragen, die noch mit dem alten Stand rechnen, laufen aus, bevor seine Datenbank schließt.
-      const wecker = setTimeout(() => {
-        schliessende.delete(wecker);
-        alt.db.close();
-      }, o.schonfristMs ?? 10_000);
-      wecker.unref();
-      schliessende.add(wecker);
-    },
+    uebernimm: () => erneuere(),
   });
 
   const app = baueApp({
@@ -144,7 +149,7 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
     verzeichnis,
     dienst: umschaltbar(() => stand.dienst),
     auskunft: umschaltbar(() => stand.auskunft),
-    webOrdner: o.webOrdner, protokoll: o.protokoll, proxyVertrauen: o.proxyVertrauen, eigeneTabellen: o.eigeneTabellen, quellen: o.quellen,
+    webOrdner: o.webOrdner, protokoll: o.protokoll, proxyVertrauen: o.proxyVertrauen, eigeneTabellen: o.eigeneTabellen, quellen: o.quellen ?? (() => leseQuellen(o.daten)),
     admin: {
       zugang: o.zugang,
       melde,
@@ -160,6 +165,7 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
         stand.verzeichnis.neuEinlesen();
         return ergebnis;
       },
+      daten: erstelleDatenDienst({ daten: o.daten, dbPfad, vorlagenOrdner, db: () => stand.db, importLaeuft: () => steuerung.laeuft(), erneuere }),
       import: erstelleImportDienst({ datenOrdner: o.daten, dbPfad, vorlagenOrdner, meta: () => feedMeta(stand.db), steuerung, katalog: o.katalog }),
     },
   });

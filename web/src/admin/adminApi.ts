@@ -1,4 +1,4 @@
-import type { AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
+import type { AdminDaten, EigeneLinienfarbe, Quellenangaben, VerkehrsmittelErgebnis, VerkehrsmittelVorgabe, AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
 import { ApiFehler, hole, rufe } from '../api';
 
 const abmeldeHoerer = new Set<() => void>();
@@ -101,4 +101,22 @@ export async function ladeFeedHoch(kennung: string, datei: Blob): Promise<string
     }),
   );
   return antwort.quelle;
+}
+
+export function ladeDaten(signal?: AbortSignal): Promise<AdminDaten> {
+  return geschuetzt(hole<AdminDaten>('/api/admin/daten', { ...SITZUNG_DABEI, signal }));
+}
+
+const ersetze = (koerper: unknown): RequestInit => ({ ...senden(koerper), method: 'PUT' });
+
+export function speichereVerkehrsmittel(korrekturen: VerkehrsmittelVorgabe[]): Promise<VerkehrsmittelErgebnis> {
+  return geschuetzt(hole<VerkehrsmittelErgebnis>('/api/admin/daten/verkehrsmittel', ersetze({ korrekturen })));
+}
+
+export async function speichereLinienfarben(linien: EigeneLinienfarbe[]): Promise<EigeneLinienfarbe[]> {
+  return (await geschuetzt(hole<{ linien: EigeneLinienfarbe[] }>('/api/admin/daten/linienfarben', ersetze({ linien })))).linien;
+}
+
+export function speichereQuellen(angaben: Quellenangaben): Promise<Quellenangaben> {
+  return geschuetzt(hole<Quellenangaben>('/api/admin/daten/quellen', ersetze(angaben)));
 }

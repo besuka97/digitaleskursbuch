@@ -10,7 +10,8 @@ import { ohneZugangsdaten, teileQuellen } from './gtfs/quelle.js';
 import { prozessLauf } from './import/auftrag.js';
 import { erstelleKatalog } from './import/katalog.js';
 import { FEIERTAGS_GEBIETE, type FeiertagsGebiet } from './kalender/feiertage.js';
-import { leseQuellen } from './quellen.js';
+import { LINIENFARBEN_ORDNER } from './linienfarben.js';
+import { ladeLinienfarben } from './linienfarbenLaden.js';
 
 const hier = dirname(fileURLToPath(import.meta.url));
 const daten = resolve(process.env.DATA_DIR ?? './data');
@@ -63,6 +64,13 @@ async function main(): Promise<void> {
     }
   }
 
+  // Fehlt die Sammlung der Linienfarben, holt der Start sie. Ein vorhandener Ordner bleibt, wie er ist, auch leer:
+  // So lässt sich der Abruf abstellen. Ohne Netz geht es nach kurzer Wartezeit ohne Farben weiter.
+  if (!existsSync(join(daten, LINIENFARBEN_ORDNER))) {
+    melde('Linienfarben fehlen, lade die Sammlung …');
+    await ladeLinienfarben(daten, melde);
+  }
+
   // KALENDERREGELN=aus: ein festes Feiertags- und Ferienregime für alle Linien, auch wenn es einen Regelordner gibt.
   const regelnAus = (process.env.KALENDERREGELN ?? '').trim().toLowerCase() === 'aus';
   const importProzess = prozessLauf({ speicherMb: importSpeicherMb });
@@ -80,7 +88,6 @@ async function main(): Promise<void> {
       proxyVertrauen,
     },
     version, gestartetAm, webOrdner, protokoll: true, proxyVertrauen, eigeneTabellen,
-    quellen: () => leseQuellen(daten),
   });
   const { app } = betrieb;
   await app.listen({ port, host: '0.0.0.0' });

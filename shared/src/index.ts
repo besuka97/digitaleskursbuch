@@ -514,6 +514,57 @@ export function linienImBaum(baum: Pick<AdminVorlagenBaum, 'laender'>): AdminVor
   return baum.laender.flatMap((l) => l.verkehrsmittel.flatMap((v) => v.unternehmen.flatMap((u) => u.linien)));
 }
 
+// ---- Verwaltung: Daten ----
+
+/** Eine Zeile aus `verkehrsmittel.json`: Linien eines Unternehmens, die der Feed falsch einordnet. */
+export interface VerkehrsmittelVorgabe {
+  unternehmen: string;
+  /** Nur diese Linie; ohne Angabe alle Linien des Unternehmens. */
+  linie?: string;
+  /** Nur Linien, die der Feed unter diesem Verkehrsmittel führt. */
+  statt?: VerkehrsmittelId;
+  verkehrsmittel: VerkehrsmittelId;
+}
+
+/** Eine Zeile aus `linienfarben.json`: Sie geht der Farbe aus Feed und Sammlung vor. */
+export interface EigeneLinienfarbe {
+  unternehmen: string;
+  linie: string;
+  /** Sechs Hex-Ziffern ohne `#`. */
+  farbe: string;
+  textfarbe?: string | null;
+  rand?: string | null;
+  /** Ohne Angabe bleibt die Form aus der Sammlung. */
+  form?: SignetForm | null;
+}
+
+export const SIGNET_FORMEN: { id: SignetForm; name: string }[] = [
+  { id: 'rechteck', name: 'Rechteck' },
+  { id: 'abgerundet', name: 'abgerundet' },
+  { id: 'pille', name: 'Pille' },
+  { id: 'kreis', name: 'Kreis' },
+  { id: 'sechseck', name: 'Sechseck' },
+  { id: 'trapez', name: 'Trapez' },
+];
+
+/** Was die Seite „Daten“ der Verwaltung bearbeitet. */
+export interface AdminDaten {
+  verkehrsmittel: VerkehrsmittelVorgabe[];
+  quellen: Quellenangaben;
+  linienfarben: EigeneLinienfarbe[];
+  /** Namen der Unternehmen im Bestand, als Vorschläge. */
+  unternehmen: string[];
+}
+
+/** Was das Speichern der Verkehrsmittel am Bestand geändert hat. */
+export interface VerkehrsmittelErgebnis {
+  linien: number;
+  /** Neu erzeugte Vorlagen der betroffenen Linien. */
+  erzeugt: number;
+  /** Weitere Vorlagen (in der Verwaltung bearbeitete), in denen nur das Verkehrsmittel wechselte. */
+  angepasst: number;
+}
+
 // ---- Vorlageneditor ----
 
 /** Eine Linie des Fahrplans zur Auswahl im Editor. */

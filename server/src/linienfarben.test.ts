@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { leseLinienfarben, LINIENFARBEN_ORDNER, mitSignet } from './linienfarben.js';
+import { ladeLinienfarben } from './linienfarbenLaden.js';
 import { erstelleTabellenDienst } from './tabelle/tabelleBauen.js';
 import { importiereMinifeed, tmpOrdner } from './testdaten/minifeed.js';
 import { erzeugeVorlagen } from './vorlagen/generator.js';
@@ -74,4 +75,18 @@ test('Listen und Tabellen zeigen die Angaben der Sammlung; eine Farbe aus dem Fe
   if ('fehler' in t) throw new Error(t.fehler);
   expect(t.linie).toMatchObject({ farbe: '123456', form: 'kreis' });
   expect(t.linien.find((l) => l.name === '21')).toMatchObject({ farbe: '123456', rand: 'abcdef', form: 'kreis' });
+});
+
+test('Abruf: ohne Netz entsteht kein Ordner (der nächste Start versucht es wieder); geladene Dateien sind danach lesbar', async () => {
+  const daten = mkdtempSync(join(tmpdir(), 'farben-'));
+  const ohneNetz = (async () => { throw new Error('kein Netz'); }) as unknown as typeof fetch;
+  expect(await ladeLinienfarben(daten, () => {}, ohneNetz)).toBe(0);
+  expect(existsSync(join(daten, LINIENFARBEN_ORDNER))).toBe(false);
+
+  // Eine Datei kommt an, die übrigen fehlen auf dem Server.
+  const teils = (async (adresse: string) => adresse.endsWith('/line-colors.csv')
+    ? new Response(`${KOPF}\nbrb,S4,x,,#a765a2,#ffffff,,pill,,10969,Bayerische Regiobahn\n`)
+    : new Response('', { status: 404 })) as unknown as typeof fetch;
+  expect(await ladeLinienfarben(daten, () => {}, teils)).toBe(1);
+  expect(leseLinienfarben(daten, () => {})('Bayerische Regiobahn', 'S4')?.farbe).toBe('a765a2');
 });

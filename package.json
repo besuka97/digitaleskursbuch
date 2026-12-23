@@ -13,6 +13,7 @@
     "ableitungen": "tsx server/src/cli/ableitungen.ts",
     "ortsnamen": "tsx server/src/cli/ortsnamen.ts",
     "linienfarben": "tsx server/src/cli/linienfarben.ts",
+    "verkehrsmittel": "tsx server/src/cli/verkehrsmittel.ts",
     "vorlagen:erzeugen": "tsx server/src/cli/vorlagenErzeugen.ts",
     "pruefen": "tsx server/src/cli/pruefen.ts",
     "regeln": "tsx server/src/cli/regeln.ts",

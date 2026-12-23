@@ -17,12 +17,16 @@ const adresse = (w: unknown): string => (/^https?:\/\//i.test(text(w)) ? text(w)
 export function leseQuellen(datenOrdner: string): Quellenangaben {
   const pfad = join(datenOrdner, QUELLEN_DATEI);
   if (!existsSync(pfad)) return { quellen: [], hinweise: [] };
-  let roh: { quellen?: unknown; hinweise?: unknown };
   try {
-    roh = JSON.parse(readFileSync(pfad, 'utf8')) as typeof roh;
+    return ordneQuellen(JSON.parse(readFileSync(pfad, 'utf8')));
   } catch {
     return { quellen: [], hinweise: [] };
   }
+}
+
+/** Die Angaben in fester Form; Einträge ohne Herausgeber oder Lizenz fallen weg. */
+export function ordneQuellen(eingabe: unknown): Quellenangaben {
+  const roh = eingabe as { quellen?: unknown; hinweise?: unknown } | null;
   const quellen = (Array.isArray(roh?.quellen) ? roh.quellen : [])
     .map((q: Record<string, unknown> | null): Datenquelle => ({
       herausgeber: text(q?.herausgeber),

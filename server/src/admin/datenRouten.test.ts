@@ -1,0 +1,82 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, expect, test } from 'vitest';
+import type { AdminDaten, LinienSeite, Quellenangaben, VerkehrsmittelErgebnis } from '@kursbuch/shared';
+import { ADMIN_TEST_PASSWORT } from '../testdaten/adminApp.js';
+import { minifeedBetrieb } from '../testdaten/betriebApp.js';
+
+let betrieb: Awaited<ReturnType<typeof minifeedBetrieb>> | undefined;
+afterEach(() => betrieb?.schliesse());
+
+/** Server mit Minifeed, angemeldet. */
+async function server() {
+  betrieb = await minifeedBetrieb();
+  const { app, daten } = betrieb;
+  const r = await app.inject({ method: 'POST', url: '/api/admin/anmeldung', payload: { passwort: ADMIN_TEST_PASSWORT } });
+  const cookie = String(r.headers['set-cookie']).split(';')[0]!;
+  const setze = (was: 'quellen' | 'linienfarben' | 'verkehrsmittel', koerper: object) =>
+    app.inject({ method: 'PUT', url: `/api/admin/daten/${was}`, headers: { cookie }, payload: koerper });
+  const lies = async () => (await app.inject({ url: '/api/admin/daten', headers: { cookie } })).json() as AdminDaten;
+  const linie = async (unternehmen: string, name: string) =>
+    ((await app.inject('/api/linien')).json() as LinienSeite).linien.find((l) => l.unternehmen === unternehmen && l.name === name);
+  return { app, daten, setze, lies, linie };
+}
+
+test('eigene Linienfarbe schlägt die Farbe des Feeds, in der Linienliste und in der Tabelle; ohne Eintrag gilt wieder der Feed', async () => {
+  const { app, setze, lies, linie } = await server();
+  const vorher = (await linie('Verkehrsbetriebe A', '1'))!;
+  expect(vorher.farbe?.toLowerCase()).toBe('e30613');
+
+  const eintrag = { unternehmen: 'Verkehrsbetriebe A', linie: '1', farbe: '#00AA55', rand: '000000', form: 'pille' };
+  expect((await setze('linienfarben', { linien: [eintrag] })).statusCode).toBe(200);
+  const danach = (await linie('Verkehrsbetriebe A', '1'))!;
+  expect([danach.farbe, danach.rand, danach.form]).toEqual(['00aa55', '000000', 'pille']);
+  // Die Linie daneben behält ihre Farbe.
+  expect((await linie('Verkehrsbetriebe A', '21'))!.farbe?.toLowerCase()).toBe('0069b9');
+  const tabelle = (await app.inject(`/api/tabelle/${danach.vorlagen[0]!.id}`)).json() as { linien: { name: string; farbe: string | null }[] };
+  expect(tabelle.linien.find((l) => l.name === '1')!.farbe).toBe('00aa55');
+  expect((await lies()).linienfarben).toHaveLength(1);
+
+  expect((await setze('linienfarben', { linien: [] })).statusCode).toBe(200);
+  expect((await linie('Verkehrsbetriebe A', '1'))!.farbe?.toLowerCase()).toBe('e30613');
+});
+
+test('eine unbrauchbare Farbe wird abgelehnt und nichts gespeichert', async () => {
+  const { daten, setze } = await server();
+  const antwort = await setze('linienfarben', { linien: [{ unternehmen: 'Verkehrsbetriebe A', linie: '1', farbe: 'grün' }] });
+  expect(antwort.statusCode).toBe(400);
+  expect(existsSync(join(daten, 'linienfarben.json'))).toBe(false);
+});
+
+test('Verkehrsmittel speichern stellt die Linie im Bestand um; die Vorgabe zu entfernen stellt sie zurück', async () => {
+  const { daten, setze, linie } = await server();
+  expect((await linie('Verkehrsbetriebe A', '1'))!.verkehrsmittel).toBe('tram');
+
+  const antwort = await setze('verkehrsmittel', { korrekturen: [{ unternehmen: 'Verkehrsbetriebe A', linie: '1', statt: 'tram', verkehrsmittel: 'ubahn' }] });
+  expect(antwort.statusCode).toBe(200);
+  expect((antwort.json() as VerkehrsmittelErgebnis).linien).toBe(1);
+  expect((await linie('Verkehrsbetriebe A', '1'))!.verkehrsmittel).toBe('ubahn');
+  expect((await linie('Verkehrsbetriebe A', '21'))!.verkehrsmittel).toBe('bus');
+  // Die Datei bleibt so, wie sie auch ein Import liest.
+  expect(JSON.parse(readFileSync(join(daten, 'verkehrsmittel.json'), 'utf8')).korrekturen).toHaveLength(1);
+
+  expect(((await setze('verkehrsmittel', { korrekturen: [] })).json() as VerkehrsmittelErgebnis).linien).toBe(1);
+  expect((await linie('Verkehrsbetriebe A', '1'))!.verkehrsmittel).toBe('tram');
+
+  expect((await setze('verkehrsmittel', { korrekturen: [{ unternehmen: 'Verkehrsbetriebe A', verkehrsmittel: 'zeppelin' }] })).statusCode).toBe(400);
+});
+
+test('Quellen erscheinen nach dem Speichern auf der öffentlichen Seite; eine Quelle ohne Lizenz wird abgelehnt', async () => {
+  const { app, setze } = await server();
+  const quelle = { herausgeber: 'Verbund X', datensatz: 'Fahrplan', seite: 'https://example.org/daten', lizenz: 'CC-BY-4.0', lizenzSeite: '' };
+  expect((await setze('quellen', { quellen: [quelle], hinweise: ['Über Transitous bezogen.'] })).statusCode).toBe(200);
+  expect((await app.inject('/api/quellen')).json() as Quellenangaben).toEqual({ quellen: [quelle], hinweise: ['Über Transitous bezogen.'] });
+
+  expect((await setze('quellen', { quellen: [quelle, { herausgeber: 'Verbund Y', lizenz: '' }], hinweise: [] })).statusCode).toBe(400);
+  expect(((await app.inject('/api/quellen')).json() as Quellenangaben).quellen).toHaveLength(1);
+});
+
+test('ohne Anmeldung lässt sich nichts ändern', async () => {
+  const { app } = await server();
+  expect((await app.inject({ method: 'PUT', url: '/api/admin/daten/quellen', payload: { quellen: [], hinweise: [] } })).statusCode).toBe(401);
+});

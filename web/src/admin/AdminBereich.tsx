@@ -6,6 +6,7 @@ import { Hinweis } from '../komponenten/Hinweis';
 import { useSeitentitel } from '../seitentitel';
 import { beiAbmeldung, ladeSitzung, meldeAb } from './adminApi';
 import { Anmeldung } from './Anmeldung';
+import { Daten } from './Daten';
 import { Import } from './Import';
 import { Vorlagen } from './Vorlagen';
 import { Zustand } from './Zustand';
@@ -32,6 +33,7 @@ const NAVIGATION = [
   { pfad: '/admin', text: 'Zustand' },
   { pfad: '/admin/vorlagen', text: 'Vorlagen' },
   { pfad: '/admin/import', text: 'Import' },
+  { pfad: '/admin/daten', text: 'Daten' },
 ];
 
 function useNichtIndizieren(): void {
@@ -145,6 +147,7 @@ export default function AdminBereich() {
           <Route index element={<Zustand />} />
           <Route path="vorlagen" element={<Vorlagen />} />
           <Route path="import" element={<Import />} />
+          <Route path="daten" element={<Daten />} />
           <Route path="vorlagen/neu" element={<VorlageBearbeiten />} />
           <Route path="vorlagen/:id/bearbeiten" element={<VorlageBearbeiten />} />
           <Route path="anmeldung" element={<Navigate to="/admin" replace />} />
