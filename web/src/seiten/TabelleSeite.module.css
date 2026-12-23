@@ -7,6 +7,14 @@
   overflow: hidden;
 }
 
+/* Handy im Querformat (siehe flach.ts): Die Seite ist um die Kopfleiste höher als das Fenster, die Leiste lässt
+   sich also wegschieben, und der Browser klappt dabei seine Adressleiste ein. Gerechnet wird mit dem Fenster
+   ohne Adressleiste (lvh), damit danach alles Übrige genau hineinpasst. */
+:global(html[data-tabelle-flach]) .seite {
+  height: calc(100vh + var(--leiste-hoehe, 3rem));
+  height: calc(100lvh + var(--leiste-hoehe, 3rem));
+}
+
 .leiste {
   flex: none;
   display: flex;

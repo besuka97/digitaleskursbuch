@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { parseTagesauswahl, VERKEHRSMITTEL, type Tabelle, type TabellenNachbar, type Tagesart, type Uebersicht } from '@kursbuch/shared';
 import { ApiFehler, ladeUebersicht } from '../api';
 import { Fahrplantabelle } from '../komponenten/Fahrplantabelle';
+import { useFlacheTabelle } from '../flach';
 import { formatLaufend, parseLaufend, startTag } from '../laufend';
 import { useLaufend } from '../laufendLaden';
 import { laufhinweise } from '../laufhinweise';
@@ -161,6 +162,8 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   const [laedtEinzeln, setLaedt] = useState(true);
   const [uebersicht, setUebersicht] = useState<Uebersicht | null>(null);
   // Auf großen Bildschirmen ist die Steuerung anfangs offen, auf kleinen gehört der Platz der Tabelle.
+  const [leiste, setLeiste] = useState<HTMLElement | null>(null);
+  useFlacheTabelle(leiste);
   const [steuerungOffen, setSteuerungOffen] = useGemerkt('kursbuch.steuerung', () => window.innerWidth >= 900 && window.innerHeight >= 700);
   const [schrift, setSchrift] = useSchrift();
   const [legendeOffen, setLegendeOffen] = useGemerkt('kursbuch.legende', () => false);
@@ -375,7 +378,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
 
   return (
     <div className={stil.seite}>
-      <header className={stil.leiste}>
+      <header className={stil.leiste} ref={setLeiste}>
         {blatt(tabelle.nachbarn.vor, 'Vorige Tabelle', '◀')}
         <button type="button" className={stil.heim} aria-label="Zurück" title="Zurück" onClick={zurueck}>
           <span aria-hidden="true">‹</span>

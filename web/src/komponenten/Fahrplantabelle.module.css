@@ -18,6 +18,16 @@
   overflow-anchor: none;
 }
 
+/* Handy im Querformat (siehe flach.ts): Am oberen Ende der Tabelle zieht der Finger die Seite samt Kopfleiste
+   zurück; solange die Kopfleiste zu sehen ist, schiebt er senkrecht nur die Seite. */
+:global(html[data-tabelle-flach]) .rahmen {
+  overscroll-behavior-y: auto;
+}
+
+:global(html[data-tabelle-vorlauf]) .rahmen {
+  overflow-y: hidden;
+}
+
 .tabelle {
   border-collapse: separate;
   border-spacing: 0;

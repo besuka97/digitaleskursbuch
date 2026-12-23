@@ -61,6 +61,11 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Tabelle auf dem Handy im Querformat (flach.ts): Die Seite lässt sich schieben, soll dabei aber nicht neu laden. */
+html[data-tabelle-flach] {
+  overscroll-behavior-y: contain;
+}
+
 body {
   margin: 0;
   background: var(--grund);
