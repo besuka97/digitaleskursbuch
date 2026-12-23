@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import {
-  abschnitte, entferneHalt, fuegeHaltEin, fuegeHaltHinzu, gegenrichtung, inUmschlag, linienwahl, setzeFilter, setzeGrundsteig, setzeHalt,
-  istNurSchneller, schnellerToleranz, setzeLinien, setzeModus, setzeNurSchneller, setzeSchnellerToleranz, setzeZeilenname, verschiebe, verschiebeUm, type Roh,
+  abschnitte, AM_ANFANG, entferneHalt, fuegeHaltEin, fuegeHaltHinzu, gegenrichtung, inUmschlag, linienwahl, setzeFilter, setzeGrundsteig, setzeHalt,
+  istNurSchneller, schnellerToleranz, setzeLinien, setzeModus, setzeNurSchneller, setzeSchnellerToleranz, setzeZeilenname, verschiebe, verschiebeUm, fuegeZeilenEin, setzeKopf, teileAbschnitt, verbindeAbschnitte, verschiebeMehrere, type Roh,
 } from './modell';
 
 const halt = (ref: string, modus = 'BOTH', mehr: object = {}) => ({
@@ -139,4 +139,49 @@ test('„nur wo schneller“ hängt an den Routen der Linie: gesetzt, wieder gel
 
   expect(setzeNurSchneller(v, s1, false).kursbuch).not.toHaveProperty('nurSchneller');
   expect(setzeLinien(v, [re1], [s1, re1]).kursbuch).not.toHaveProperty('nurSchneller');
+});
+
+test('ein Stück der Haltfolge einer anderen Vorlage landet genau an der gewählten Stelle', () => {
+  const ziel = vorlage();
+  const quelle = {
+    timetable: {
+      routeSections: [
+        { id: 'q1', rows: [halt('P'), halt('Q', 'ARRIVAL', { separatorAfter: true }), { kind: 'property', rowId: 'pq', rowType: 'NOTES' }] },
+        { id: 'q2', rows: [halt('R', 'ARRIVAL'), halt('R', 'DEPARTURE'), halt('S')] },
+      ],
+    },
+  };
+  // Q bis R über die Abschnittsgrenze hinweg, unter A; die Eigenschaftszeile der Quelle kommt nicht mit.
+  const mitte = fuegeZeilenEin(ziel, 0, 'z-A-BOTH', quelle, { von: 1, bis: 2 });
+  expect(folge(mitte)).toEqual([['A:beide', 'Q:an', 'R:getrennt', 'B:getrennt'], ['(NOTES)', 'C:ab']]);
+  // Am Anfang des zweiten Abschnitts, umgekehrt: R vor Q, und Q ist jetzt nur Abfahrt.
+  const vorn = fuegeZeilenEin(ziel, 1, AM_ANFANG, quelle, { von: 1, bis: 2, umgekehrt: true });
+  expect(folge(vorn)[1]).toEqual(['R:getrennt', 'Q:ab', '(NOTES)', 'C:ab']);
+  // Die übernommenen Zeilen sind eigene: Keine Kennung der Quelle oder des Ziels kommt doppelt vor.
+  const kennungen = abschnitte(mitte).flatMap((a) => a.zeilen.map((z) => z.schluessel));
+  expect(new Set(kennungen).size).toBe(kennungen.length);
+  expect(kennungen).not.toContain('z-Q-ARRIVAL');
+});
+
+test('mehrere Zeilen wandern gemeinsam und in ihrer Reihenfolge an die Zielstelle', () => {
+  const v = vorlage();
+  // A und C vor die Eigenschaftszeile des zweiten Abschnitts.
+  expect(folge(verschiebeMehrere(v, ['z-C-DEPARTURE', 'z-A-BOTH'], { abschnitt: 1, index: 0 }))).toEqual([['B:getrennt'], ['A:beide', 'C:ab', '(NOTES)']]);
+  // Ans Ende des ersten Abschnitts; das Ziel zählt die Zeilen, wie sie vor dem Verschieben stehen.
+  expect(folge(verschiebeMehrere(v, ['z-A-BOTH', 'p'], { abschnitt: 0, index: 2 }))).toEqual([['B:getrennt', 'A:beide', '(NOTES)'], ['C:ab']]);
+});
+
+test('Abschnitt teilen und wieder verbinden ergibt die alte Folge', () => {
+  const v = vorlage();
+  const geteilt = teileAbschnitt(v, 'z-B-ARRIVAL', 'Neu');
+  expect(folge(geteilt)).toEqual([['A:beide'], ['B:getrennt'], ['(NOTES)', 'C:ab']]);
+  expect(abschnitte(geteilt).map((a) => a.name)).toEqual(['Eins', 'Neu', 'Zwei']);
+  expect(folge(verbindeAbschnitte(geteilt, 0))).toEqual(folge(v));
+  // Vor der ersten Zeile gibt es nichts zu teilen.
+  expect(teileAbschnitt(v, 'z-A-BOTH', 'Neu')).toBe(v);
+});
+
+test('ein getipptes -> wird in Titel und Richtung zum Pfeil, nicht in der Kennung', () => {
+  const v = setzeKopf(vorlage(), { title: 'A -> C', identifier: 'a->c' });
+  expect(v.timetable).toMatchObject({ title: 'A → C', identifier: 'a->c' });
 });

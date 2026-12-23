@@ -14,6 +14,8 @@ export interface EditorKontext {
   vorlage: Roh;
   /** `gruppe`: Name eines Textfelds; zusammenhängendes Tippen darin ist ein einziger Rückgängig-Schritt. */
   aendere(neu: Roh, gruppe?: string): void;
+  /** Nimmt den letzten Schritt zurück. */
+  rueckgaengig(): void;
   /** Letzte Auskunft des Servers; kann einer Änderung kurz hinterherhinken. */
   auskunft: VorlagenAuskunft | null;
   /** Namen je Haltkennung (`stopRef`). */

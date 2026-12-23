@@ -302,3 +302,40 @@ test('„Speichern unter“ legt den geänderten Stand als neue Vorlage an und l
   expect(halteDer(neu)).toEqual(halteDer(vorher).slice(1));
   expect(await datei()).toEqual(vorher);
 });
+
+test('ein Teilstück einer anderen Tabelle landet an der gewählten Stelle', async () => {
+  const vorher = halteDer(await datei());
+  const baum = await ladeBaum();
+  const gegenId = linienImBaum(baum).find((l) => l.vorlagen[0]!.ids.includes(id))!.vorlagen[0]!.ids[1]!;
+  const gegen = halteDer((await ladeVorlage(gegenId)) as Datei);
+  const gegenTitel = ((await ladeVorlage(gegenId)) as Datei).timetable.title;
+
+  const nutzer = await oeffneEditor();
+  // Die Stelle: unter der ersten Zeile.
+  await nutzer.click(within(griffe()[0]!.closest('li')!).getByRole('button', { name: /^Unter .* einfügen$/ }));
+  await nutzer.type(screen.getByRole('combobox', { name: /halte aus tabelle übernehmen/i }), gegenTitel.slice(0, 6));
+  await nutzer.click((await screen.findAllByRole('option', { name: new RegExp(gegenTitel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }, lang))[0]!);
+  // Erst die Auswahl des Stücks, noch keine Änderung.
+  const wahl = await screen.findByRole('group', { name: /^Halte aus .* übernehmen$/ }, lang);
+  expect(griffe().length).toBe(vorher.length);
+  await nutzer.selectOptions(within(wahl).getByRole('combobox', { name: 'von' }), '1');
+  await nutzer.selectOptions(within(wahl).getByRole('combobox', { name: 'bis' }), '2');
+  await nutzer.click(within(wahl).getByRole('button', { name: /einfügen$/ }));
+  await waitFor(() => expect(griffe().length).toBe(vorher.length + 2));
+  await speichere(nutzer);
+
+  expect(halteDer(await datei())).toEqual([vorher[0], gegen[1], gegen[2], ...vorher.slice(1)]);
+});
+
+test('markierte Zeilen werden gemeinsam gelöscht; der Hinweis an der Stelle nimmt es zurück', async () => {
+  const vorher = halteDer(await datei());
+  const nutzer = await oeffneEditor();
+  const markieren = () => screen.getAllByRole('button', { name: /^Markieren: / });
+  await nutzer.click(markieren()[0]!);
+  await nutzer.click(markieren()[1]!);
+  await nutzer.click(within(screen.getByRole('toolbar', { name: /markierte zeilen/i })).getByRole('button', { name: /löschen/i }));
+  await waitFor(() => expect(griffe().length).toBe(vorher.length - 2));
+  await nutzer.click(within(screen.getByRole('status')).getByRole('button', { name: /rückgängig/i }));
+  await waitFor(() => expect(griffe().length).toBe(vorher.length));
+  expect(screen.queryByRole('status')).toBeNull();
+});

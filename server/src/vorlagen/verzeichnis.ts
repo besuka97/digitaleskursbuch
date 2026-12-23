@@ -743,11 +743,11 @@ export function oeffneVerzeichnis(
     legeAn: (roh) => {
       // Erst mit vorläufiger Kennung prüfen: Aus der geprüften Vorlage entsteht die endgültige.
       const vorab = bildeEintrag('', '', bereiteVor(roh, '', schreibKontext).datei);
-      // Eine Gesamttabelle gehört zu keinem Unternehmen und keinem Verkehrsmittel allein: Ihre Kennung nennt nur den
-      // Titel, und sie liegt im gemeinsamen Ordner. Die Tabelle einer Linie liegt bei ihrem Unternehmen.
+      // Die Kennung nennt nur den Titel, nicht Unternehmen und Verkehrsmittel. Eine Gesamttabelle gehört zu keinem
+      // Unternehmen allein und liegt im gemeinsamen Ordner; die Tabelle einer Linie liegt bei ihrem Unternehmen.
       const gesamt = vorab.art !== 'linie';
       const unterordner = gesamt ? GESAMT_ORDNER : slug(vorab.unternehmen) || 'unbekannt';
-      const basis = gesamt ? slug(vorab.titel) || 'gesamttabelle' : `${unterordner}.${vorab.verkehrsmittel}-${slug(vorab.titel) || 'vorlage'}`;
+      const basis = slug(vorab.titel) || (gesamt ? 'gesamttabelle' : 'vorlage');
       const pfadVon = (kennung: string) => join(ordner, unterordner, `${kennung}.json`);
       let id = basis;
       for (let nr = 2; verwaltet.has(id) || eintraege.has(id) || existsSync(pfadVon(id)); nr++) id = `${basis}.${nr}`;

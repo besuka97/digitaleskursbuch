@@ -137,7 +137,7 @@ export default function Editor({ ablage, id, von = null }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [verlauf.setze],
   );
-  const k: EditorKontext = { vorlage, aendere, auskunft, namen, merkeName, ablage, id };
+  const k: EditorKontext = { vorlage, aendere, rueckgaengig: verlauf.zurueck, auskunft, namen, merkeName, ablage, id };
 
   async function speichere(ueberschreiben = false) {
     setSpeichert(true);

@@ -44,6 +44,8 @@ const istObjekt = (x: unknown): x is Record<string, unknown> => typeof x === 'ob
 const neueKennung = (): string => crypto.randomUUID();
 const text = (x: unknown): string => (typeof x === 'string' ? x : '');
 const liste = (x: unknown): string[] => (Array.isArray(x) ? x.filter((e): e is string => typeof e === 'string') : []);
+/** In Titeln und Namen wird das getippte `->` zum Pfeil. */
+const mitPfeil = (t: string): string => t.replaceAll('->', '→');
 const ausText = (t: unknown): string[] => text(t).split(',').map((s) => s.trim()).filter(Boolean);
 
 function timetable(v: Roh): Record<string, unknown> {
@@ -296,13 +298,16 @@ function neueHaltzeile(halt: Haltwahl): Zeile {
   return { kind: 'station', rowId: neueKennung(), stationId: `${halt.ref}#${neueKennung().slice(0, 8)}`, stopRef: halt.ref, ...genau(halt), stationRowMode: 'BOTH', inSortingArea: true };
 }
 
-/** Fügt Einträge hinter dem Eintrag `nach` ein, ohne ihn am Ende des Abschnitts. */
+/** Als `nach` beim Einfügen: vor dem ersten Eintrag des Abschnitts. */
+export const AM_ANFANG = '';
+
+/** Fügt Einträge hinter dem Eintrag `nach` ein, ohne ihn am Ende des Abschnitts, mit `AM_ANFANG` an dessen Anfang. */
 function fuegeEin(v: Roh, abschnitt: number, nach: string | null, neu: Zeile[][]): Roh {
   const alle = sektionen(v);
   if (!alle[abschnitt]) return v;
   const b = buendel(alle[abschnitt].rows);
   const stelle = nach === null ? -1 : b.findIndex((e) => text(e[0]!.rowId) === nach);
-  const ziel = stelle < 0 ? b.length : stelle + 1;
+  const ziel = nach === AM_ANFANG ? 0 : stelle < 0 ? b.length : stelle + 1;
   return mitBuendel(v, abschnitt, [...b.slice(0, ziel), ...neu, ...b.slice(ziel)]);
 }
 
@@ -312,10 +317,57 @@ export function fuegeHaltEin(v: Roh, abschnitt: number, nach: string | null, hal
   return { vorlage: fuegeEin(v, abschnitt, nach, [[zeile]]), schluessel: text(zeile.rowId) };
 }
 
-/** Übernimmt die Haltzeilen einer anderen Vorlage (ohne Eigenschaftszeilen), mit neuen Kennungen. */
-export function fuegeZeilenEin(v: Roh, abschnitt: number, nach: string | null, quelle: unknown): Roh {
-  const zeilen = sektionen(inUmschlag(structuredClone(quelle))).flatMap((a) => a.rows.filter(istHalt));
-  const neu = buendel(zeilen).map((b) => {
+/** Die Halteinträge einer anderen Vorlage über alle Abschnitte hinweg, wie `fuegeZeilenEin` sie zählt. */
+function halteintraege(quelle: unknown): Zeile[][] {
+  return buendel(sektionen(inUmschlag(structuredClone(quelle))).flatMap((a) => a.rows.filter(istHalt)));
+}
+
+/**
+ * Die Haltfolge einer anderen Vorlage, um ein Stück daraus zu wählen. `zeile` zählt die Haltzeilen der Datei und
+ * findet so den Namen in der Auskunft des Servers; `name` ist der eigene Name der Zeile, sonst leer.
+ */
+export function haltfolge(quelle: unknown): { zeile: number; stopRef: string; name: string }[] {
+  let zeile = 0;
+  return halteintraege(quelle).map((b) => {
+    const eintrag = { zeile, stopRef: text(b[0]!.stopRef), name: text(b[0]!.label) };
+    zeile += b.length;
+    return eintrag;
+  });
+}
+
+/** Ein Stück der Haltfolge: Einträge `von` bis `bis` (beide eingeschlossen), auf Wunsch in umgekehrter Reihenfolge. */
+export interface Stueck {
+  von: number;
+  bis: number;
+  umgekehrt?: boolean;
+}
+
+const tauscheAnAb = (z: Zeile): Zeile =>
+  !istHalt(z) || z.stationRowMode === 'BOTH' || z.stationRowMode === undefined
+    ? z
+    : { ...z, stationRowMode: z.stationRowMode === 'ARRIVAL' ? 'DEPARTURE' : 'ARRIVAL' };
+
+/** Einträge in umgekehrter Reihenfolge: Ankunft und Abfahrt getauscht, Trennlinien zwischen denselben Nachbarn. */
+function kehreUm(b: Zeile[][]): Zeile[][] {
+  // Trennlinie unter Eintrag i liegt zwischen i und i+1; umgekehrt gehört sie unter den früheren Nachfolger.
+  const linieUnter = b.map((e) => e[e.length - 1]!.separatorAfter === true);
+  return b
+    .map((e, i) => {
+      const zeilen = e.length === 2 ? e : e.map(tauscheAnAb);
+      const trennlinie = i > 0 && linieUnter[i - 1]!;
+      return zeilen.map((z, j): Zeile => ({ ...z, separatorAfter: j === zeilen.length - 1 ? trennlinie : false }));
+    })
+    .reverse();
+}
+
+/**
+ * Übernimmt die Haltzeilen einer anderen Vorlage (ohne Eigenschaftszeilen), mit neuen Kennungen: alle oder nur
+ * ein `stueck` der Folge.
+ */
+export function fuegeZeilenEin(v: Roh, abschnitt: number, nach: string | null, quelle: unknown, stueck?: Stueck): Roh {
+  const alle = halteintraege(quelle);
+  const teil = stueck ? alle.slice(Math.max(0, Math.min(stueck.von, stueck.bis)), Math.max(stueck.von, stueck.bis) + 1) : alle;
+  const neu = (stueck?.umgekehrt ? kehreUm(teil) : teil).map((b) => {
     const stationId = `${text(b[0]!.stopRef)}#${neueKennung().slice(0, 8)}`;
     return b.map((z) => ({ ...z, rowId: neueKennung(), stationId }));
   });
@@ -389,7 +441,7 @@ function setzeAmHalt(v: Roh, schluessel: string, felder: (erste: Zeile) => Recor
 
 /** Eigener Name der Zeile in der Tabelle; leer: wieder der Name des Bahnhofs. */
 export function setzeZeilenname(v: Roh, schluessel: string, name: string): Roh {
-  return setzeAmHalt(v, schluessel, () => ({ label: name === '' ? undefined : name }));
+  return setzeAmHalt(v, schluessel, () => ({ label: name === '' ? undefined : mitPfeil(name) }));
 }
 
 /** Die Zeile trifft zusätzlich diesen Halt (Bahnhof oder Steig). */
@@ -427,6 +479,32 @@ export function loesche(v: Roh, schluessel: string): Roh {
   return ort ? mitBuendel(v, ort.abschnitt, ort.buendel.filter((_, i) => i !== ort.index)) : v;
 }
 
+export function loescheMehrere(v: Roh, schluessel: string[]): Roh {
+  return schluessel.reduce(loesche, v);
+}
+
+/**
+ * Verschiebt mehrere Einträge gemeinsam, in ihrer bisherigen Reihenfolge, vor den Eintrag `index` des Zielabschnitts
+ * (gezählt, wie er jetzt dasteht; `index` gleich seiner Länge: ans Ende).
+ */
+export function verschiebeMehrere(v: Roh, schluessel: string[], ziel: { abschnitt: number; index: number }): Roh {
+  const alle = sektionen(v);
+  if (!alle[ziel.abschnitt]) return v;
+  const gewaehlt = new Set(schluessel);
+  const bewegtSich = (b: Zeile[]) => gewaehlt.has(text(b[0]!.rowId));
+  const gebuendelt = alle.map((a) => buendel(a.rows));
+  const bewegt = gebuendelt.flat().filter(bewegtSich);
+  if (bewegt.length === 0) return v;
+  const stelle = gebuendelt[ziel.abschnitt]!.slice(0, Math.max(0, ziel.index)).filter((b) => !bewegtSich(b)).length;
+  return mitAbschnitten(
+    v,
+    alle.map((a, i) => {
+      const rest = gebuendelt[i]!.filter((b) => !bewegtSich(b));
+      return { ...a, rows: (i === ziel.abschnitt ? [...rest.slice(0, stelle), ...bewegt, ...rest.slice(stelle)] : rest).flat() };
+    }),
+  );
+}
+
 /** Verschiebt einen Eintrag; `index` zählt im Zielabschnitt ohne den verschobenen Eintrag. */
 export function verschiebe(v: Roh, schluessel: string, ziel: { abschnitt: number; index: number }): Roh {
   const ort = finde(v, schluessel);
@@ -457,7 +535,8 @@ export function fuegeAbschnittEin(v: Roh, name: string): Roh {
 }
 
 export function setzeAbschnitt(v: Roh, abschnitt: number, felder: { name?: string; indentationLevel?: number }): Roh {
-  return mitAbschnitten(v, sektionen(v).map((a, i) => (i === abschnitt ? { ...a, ...felder } : a)));
+  const neu = felder.name === undefined ? felder : { ...felder, name: mitPfeil(felder.name) };
+  return mitAbschnitten(v, sektionen(v).map((a, i) => (i === abschnitt ? { ...a, ...neu } : a)));
 }
 
 export function verschiebeAbschnitt(v: Roh, abschnitt: number, richtung: -1 | 1): Roh {
@@ -466,6 +545,25 @@ export function verschiebeAbschnitt(v: Roh, abschnitt: number, richtung: -1 | 1)
   if (!alle[abschnitt] || !alle[ziel]) return v;
   [alle[abschnitt], alle[ziel]] = [alle[ziel]!, alle[abschnitt]!];
   return mitAbschnitten(v, alle);
+}
+
+/** Teilt einen Abschnitt: Der Eintrag und alle folgenden kommen in einen neuen Abschnitt `name` gleich dahinter. */
+export function teileAbschnitt(v: Roh, schluessel: string, name: string): Roh {
+  const ort = finde(v, schluessel);
+  if (!ort || ort.index === 0) return v;
+  const alle = sektionen(v);
+  const alt = alle[ort.abschnitt]!;
+  const neu = { ...leererAbschnitt(name), indentationLevel: alt.indentationLevel, rows: ort.buendel.slice(ort.index).flat() };
+  return mitAbschnitten(v, [...alle.slice(0, ort.abschnitt), { ...alt, rows: ort.buendel.slice(0, ort.index).flat() }, neu, ...alle.slice(ort.abschnitt + 1)]);
+}
+
+/** Hängt die Einträge des folgenden Abschnitts an diesen an; der folgende entfällt. */
+export function verbindeAbschnitte(v: Roh, abschnitt: number): Roh {
+  const alle = sektionen(v);
+  const a = alle[abschnitt];
+  const b = alle[abschnitt + 1];
+  if (!a || !b) return v;
+  return mitAbschnitten(v, [...alle.slice(0, abschnitt), { ...a, rows: [...a.rows, ...b.rows] }, ...alle.slice(abschnitt + 2)]);
 }
 
 /** Der letzte Abschnitt bleibt immer stehen. */
@@ -477,7 +575,7 @@ export function loescheAbschnitt(v: Roh, abschnitt: number): Roh {
 // ---- Kopf und Linien ----
 
 export function setzeKopf(v: Roh, felder: { title?: string; direction?: string; identifier?: string }): Roh {
-  return mitTimetable(v, felder);
+  return mitTimetable(v, Object.fromEntries(Object.entries(felder).map(([k, w]) => [k, k === 'identifier' ? w : mitPfeil(w)])));
 }
 
 export interface Zuordnung {
@@ -591,22 +689,11 @@ export function setzeRing(v: Roh, an: boolean): Roh {
  * getauscht, Trennlinien zwischen denselben Nachbarn. `name` liefert den Namen eines Halts für Titel und Richtung.
  */
 export function gegenrichtung(v: Roh, ausgangId: string, name: (stopRef: string) => string): Roh {
-  const tausche = (z: Zeile): Zeile =>
-    !istHalt(z) || z.stationRowMode === 'BOTH' || z.stationRowMode === undefined
-      ? z
-      : { ...z, stationRowMode: z.stationRowMode === 'ARRIVAL' ? 'DEPARTURE' : 'ARRIVAL' };
-  const neu = [...sektionen(v)].reverse().map((a) => {
-    const b = buendel(a.rows);
-    // Trennlinie unter Eintrag i liegt zwischen i und i+1; umgekehrt gehört sie unter den früheren Nachfolger.
-    const linieUnter = b.map((e) => e[e.length - 1]!.separatorAfter === true);
-    const gedreht = b.map((e, i) => {
-      const paar = e.length === 2;
-      const zeilen = paar ? e : e.map(tausche);
-      const trennlinie = i > 0 && linieUnter[i - 1]!;
-      return zeilen.map((z, j): Zeile => ({ ...z, rowId: neueKennung(), separatorAfter: j === zeilen.length - 1 ? trennlinie : false }));
-    });
-    return { ...a, id: neueKennung(), rows: gedreht.reverse().flat() };
-  });
+  const neu = [...sektionen(v)].reverse().map((a) => ({
+    ...a,
+    id: neueKennung(),
+    rows: kehreUm(buendel(a.rows)).flat().map((z): Zeile => ({ ...z, rowId: neueKennung() })),
+  }));
   const halte = neu.flatMap((a) => a.rows.filter(istHalt));
   const erster = halte[0] ? name(text(halte[0].stopRef)) : '';
   const letzter = halte.length > 0 ? name(text(halte[halte.length - 1]!.stopRef)) : '';
