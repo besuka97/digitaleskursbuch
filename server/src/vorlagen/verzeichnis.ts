@@ -21,7 +21,7 @@ import {
 import { feedMeta, type Db, type FeedAngaben } from '../gtfs/db.js';
 import { landVon } from '../gtfs/quelle.js';
 import { KEINE_LINIENFARBEN, mitSignet, type Linienfarben } from '../linienfarben.js';
-import type { SignetForm } from '@kursbuch/shared';
+import type { LinienSignet, SignetForm, SignetWahl } from '@kursbuch/shared';
 import { tagIndex, zeitraumLaenge } from '../kalender/datum.js';
 import { verkehrsmittelVon } from '../gtfs/verkehrsmittel.js';
 import { leseVorlagenDatei } from './datei.js';
@@ -59,6 +59,8 @@ export interface VorlagenEintrag {
   routen: string[];
   /** In der Verwaltung bearbeitet (`kursbuch.bearbeitet`). */
   bearbeitet: boolean;
+  /** Im Editor selbst gewählte Signets (`kursbuch.signete`); null = aus den Linien der Tabelle. */
+  signete: SignetWahl[] | null;
 }
 
 export interface GesamtFilter {
@@ -103,6 +105,11 @@ export class SperrlisteFehlerhaft extends Error {
 export interface VorlagenVerzeichnis {
   /** Ergänzt Farbe, Form und Rand einer Linie aus der Linienfarben-Sammlung; die Farbe des Feeds geht vor. */
   signet(unternehmen: string, linie: string, farbe: string | null, textfarbe: string | null): ReturnType<typeof mitSignet>;
+  /**
+   * Die selbst gewählten Signets einer Vorlage in ihrer Reihenfolge, null ohne eigene Wahl. `bekannt`: Linien, deren
+   * Gestalt schon feststeht (die der Tabelle); die übrigen kommen aus den Fahrplandaten.
+   */
+  signeteVon(e: VorlagenEintrag, bekannt: (LinienSignet & { unternehmen: string })[]): LinienSignet[] | null;
   eintrag(id: string): VorlagenEintrag | undefined;
   lade(id: string): VorlagenDatei | undefined;
   /** Eintrag für eine Vorlage, die nicht im Verzeichnis liegt (mitgeschickt); `id` ist frei wählbar. */
@@ -446,6 +453,19 @@ export function oeffneVerzeichnis(
     }
   };
 
+  const sqlLinieNachName = hatLinien
+    ? db.prepare("SELECT farbe, textfarbe FROM linien WHERE name = ? AND verkehrsmittel = ? AND coalesce(unternehmen, '') = ? LIMIT 1")
+    : null;
+  const signeteVon = (e: VorlagenEintrag, bekannt: (LinienSignet & { unternehmen: string })[]): LinienSignet[] | null => {
+    if (!e.signete) return null;
+    return e.signete.map((w) => {
+      const l = bekannt.find((b) => b.name === w.name && b.verkehrsmittel === w.verkehrsmittel && b.unternehmen === w.unternehmen);
+      if (l) return { name: l.name, verkehrsmittel: l.verkehrsmittel, farbe: l.farbe, textfarbe: l.textfarbe, form: l.form, rand: l.rand };
+      const ausDb = sqlLinieNachName?.get(w.name, w.verkehrsmittel, w.unternehmen) as { farbe: string | null; textfarbe: string | null } | undefined;
+      return { name: w.name, verkehrsmittel: w.verkehrsmittel, ...mitSignet(linienfarben, w.unternehmen, w.name, ausDb?.farbe ?? null, ausDb?.textfarbe ?? null) };
+    });
+  };
+
   /** Verzeichniseintrag einer gelesenen Vorlage. */
   const bildeEintrag = (id: string, pfad: string, d: VorlagenDatei): VorlagenEintrag => {
     const t = d.timetable;
@@ -480,6 +500,7 @@ export function oeffneVerzeichnis(
       // Vorlagen ohne Routenliste (von Hand angelegt) gelten als immer befahren.
       letzterTag: k.routeIds?.length ? Math.max(...k.routeIds.map((r) => letzterJeRoute.get(r) ?? -1)) : Infinity,
       bearbeitet: k.bearbeitet === true,
+      signete: k.signete ?? null,
       suchtext: [t.identifier, t.title, unternehmen, ...halte].join(' ').toLowerCase(),
       routen: k.routeIds ?? [],
     };
@@ -647,7 +668,7 @@ export function oeffneVerzeichnis(
         g.verkehrsmittel.add(l.verkehrsmittel);
         g.suchtext += ` ${l.name.toLowerCase()}`;
       }
-      g.kurz.linien = g.linien.map((l) => ({ name: l.name, verkehrsmittel: l.verkehrsmittel, farbe: l.farbe, textfarbe: l.textfarbe, form: l.form, rand: l.rand }));
+      g.kurz.linien = signeteVon(e, g.linien) ?? g.linien.map((l) => ({ name: l.name, verkehrsmittel: l.verkehrsmittel, farbe: l.farbe, textfarbe: l.textfarbe, form: l.form, rand: l.rand }));
       alleGesamt.push(g);
     }
     const artRang = (g: Gesamt) => (g.kurz.art === 'familie' ? 0 : 1);
@@ -761,6 +782,7 @@ export function oeffneVerzeichnis(
   return {
     eintrag: (id) => eintraege.get(id),
     signet: (unternehmen, linie, farbe, textfarbe) => mitSignet(linienfarben, unternehmen, linie, farbe, textfarbe),
+    signeteVon,
     eintragAus: (id, datei) => {
       const e = bildeEintrag(id, '', datei);
       // Wie beim Einlesen: Eine Gesamttabelle richtet ihre Kalenderregeln nach dem Namen der Trägerlinie.

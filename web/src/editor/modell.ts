@@ -2,7 +2,7 @@
  * Die Vorlage, wie der Editor sie bearbeitet: das rohe JSON der Datei. Alle Funktionen hier sind rein und
  * fassen nur die Felder an, die sie nennen; alles andere im JSON bleibt, wie es ist.
  */
-import { SCHNELLER_TOLERANZ_VORGABE, type EditorLinie, type LineFilterMode, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
+import { SCHNELLER_TOLERANZ_VORGABE, type EditorLinie, type LineFilterMode, type SignetWahl, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
 
 export type Roh = Record<string, unknown>;
 type Zeile = Record<string, unknown>;
@@ -617,11 +617,37 @@ export function setzeLinien(v: Roh, linien: EditorLinie[], bekannt?: EditorLinie
     namen = [...namen, ...alt.filter.primary.filter((n) => !bekannteNamen.has(n))];
   }
   const k: Record<string, unknown> = { ...kursbuch(v), routeIds: [...new Set(routen)] };
+  // Selbst gewählte Signets: Mit einer abgewählten Linie geht auch ihr Signet.
+  const signete = signetwahl(v);
+  if (signete && bekannt) {
+    const entfernt = bekannt.filter((b) => !linien.some((l) => gleicheLinie(l, b)));
+    k.signete = signete.filter((s) => !entfernt.some((l) => gleicheLinie(l, s)));
+  }
   // Die Angabe „nur wo schneller“ hängt an den Routen: Mit der Linie geht auch sie.
   const schneller = liste(k.nurSchneller).filter((r) => routen.includes(r));
   if (schneller.length > 0) k.nurSchneller = schneller;
   else delete k.nurSchneller;
   return { ...mitTimetable(v, { lineFilterMode: 'positive', linePrimaryText: [...new Set(namen)].join(', ') }), kursbuch: k };
+}
+
+/** Dieselbe Linie: Name, Verkehrsmittel und Unternehmen stimmen überein. */
+export const gleicheLinie = (a: SignetWahl, b: SignetWahl): boolean => a.name === b.name && a.verkehrsmittel === b.verkehrsmittel && a.unternehmen === b.unternehmen;
+
+/** Die selbst gewählten Signets der Tabelle in ihrer Reihenfolge; null = sie ergeben sich aus den Linien. */
+export function signetwahl(v: Roh): SignetWahl[] | null {
+  const s = kursbuch(v).signete;
+  if (!Array.isArray(s)) return null;
+  return s
+    .filter((x): x is Record<string, unknown> => istObjekt(x) && typeof x.name === 'string' && typeof x.verkehrsmittel === 'string')
+    .map((x) => ({ name: x.name as string, verkehrsmittel: x.verkehrsmittel as VerkehrsmittelId, unternehmen: text(x.unternehmen) }));
+}
+
+/** `null` gibt die Wahl an die Tabelle zurück. */
+export function setzeSignete(v: Roh, signete: SignetWahl[] | null): Roh {
+  const k: Record<string, unknown> = { ...kursbuch(v) };
+  if (signete) k.signete = signete.map((s) => ({ name: s.name, verkehrsmittel: s.verkehrsmittel, unternehmen: s.unternehmen }));
+  else delete k.signete;
+  return { ...v, kursbuch: k };
 }
 
 /** Routen, deren Fahrten nur dort stehen, wo sie die schnellste Verbindung sind. */

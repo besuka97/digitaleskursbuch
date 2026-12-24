@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { VERKEHRSMITTEL, type ExportRouteSection, type FahrplantabelleTimetablePersisted, type KursbuchZusatz, type VorlagenArt, type VorlagenDatei } from '@kursbuch/shared';
+import { SIGNETE_HOECHSTENS, VERKEHRSMITTEL, type ExportRouteSection, type FahrplantabelleTimetablePersisted, type KursbuchZusatz, type SignetWahl, type VorlagenArt, type VorlagenDatei } from '@kursbuch/shared';
 
 const ARTEN: VorlagenArt[] = ['linie', 'familie', 'strecke'];
 
@@ -39,6 +39,18 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
     if (typeof w !== 'number' || !Number.isFinite(w) || w < 0 || w > 120) throw new Error(`"kursbuch.${feld}" ist keine Zahl von 0 bis 120`);
     return w;
   };
+  const signete = (): SignetWahl[] | undefined => {
+    const w = roh.signete;
+    if (w === undefined || w === null) return undefined;
+    if (!Array.isArray(w) || w.length > SIGNETE_HOECHSTENS) throw new Error(`"kursbuch.signete" ist keine Liste mit höchstens ${SIGNETE_HOECHSTENS} Einträgen`);
+    return w.map((s: unknown, i) => {
+      const vm = istObjekt(s) ? VERKEHRSMITTEL.find((v) => v.id === s.verkehrsmittel)?.id : undefined;
+      if (!istObjekt(s) || typeof s.name !== 'string' || s.name === '' || !vm || (s.unternehmen !== undefined && s.unternehmen !== null && typeof s.unternehmen !== 'string')) {
+        throw new Error(`"kursbuch.signete[${i}]" braucht einen Namen, ein bekanntes Verkehrsmittel und höchstens ein Unternehmen als Text`);
+      }
+      return { name: s.name, verkehrsmittel: vm, unternehmen: (s.unternehmen as string | null | undefined) ?? '' };
+    });
+  };
   const routeIds = liste('routeIds');
   const art = roh.art === undefined || roh.art === null ? undefined : ARTEN.find((a) => a === roh.art);
   if (roh.art !== undefined && roh.art !== null && !art) throw new Error(`"kursbuch.art" ist unbekannt (erlaubt: ${ARTEN.join(', ')})`);
@@ -56,6 +68,7 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
     linie: text('linie'),
     bearbeitet: wahr('bearbeitet'),
     ring: wahr('ring'),
+    signete: signete(),
   };
 }
 

@@ -6,6 +6,7 @@ import { ADMIN_TEST_PASSWORT, bereiteAdminAppVor, type AdminAppFabrik } from '..
 import { ladeBaum, ladeAdminVorlage, meldeAn as meldeAnApi, speichereAdminVorlage } from '../admin/adminApi';
 import { meldeAn, oeffne, verbinde } from '../admin/testhilfe';
 import { ladeAuskunft, ladeVorlage, sucheHalte } from './editorApi';
+import { ladeTabelle } from '../api';
 
 /** Je Test eine eigene Ablage: Die Tests ändern Vorlagen. */
 let fabrik: AdminAppFabrik;
@@ -338,4 +339,24 @@ test('markierte Zeilen werden gemeinsam gelöscht; der Hinweis an der Stelle nim
   await nutzer.click(within(screen.getByRole('status')).getByRole('button', { name: /rückgängig/i }));
   await waitFor(() => expect(griffe().length).toBe(vorher.length));
   expect(screen.queryByRole('status')).toBeNull();
+});
+
+test('selbst gewählte Signets stehen nach dem Speichern in gewählter Reihenfolge in der Tabelle', async () => {
+  const nutzer = await oeffneEditor();
+  await nutzer.click(screen.getByRole('radio', { name: /selbst wählen/i }));
+  const gewaehlt = () => within(screen.getByRole('list', { name: /gewählte signets/i })).getAllByRole('listitem');
+  // Vorgabe sind die Signets der eigenen Linien; dazu kommt eine weitere Linie von den Halten der Vorlage.
+  const eigene = gewaehlt().length;
+  expect(eigene).toBeGreaterThan(0);
+  const weitere = screen.getAllByRole('button', { name: /^Signet .+ hinzufügen$/ });
+  const neu = /^Signet (.+?)( \(.*\))? hinzufügen$/.exec(weitere[0]!.getAttribute('aria-label')!)![1]!;
+  await nutzer.click(weitere[0]!);
+  expect(gewaehlt()).toHaveLength(eigene + 1);
+  // Bis ganz nach vorn schieben.
+  for (let i = 0; i < eigene; i++) await nutzer.click(within(gewaehlt()[eigene - i]!).getByRole('button', { name: /nach vorn/i }));
+  await speichere(nutzer);
+
+  const tabelle = await ladeTabelle(id, 'mo-fr', false, false);
+  expect(tabelle.signete).toHaveLength(eigene + 1);
+  expect(tabelle.signete![0]!.name).toBe(neu);
 });

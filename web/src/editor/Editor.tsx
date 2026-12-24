@@ -9,6 +9,7 @@ import { JsonDialog } from './JsonDialog';
 import { Kopfdaten } from './Kopfdaten';
 import type { EditorKontext, HaltName } from './kontext';
 import { Linienwahl } from './Linienwahl';
+import { Signetwahl } from './Signetwahl';
 import { eigeneKennungen } from './eigeneKennungen';
 import { abschnitte, gegenrichtung, haltzeilen, kopf, kopieVon, leereVorlage, setzeGegenrichtung, setzeKopf, type Roh } from './modell';
 import { useVerlauf } from './verlauf';
@@ -358,6 +359,7 @@ export default function Editor({ ablage, id, von = null }: Props) {
         <form className={stil.formular} onSubmit={(e) => e.preventDefault()}>
           <Kopfdaten k={k} onGegenrichtungErzeugen={erzeugeGegenrichtung} darfErzeugen={id !== null && !ungespeichert} />
           <Linienwahl k={k} />
+          <Signetwahl k={k} />
           <Zeilenliste k={k} />
         </form>
         <Vorschau vorlage={vorlage} bekannteZeilen={bekannteZeilen} halte={eintraege.length} />

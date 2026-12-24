@@ -1060,6 +1060,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         nachbarn: q.gespeichert ? verzeichnis.nachbarn(e.id) : { vor: null, nach: null },
         art: e.art,
         linien,
+        ...(e.signete ? { signete: verzeichnis.signeteVon(e, linien)! } : {}),
         gesamt: q.gespeichert && e.art === 'linie' ? verzeichnis.gesamtFuer(e.id) : [],
         regeln: { feiertage: regel.feiertageName, schulferien: regel.schulferienName },
         tage: {

@@ -128,7 +128,22 @@ export interface KursbuchZusatz {
    * der Zeilen hinaus weiterfährt, steht in mehreren Spalten: je Runde eine, der Halt an der Naht in beiden.
    */
   ring?: boolean;
+  /**
+   * Im Editor selbst gewählt: Diese Signets zeigt die Tabelle in ihrer Titelleiste und in den Listen, in dieser
+   * Reihenfolge. Ohne Angabe ergeben sie sich aus den Linien der Tabelle.
+   */
+  signete?: SignetWahl[];
 }
+
+/** Eine Linie, deren Signet eine Tabelle zeigen soll. */
+export interface SignetWahl {
+  name: string;
+  verkehrsmittel: VerkehrsmittelId;
+  unternehmen: string;
+}
+
+/** So viele Signets nimmt `KursbuchZusatz.signete` höchstens auf. */
+export const SIGNETE_HOECHSTENS = 60;
 
 /** Vorgabe für `KursbuchZusatz.schnellerToleranz` in Minuten. */
 export const SCHNELLER_TOLERANZ_VORGABE = 5;
@@ -482,6 +497,8 @@ export interface Tabelle {
   art: VorlagenArt;
   /** Linien, die in den Spalten vorkommen. */
   linien: TabellenLinie[];
+  /** Nur bei eigener Wahl in der Vorlage (`kursbuch.signete`): die Signets der Titelleiste, in dieser Reihenfolge. */
+  signete?: LinienSignet[];
   /** Bei einer Linientabelle: Gesamttabellen gleicher Richtung, an denen die Linie beteiligt ist. */
   gesamt: GesamtKurz[];
   /** Namen der geltenden Feiertags- und Schulferienregel; `schulferien` ist null, wenn keine hinterlegt sind. */

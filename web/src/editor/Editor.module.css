@@ -226,6 +226,16 @@
   margin: 0;
 }
 
+ol.marken {
+  list-style: none;
+  padding: 0;
+}
+
+.marke button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .marke {
   display: inline-flex;
   align-items: center;
