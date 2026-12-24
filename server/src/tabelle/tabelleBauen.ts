@@ -19,7 +19,7 @@ import {
 } from '@kursbuch/shared';
 import { feedMeta, type Db } from '../gtfs/db.js';
 import { verkehrsmittelVon } from '../gtfs/verkehrsmittel.js';
-import type { VerkehrsmittelId } from '@kursbuch/shared';
+import { ANSCHLUSS_UEBERGANG_VORGABE, type TabellenLeiste, type VerkehrsmittelId } from '@kursbuch/shared';
 import { datumAusIndex, tagIndex, zeitraumLaenge } from '../kalender/datum.js';
 import type { FeiertagsGebiet } from '../kalender/feiertage.js';
 import { fahrgastTeil } from '../gtfs/ableitungen.js';
@@ -35,6 +35,7 @@ import { abweichendeTage, einzeltage, gleicheTage, bereichTage, fensterTage, pre
 import { ordneZu, teileRing, type HaltDerFahrt, type Platz } from './zuordnung.js';
 import { nurWoSchneller } from './schneller.js';
 import { markiereFluegel } from './fluegel.js';
+import { anschlussZellen, waehleAnschluss, type AnschlussKandidat } from './anschluss.js';
 import { aufKalendertag, fasseZusammen, gegenzeiten, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
 
 /** Eine mitgeschickte Vorlage sähe mehr Fahrten an, als die offene Route erlaubt. */
@@ -121,6 +122,19 @@ interface Grundlage {
   gueltig: { von: string; bis: string };
   /** Toleranz in Sekunden für Spalten mit `nurSchneller`, siehe `nurWoSchneller`. */
   schnellerToleranz: number;
+  leisten: GrundLeiste[];
+}
+
+/** Eine Anschlussleiste der Vorlage, aufgelöst gegen den Feed. */
+interface GrundLeiste {
+  richtung: 'von' | 'nach';
+  /** Mindestübergang in Sekunden. */
+  uebergang: number;
+  /** Zeilen der Bezugsstation (Index in `Grundlage.zeilen`), etwa Ankunfts- und Abfahrtszeile. */
+  ersteZeile: number;
+  letzteZeile: number;
+  zeilen: TabellenLeiste['zeilen'];
+  kandidaten: AnschlussKandidat[];
 }
 
 /** Steht das Fahrzeug länger (Sekunden), gilt die nächste Fahrt des Umlaufs nicht als Durchbindung. */
@@ -479,10 +493,13 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
    * `frei`: Grenzen für mitgeschickte Vorlagen. Solche Vorlagen schreiben auch nichts ins Protokoll:
    * Ihr Inhalt kommt von außen und gehört nicht in die Meldungen der Verwaltung.
    */
-  function baueGrundlage(eintrag: VorlagenEintrag, datei: VorlagenDatei, betrieb: boolean, frei?: { fahrtenGrenze?: number; zeitGrenzeMs?: number }): Grundlage {
-    let angesehen = 0;
+  function baueGrundlage(
+    eintrag: VorlagenEintrag, datei: VorlagenDatei, betrieb: boolean, frei?: { fahrtenGrenze?: number; zeitGrenzeMs?: number },
+    /** Für die Anschlussleisten einer Tabelle: Sie zählen in deren Grenzen mit. */
+    geteilt?: { angesehen: number; schluss: number },
+  ): Grundlage {
     const fahrtenGrenze = frei?.fahrtenGrenze ?? Infinity;
-    const schluss = frei?.zeitGrenzeMs === undefined ? Infinity : Date.now() + frei.zeitGrenzeMs;
+    const zaehler = geteilt ?? { angesehen: 0, schluss: frei?.zeitGrenzeMs === undefined ? Infinity : Date.now() + frei.zeitGrenzeMs };
     const melde = frei ? () => {} : o.protokoll;
     const nurSchneller = new Set(datei.kursbuch?.nurSchneller ?? []);
     const sichtbar = betrieb ? (h: HaltDerFahrt[]) => h : fuerFahrgaeste;
@@ -505,6 +522,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
     const gruppenJeZeile: number[][] = [];
     const plaetzeRoh: PlatzRoh[] = [];
     let letzteStation: string | null = null;
+    const zeileVonRowId = new Map<string, number>();
     for (const abschnitt of datei.timetable.routeSections) {
       for (const z of abschnitt.rows) {
         if (z.kind !== 'station') continue;
@@ -526,6 +544,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           letzteStation = zeile.stationId;
         }
         const platz = plaetzeRoh.length - 1;
+        if (typeof zeile.rowId === 'string') zeileVonRowId.set(zeile.rowId, zeilen.length);
         zeilen.push({
           name: zeile.label?.trim() || bahnhofName(plaetzeRoh[platz].bahnhofId),
           art: zeile.stationRowMode === 'ARRIVAL' ? 'an' : zeile.stationRowMode === 'DEPARTURE' ? 'ab' : 'beide',
@@ -595,8 +614,8 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       const routeVon = new Map(routen.map((r) => [r.route_id, r]));
       for (const route of routen) {
         for (const fahrt of sqlFahrten.all(route.route_id) as { trip_id: string; service_id: string; short_name: string | null; block_id: string | null; hinweis: string | null }[]) {
-          if (++angesehen > fahrtenGrenze) throw new ZuVieleFahrten();
-          if (Date.now() >= schluss) throw new ZuAufwendig();
+          if (++zaehler.angesehen > fahrtenGrenze) throw new ZuVieleFahrten();
+          if (Date.now() >= zaehler.schluss) throw new ZuAufwendig();
           const tageDerFahrt = tageVonDienst(fahrt.service_id);
           if (!tageDerFahrt) continue;
           const ganzeHalte = halteDer(fahrt.trip_id);
@@ -738,7 +757,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
             hinweis: hinweisText(fahrt.hinweis),
             zeiten: sortierZeilen.map((z) => {
               const h = zuordnungFest[z.platz];
-              return h < 0 ? null : { an: halte[anfang(h)].an, ab: halte[ende(h)].ab, hinweis: halte[h].hinweis ?? null, steig: amRegelhalt(z.platz, halte[h]) ? null : steigVon(halte[h].stopId) };
+              return h < 0 ? null : { an: halte[anfang(h)].an, ab: halte[ende(h)].ab, hinweis: halte[h].hinweis ?? null, steig: amRegelhalt(z.platz, halte[h]) ? null : steigVon(halte[h].stopId), verbot: halte[h].verbot || undefined };
             }),
           });
           }
@@ -752,7 +771,69 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       const steig = grundsteig ? steigVon(grundsteig) : steigJePlatz.get(sortierZeilen[i].platz);
       if (steig) z.steig = steig;
     });
-    return { eintrag, zeilen, sortierZeilen, platzAnzahl: plaetze.length, spalten: datei.kursbuch?.fluegel ? markiereFluegel(fasseZusammen(spalten.map(aufKalendertag), sortierZeilen), sortierZeilen) : fasseZusammen(spalten.map(aufKalendertag), sortierZeilen), gueltig, schnellerToleranz: (datei.kursbuch?.schnellerToleranz ?? SCHNELLER_TOLERANZ_VORGABE) * 60 };
+
+    // 3. Anschlussleisten: Je Leiste eine gedachte Vorlage aus Anschlussstation und Halten mit dem Linienfilter der
+    // Leiste; ihre Spalten sind die Kandidaten. So gelten Halte, Richtung und Verkehrstage wie in jeder Tabelle.
+    const leisten: GrundLeiste[] = [];
+    for (const a of datei.kursbuch?.anschluesse ?? []) {
+      const zi = zeileVonRowId.get(a.bezug);
+      if (zi === undefined) {
+        melde(`Vorlage ${eintrag.id}: Anschluss "${a.id}" hat keine Bezugsstation in der Tabelle, ausgelassen.`);
+        continue;
+      }
+      const platz = sortierZeilen[zi].platz;
+      let ersteZeile = zi;
+      while (ersteZeile > 0 && sortierZeilen[ersteZeile - 1].platz === platz) ersteZeile--;
+      let letzteZeile = zi;
+      while (letzteZeile + 1 < zeilen.length && sortierZeilen[letzteZeile + 1].platz === platz) letzteZeile++;
+      const nach = a.richtung === 'nach';
+      const station: { stopRef: string; label?: string } = a.umstieg ?? { stopRef: plaetzeRoh[platz].bahnhofId };
+      const reihen = nach ? [station, ...a.halte] : [...a.halte, station];
+      const gedacht: VorlagenDatei = {
+        schemaVersion: 1,
+        savedAt: '',
+        timetable: {
+          ...datei.timetable, id: '', identifier: '', title: '', direction: '',
+          lineFilterMode: a.lineFilterMode, linePrimaryText: a.linePrimaryText, lineHardExcludeText: a.lineHardExcludeText, includedRouteTypes: a.includedRouteTypes,
+          includeFullRoute: false,
+          routeSections: [{
+            id: 'a', name: '', indentationLevel: 0,
+            rows: reihen.map((h, i) => ({ kind: 'station' as const, rowId: String(i), stationId: String(i), stopRef: h.stopRef, label: h.label, stationRowMode: 'BOTH' as const, inSortingArea: true })),
+          }],
+        },
+        kursbuch: { routeIds: a.routeIds },
+      };
+      // Immer die Sicht der Fahrgäste: Ein Anschluss ist nur, wo man ein- und aussteigen darf.
+      const g = baueGrundlage(verzeichnis.eintragAus(`${eintrag.id}#${a.id}`, gedacht), gedacht, false, frei ?? undefined, zaehler);
+      if (g.zeilen.length !== reihen.length) {
+        melde(`Vorlage ${eintrag.id}: Anschluss "${a.id}" nennt einen Halt, den es im Feed nicht gibt, ausgelassen.`);
+        continue;
+      }
+      const si = nach ? 0 : reihen.length - 1;
+      const kandidaten: AnschlussKandidat[] = [];
+      for (const s of g.spalten) {
+        const z = s.zeiten[si];
+        const zeit = z ? (nach ? z.ab : z.an) : null;
+        // Am Abbringer muss man einsteigen, am Zubringer aussteigen dürfen.
+        if (!z || zeit === null || ((z.verbot ?? 0) & (nach ? 1 : 2)) !== 0) continue;
+        const zeiten = s.zeiten.map((x, i) => (i === si ? zeit : x ? (nach ? (x.an ?? x.ab) : (x.ab ?? x.an)) : null));
+        const bedient = zeiten.flatMap((t, i) => (t !== null && i !== si ? [i] : []));
+        if (bedient.length === 0) continue;
+        const von = Math.min(si, bedient[0]);
+        const bis = Math.max(si, bedient[bedient.length - 1]);
+        const zellen: Zelle[] = zeiten.map((t, i) => t ?? (i > von && i < bis ? '|' : null));
+        kandidaten.push({ linie: s.linie, linieSchluessel: s.linieSchluessel, tage: s.tage, zeit, zellen: a.umstieg ? zellen : zellen.filter((_, i) => i !== si), fahrten: s.fahrten ?? [] });
+      }
+      leisten.push({
+        richtung: a.richtung,
+        uebergang: (a.uebergang ?? ANSCHLUSS_UEBERGANG_VORGABE) * 60,
+        ersteZeile,
+        letzteZeile,
+        zeilen: g.zeilen.filter((_, i) => a.umstieg !== undefined || i !== si).map((z) => ({ name: z.name, ...(z.bahnhoefe ? { bahnhoefe: z.bahnhoefe } : {}) })),
+        kandidaten,
+      });
+    }
+    return { leisten, eintrag, zeilen, sortierZeilen, platzAnzahl: plaetze.length, spalten: datei.kursbuch?.fluegel ? markiereFluegel(fasseZusammen(spalten.map(aufKalendertag), sortierZeilen), sortierZeilen) : fasseZusammen(spalten.map(aufKalendertag), sortierZeilen), gueltig, schnellerToleranz: (datei.kursbuch?.schnellerToleranz ?? SCHNELLER_TOLERANZ_VORGABE) * 60 };
   }
 
   /** Woher eine Tabelle ihre Vorlage bezieht: aus dem Verzeichnis oder aus der Anfrage. */
@@ -802,7 +883,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       gruppen: freieGruppen,
       grundlage(betrieb = false) {
         // Die Fahrten hängen nur an Zeilen, Linienwahl und Routen. Wer am Titel tippt, rechnet sie nicht neu.
-        const wesentlich = JSON.stringify([{ ...datei.timetable, id: '', title: '', direction: '', identifier: '' }, datei.kursbuch?.routeIds ?? null, datei.kursbuch?.nurSchneller ?? null, datei.kursbuch?.schnellerToleranz ?? null, datei.kursbuch?.ring ?? null, datei.kursbuch?.fluegel ?? null]);
+        const wesentlich = JSON.stringify([{ ...datei.timetable, id: '', title: '', direction: '', identifier: '' }, datei.kursbuch?.routeIds ?? null, datei.kursbuch?.nurSchneller ?? null, datei.kursbuch?.schnellerToleranz ?? null, datei.kursbuch?.ring ?? null, datei.kursbuch?.fluegel ?? null, datei.kursbuch?.anschluesse ?? null]);
         const schluessel = `${createHash('sha256').update(wesentlich).digest('hex')}|${verzeichnis.stand()}|${betrieb ? 'b' : ''}`;
         const eintrag = verzeichnis.eintragAus(kennung, datei);
         let g = freieGrundlagen.hole(schluessel);
@@ -985,6 +1066,36 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         }
         linien.push(...ohneFahrt.sort((a, b) => sortierung.compare(a.name, b.name)));
       }
+      // Anschlüsse je Leiste und Spalte. Ihre Linien stehen hinten: in der Legende, aber nicht vor denen der Tabelle.
+      const anschluesse = g.leisten.map((l) =>
+        spalten.map((s) => {
+          const nach = l.richtung === 'nach';
+          // An- und Abfahrtszeile derselben Station tragen dieselben Zeiten des Feeds.
+          const z = s.zeiten.slice(l.ersteZeile, l.letzteZeile + 1).find((x) => x !== null);
+          const zeit = z ? (nach ? (z.an ?? z.ab) : (z.ab ?? z.an)) : null;
+          // Wer hier nicht aussteigen darf, hat keinen Abbringer; wer nicht einsteigen darf, keinen Zubringer.
+          if (!z || zeit === null || ((z.verbot ?? 0) & (nach ? 2 : 1)) !== 0) return null;
+          const eigeneTage = tage.filter((i) => s.tage[i]);
+          const wahl = waehleAnschluss(l.kandidaten, { richtung: l.richtung, zeit, tage: eigeneTage, uebergang: l.uebergang, ohne: new Set((s.fahrten ?? []).map((f) => f.id)) });
+          if (!wahl) return null;
+          const fahrt = wahl.kandidat.fahrten.find((f) => f.tage[eigeneTage[0] + wahl.versatz]) ?? wahl.kandidat.fahrten[0];
+          return fahrt ? { kandidat: wahl.kandidat, fahrt: fahrt.id, zellen: anschlussZellen(wahl.kandidat, wahl.versatz) } : null;
+        }),
+      );
+      for (const k of anschluesse.flat()) {
+        if (!k || linieVonSchluessel.has(k.kandidat.linieSchluessel)) continue;
+        const schluessel = k.kandidat.linieSchluessel;
+        const ausDb = schluessel.startsWith('n:') ? undefined : (sqlLinie?.get(Number(schluessel)) as Omit<TabellenLinie, 'vorlageId'> | undefined);
+        const linie: TabellenLinie = {
+          name: k.kandidat.linie,
+          verkehrsmittel: ausDb?.verkehrsmittel ?? e.verkehrsmittel,
+          ...verzeichnis.signet(ausDb?.unternehmen ?? '', k.kandidat.linie, ausDb?.farbe ?? null, ausDb?.textfarbe ?? null),
+          unternehmen: ausDb?.unternehmen ?? '',
+          vorlageId: null,
+        };
+        linieVonSchluessel.set(schluessel, linie);
+        linien.push(linie);
+      }
       const linieNr = new Map([...linieVonSchluessel].map(([schluessel, l]) => [schluessel, linien.indexOf(l)]));
 
       // Hinweise des Feeds: Gilt einer für alle Fahrten der Tabelle, steht er ohne Zeichen über der Tabelle;
@@ -1009,7 +1120,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
 
       const fussnoten: Fussnote[] = [];
       const zeichenVonText = new Map<string, string>();
-      const fertigeSpalten: TabellenSpalte[] = spalten.map((s) => {
+      const fertigeSpalten: TabellenSpalte[] = spalten.map((s, si) => {
         const text = beschreibeRelativ(s.tage, tage, kontext);
         let zeichen: string | null = null;
         if (text !== '') {
@@ -1028,6 +1139,9 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           hinweis: s.hinweis ? zeichenFuer(s.hinweis) : null,
           zellenHinweise: s.zeiten.some((z) => z?.hinweis) ? s.zeiten.map((z) => (z?.hinweis ? zeichenFuer(z.hinweis) : null)) : undefined,
           zellenSteige: s.zeiten.some((z) => z?.steig) ? s.zeiten.map((z) => z?.steig ?? null) : undefined,
+          ...(anschluesse.length > 0
+            ? { leisten: anschluesse.map((jeSpalte) => (jeSpalte[si] ? { linieNr: linieNr.get(jeSpalte[si].kandidat.linieSchluessel)!, fahrt: jeSpalte[si].fahrt, zellen: jeSpalte[si].zellen } : null)) }
+            : {}),
         };
       });
 
@@ -1055,6 +1169,24 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           s.zellenGegenzeit = s.zellenGegenzeit?.filter((_, i) => bedient[i]);
           s.zellenFluegel = s.zellenFluegel?.filter((_, i) => bedient[i]);
         }
+      }
+      // Die Leisten stehen an den verbliebenen Zeilen ihrer Bezugsstation: der Zubringer vor der ersten, der Abbringer
+      // nach der letzten. Ohne solche Zeile entfällt die Leiste, ebenso ohne einen einzigen Anschluss – außer wenn
+      // alle Zeilen bleiben sollen: Fortlaufend haben alle Tage dieselben Leisten.
+      const neueZeile = (i: number) => bedient.slice(0, i).filter(Boolean).length;
+      const leisten: TabellenLeiste[] = [];
+      const behalteneLeisten: number[] = [];
+      g.leisten.forEach((l, li) => {
+        const block: number[] = [];
+        for (let i = l.ersteZeile; i <= l.letzteZeile; i++) if (bedient[i]) block.push(i);
+        if (block.length === 0) return;
+        if (!alleZeilen && !fertigeSpalten.some((s) => s.leisten?.[li])) return;
+        leisten.push({ zeile: neueZeile(l.richtung === 'von' ? block[0] : block[block.length - 1]), richtung: l.richtung, zeilen: l.zeilen });
+        behalteneLeisten.push(li);
+      });
+      for (const s of fertigeSpalten) {
+        if (leisten.length === 0) delete s.leisten;
+        else if (s.leisten && behalteneLeisten.length < g.leisten.length) s.leisten = behalteneLeisten.map((li) => s.leisten![li]);
       }
       // Ein Hinweis steht nur an Zellen, die eine Zeit oder einen Halt zeigen.
       for (const s of fertigeSpalten) {
@@ -1091,6 +1223,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           abweichend: gleicheTage(g.spalten, abweichend).slice(0, ABWEICHENDE_TAGE).map((gruppe) => gruppe.map((i) => datumAusIndex(meta.von, i))),
         },
         zeilen,
+        ...(leisten.length > 0 ? { leisten } : {}),
         spalten: fertigeSpalten,
         fussnoten,
         hinweise,

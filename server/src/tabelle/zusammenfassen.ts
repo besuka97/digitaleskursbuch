@@ -9,6 +9,8 @@ export interface ZeitZelle {
   hinweis?: string | null;
   /** Steig, wenn die Fahrt hier nicht am Regelhalt der Zeile hält. */
   steig?: string | null;
+  /** Verbot am Halt (1 = kein Einstieg, 2 = kein Ausstieg), für die Anschlüsse. */
+  verbot?: number;
 }
 
 /** Eine Fahrt (oder mehrere gleiche) als Spalte, noch ohne Darstellung. */

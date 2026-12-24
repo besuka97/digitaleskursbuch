@@ -1,0 +1,107 @@
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeAll, expect, test } from 'vitest';
+import type { Tabelle } from '@kursbuch/shared';
+import { importiereMinifeed, tmpOrdner } from '../testdaten/minifeed.js';
+import { oeffneVerzeichnis } from '../vorlagen/verzeichnis.js';
+import { feedMeta } from '../gtfs/db.js';
+import { erstelleTabellenDienst, type TabellenDienst } from './tabelleBauen.js';
+
+let dienst: TabellenDienst;
+
+const uhr = (h: number, m: number) => h * 3600 + m * 60;
+const DIENSTAG = '2026-12-22';
+const SAMSTAG = '2026-12-26';
+
+/**
+ * Zur Tram 1 (A 8:00 – B – C 8:10 – D 8:15 – Endstation; 8:10 ohne B und D; 8:20 endet in C 8:30; 8:30) kommen:
+ * die S9 ab Kronenplatz (C) nach Gartenstadt (G) und Friedhof (F) um 8:14 und 8:44, die S9 von dort an C 8:05,
+ * und der Bus 77 ab Xantener Weg (X) um 8:25 nach Ypsilonplatz (Y) – alle nur werktags.
+ */
+function mitAnschluessen(ordner: string): void {
+  appendFileSync(join(ordner, 'routes.txt'), 'rs9,A,S9,,2,,\nr77,A,77,,3,,\n');
+  appendFileSync(join(ordner, 'trips.txt'), 'rs9,wt,s1,Friedhof,0\nrs9,wt,s2,Friedhof,0\nrs9,wt,z1,Kronenplatz,1\nr77,wt,u1,Ypsilonplatz,0\n');
+  appendFileSync(
+    join(ordner, 'stop_times.txt'),
+    [
+      's1,08:14:00,08:14:00,C,1', 's1,08:24:00,08:24:00,G,2', 's1,08:34:00,08:34:00,F,3',
+      's2,08:44:00,08:44:00,C,1', 's2,08:54:00,08:54:00,G,2', 's2,09:04:00,09:04:00,F,3',
+      'z1,07:40:00,07:40:00,F,1', 'z1,07:50:00,07:50:00,G,2', 'z1,08:05:00,08:05:00,C,3',
+      'u1,08:25:00,08:25:00,X,1', 'u1,08:35:00,08:35:00,Y,2',
+    ].join('\n') + '\n',
+  );
+}
+
+const zeile = (ref: string, art = 'BOTH', rowId = ref) => ({ kind: 'station', rowId, stationId: ref, stopRef: ref, stationRowMode: art, inSortingArea: true });
+const filter = (linie: string) => ({ lineFilterMode: 'positive', linePrimaryText: linie, lineHardExcludeText: '', includedRouteTypes: [] });
+const vorlage = (anschluesse: unknown[]) => ({
+  schemaVersion: 1,
+  timetable: {
+    identifier: '1', title: 'Mit Anschluss', direction: 'Endstation', lineFilterMode: 'positive', linePrimaryText: '1', lineHardExcludeText: '', includedRouteTypes: ['0'],
+    routeSections: [{ id: 's', name: '', indentationLevel: 0, rows: [zeile('A'), zeile('C', 'ARRIVAL', 'C-an'), zeile('C', 'DEPARTURE', 'C-ab'), zeile('D'), zeile('de:1:5')] }],
+  },
+  kursbuch: { anschluesse },
+});
+const abbringer = { id: 'ab', bezug: 'C-an', richtung: 'nach', ...filter('S9'), halte: [{ stopRef: 'G' }, { stopRef: 'F' }] };
+const zubringer = { id: 'zu', bezug: 'C-ab', richtung: 'von', ...filter('S9'), halte: [{ stopRef: 'F' }, { stopRef: 'G' }] };
+const zuFuss = { id: 'fuss', bezug: 'D', richtung: 'nach', ...filter('77'), umstieg: { stopRef: 'X' }, uebergang: 8, halte: [{ stopRef: 'Y' }] };
+
+beforeAll(async () => {
+  const db = await importiereMinifeed({ anpassen: mitAnschluessen });
+  const ordner = tmpOrdner();
+  const schreibe = (name: string, anschluesse: unknown[]) => writeFileSync(join(ordner, `${name}.json`), JSON.stringify(vorlage(anschluesse)));
+  schreibe('beide', [zubringer, abbringer]);
+  schreibe('fuss', [zuFuss]);
+  schreibe('ohne', []);
+  schreibe('verwaist', [{ ...abbringer, bezug: 'gibtsnicht' }, { ...abbringer, id: 'x', halte: [{ stopRef: 'gibtsnicht' }] }]);
+  dienst = erstelleTabellenDienst({ db, verzeichnis: oeffneVerzeichnis(ordner, db), feiertagsGebiet: 'BW', heute: () => feedMeta(db).von, protokoll: () => {} });
+});
+
+const tabelle = (id: string, datum = DIENSTAG, alleZeilen = false): Tabelle => {
+  const t = dienst.tabelle(id, { art: 'tag', datum }, false, false, alleZeilen);
+  if ('fehler' in t) throw new Error(t.fehler);
+  return t;
+};
+/** Die Spalte, die an der ersten Zeile zur genannten Zeit abfährt. */
+const spalte = (t: Tabelle, ab: number) => t.spalten.find((s) => s.zellen[0] === ab)!;
+
+test('Zubringer steht vor der Ankunftszeile, Abbringer nach der Abfahrtszeile der Bezugsstation, je mit Linie und Zeiten der Anschlussfahrt', () => {
+  const t = tabelle('beide');
+  const an = t.zeilen.findIndex((z) => z.name === 'Kronenplatz' && z.art === 'an');
+  expect(t.leisten).toEqual([
+    { zeile: an, richtung: 'von', zeilen: [expect.objectContaining({ name: 'Friedhof' }), expect.objectContaining({ name: 'Gartenstadt' })] },
+    { zeile: an + 1, richtung: 'nach', zeilen: [expect.objectContaining({ name: 'Gartenstadt' }), expect.objectContaining({ name: 'Friedhof' })] },
+  ]);
+  // 8:00 ab A ist 8:10 in C: Zubringer an 8:05, Abbringer ab 8:14
+  const [zu, ab] = spalte(t, uhr(8, 0)).leisten!;
+  expect(zu).toMatchObject({ fahrt: 'z1', zellen: [uhr(7, 40), uhr(7, 50)] });
+  expect(ab).toMatchObject({ fahrt: 's1', zellen: [uhr(8, 24), uhr(8, 34)] });
+  expect(t.linien[ab!.linieNr]!.name).toBe('S9');
+  // 8:10 ab A ist 8:18 in C: Die S9 um 8:14 ist weg, es bleibt die um 8:44
+  expect(spalte(t, uhr(8, 10)).leisten![1]).toMatchObject({ fahrt: 's2' });
+  // 8:20 ab A endet in C um 8:30: kein Zubringer zu einer Abfahrt, die es nicht gibt … doch ein Abbringer
+  expect(spalte(t, uhr(8, 20)).leisten![1]).toMatchObject({ fahrt: 's2' });
+});
+
+test('Anschluss an anderer Station rechnet mit deren Zeiten und zeigt sie als erste Zeile; ohne Halt an der Bezugsstation gibt es keinen', () => {
+  const t = tabelle('fuss');
+  expect(t.leisten![0]!.zeilen.map((z) => z.name)).toEqual(['Xantener Weg', 'Ypsilonplatz']);
+  // an D 8:15, Bus ab X 8:25 (Übergang 8 Minuten)
+  expect(spalte(t, uhr(8, 0)).leisten![0]).toMatchObject({ fahrt: 'u1', zellen: [uhr(8, 25), uhr(8, 35)] });
+  // 8:10 hält nicht in D; 8:30 ist erst 8:45 dort
+  expect(spalte(t, uhr(8, 10)).leisten![0]).toBeNull();
+  expect(spalte(t, uhr(8, 30)).leisten![0]).toBeNull();
+});
+
+test('Leisten ohne Bezugsstation oder ohne bekannten Halt lassen die Tabelle unberührt', () => {
+  expect(tabelle('verwaist')).toEqual({ ...tabelle('ohne'), vorlage: expect.anything(), geschwister: expect.anything(), nachbarn: expect.anything() });
+  expect(tabelle('ohne').leisten).toBeUndefined();
+});
+
+test('an einem Tag ohne Anschluss entfällt die Leiste; fortlaufend (alle Zeilen) bleibt sie leer stehen', () => {
+  expect(tabelle('beide', SAMSTAG).leisten).toBeUndefined();
+  const t = tabelle('beide', SAMSTAG, true);
+  expect(t.leisten).toHaveLength(2);
+  expect(t.spalten.length).toBeGreaterThan(0);
+  for (const s of t.spalten) expect(s.leisten).toEqual([null, null]);
+});
