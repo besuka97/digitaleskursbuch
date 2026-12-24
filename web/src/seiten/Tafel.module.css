@@ -4,6 +4,10 @@
   padding: var(--raum-4) var(--raum-4) var(--raum-8);
 }
 
+.breit {
+  max-width: none;
+}
+
 .titel {
   font-size: clamp(1.5rem, 5.5vw, 2.5rem);
   margin: var(--raum-4) 0 var(--raum-3);
@@ -29,6 +33,11 @@
 
 .steuerung button {
   cursor: pointer;
+}
+
+.steuerung button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .steuerung button[aria-pressed='true'] {

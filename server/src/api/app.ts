@@ -75,8 +75,10 @@ export function baueApp(o: AppOptionen): FastifyInstance {
     if (anfrage.url.startsWith('/api')) antwort.header('Cache-Control', anfrage.url.startsWith('/api/admin') ? 'no-store' : 'no-cache');
   });
 
-  // Doppelt angegebene Parameter liefert Fastify als Liste; alle Abfragen erwarten einfache Werte.
+  // Doppelt angegebene Parameter liefert Fastify als Liste; alle Abfragen der API erwarten einfache Werte.
+  // Die Seiten der Oberfläche führen dagegen Listen so in der Adresse (abgewählte Steige der Abfahrtstafel).
   app.addHook('preValidation', async (anfrage, antwort) => {
+    if (!anfrage.url.startsWith('/api')) return;
     const q = anfrage.query as Record<string, unknown> | undefined;
     if (q && Object.values(q).some((w) => typeof w !== 'string')) {
       return antwort.code(400).send({ meldung: 'Ungültige Anfrage: Parameter mehrfach angegeben.' });

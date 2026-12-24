@@ -19,15 +19,19 @@ const tafel: Abfahrtstafel = {
   ],
   richtungen: ['Nordstadt', 'Südstadt'],
   fahrten: [fahrt('nord1', '1', 3500, 3600, 0), fahrt('sued1', '2', null, 3700, 1, 1), fahrt('endet', '2', 3800, null, null), fahrt('nord2', '1', 3850, 3900, 0)],
+  wenden: [],
 };
 let abrufe: string[];
+/** Was der Server als Tafel liefert. */
+let geliefert: Abfahrtstafel;
 
 beforeEach(() => {
   abrufe = [];
+  geliefert = tafel;
   vi.stubGlobal('fetch', async (adresse: string) => {
     abrufe.push(String(adresse));
     const kopf = { 'content-type': 'application/json' };
-    if (String(adresse).startsWith('/api/tafel')) return new Response(JSON.stringify(tafel), { headers: kopf });
+    if (String(adresse).startsWith('/api/tafel')) return new Response(JSON.stringify(geliefert), { headers: kopf });
     if (String(adresse).startsWith('/api/fahrt')) {
       const halt = (name: string, bahnhof: string, zeit: number) => ({ name, bahnhof, an: zeit, ab: zeit, steig: null, verbot: 0 });
       return new Response(JSON.stringify({ id: 'nord1', linie: 'RE1', zugnummer: null, unternehmen: 'Bahn', halte: [halt('Knoten', 'K', 3600), halt('Nordstadt', 'N', 4200)], ketten: [] }), { headers: kopf });
@@ -94,4 +98,45 @@ test('Abfahrtstafel: Eine Fahrt öffnet ihre Einzelheiten; ein Halt darin führt
   await nutzer.click(await within(fenster).findByRole('link', { name: 'Nordstadt' }));
   await vi.waitFor(() => expect(abrufe.some((a) => a.startsWith('/api/tafel') && a.includes('halte=N') && a.includes('datum=2026-12-21'))).toBe(true));
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('Belegung: je Fahrt ein Balken in der Spur ihres Steigs, eine Wende als zwei Hälften; Auswahl und Einzelheiten wie in der Liste', async () => {
+  // „endet“ kommt an Steig 2 an und fährt als „weiter“ vom selben Steig wieder ab.
+  geliefert = { ...tafel, fahrten: [...tafel.fahrten, fahrt('weiter', '2', null, 4400, 1)], wenden: [[2, 4]] };
+  const nutzer = userEvent.setup();
+  oeffne();
+  await screen.findByRole('heading', { level: 1, name: 'Knoten' });
+  await nutzer.click(screen.getByRole('button', { name: 'Belegung' }));
+
+  const bild = screen.getByRole('group', { name: 'Belegung der Steige' });
+  const art = (id: string) => bild.querySelector<HTMLElement>(`[data-fahrt="${id}"]`)!.dataset.art;
+  expect(fahrten(bild).sort()).toEqual(['endet', 'nord1', 'nord2', 'sued1', 'weiter']);
+  expect([art('nord1'), art('sued1'), art('endet'), art('weiter')]).toEqual(['halt', 'beginnt', 'wendeAn', 'wendeAb']);
+  expect([...bild.querySelectorAll<HTMLElement>('[data-steig]')].map((s) => s.dataset.steig)).toEqual(['1', '2']);
+
+  // Senkrecht liegen die Steige nebeneinander und die Zeit läuft nach unten, waagrecht umgekehrt.
+  const lage = (id: string) => bild.querySelector<HTMLElement>(`[data-fahrt="${id}"]`)!.style;
+  expect(parseFloat(lage('sued1').left)).toBeGreaterThan(parseFloat(lage('nord1').left));
+  expect(parseFloat(lage('nord2').top)).toBeGreaterThan(parseFloat(lage('nord1').top));
+  // Die Wende reicht ohne Lücke von der Ankunft bis zur Abfahrt.
+  expect(parseFloat(lage('endet').top) + parseFloat(lage('endet').height)).toBeCloseTo(parseFloat(lage('weiter').top));
+  await nutzer.click(screen.getByRole('button', { name: 'Zeit nach rechts' }));
+  expect(parseFloat(lage('sued1').top)).toBeGreaterThan(parseFloat(lage('nord1').top));
+  expect(parseFloat(lage('nord2').left)).toBeGreaterThan(parseFloat(lage('nord1').left));
+
+  // Größerer Maßstab: Der Halt wird länger.
+  const laenge = parseFloat(lage('nord1').width);
+  await nutzer.click(screen.getByRole('button', { name: 'Zeit größer' }));
+  expect(parseFloat(lage('nord1').width)).toBeGreaterThan(laenge);
+
+  // Ohne Steig 2 bleibt nur die Spur von Steig 1; ohne die Wendepartnerin wird aus der Hälfte eine Marke.
+  await nutzer.click(screen.getByRole('checkbox', { name: '2' }));
+  expect(fahrten(bild).sort()).toEqual(['nord1', 'nord2']);
+  await nutzer.click(screen.getByRole('checkbox', { name: '2' }));
+  await nutzer.click(screen.getByRole('checkbox', { name: VERKEHRSMITTEL.find((v) => v.id === 'bus')!.name }));
+  expect(fahrten(bild).sort()).toEqual(['endet', 'nord1', 'nord2', 'weiter']);
+
+  await nutzer.click(bild.querySelector<HTMLElement>('[data-fahrt="nord1"]')!);
+  await screen.findByRole('dialog');
+  expect(abrufe.some((a) => a.startsWith('/api/fahrt') && a.includes('nord1'))).toBe(true);
 });

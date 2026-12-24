@@ -395,6 +395,11 @@ export interface Abfahrtstafel {
   richtungen: string[];
   /** Nach Abfahrt (sonst Ankunft) geordnet. */
   fahrten: TafelFahrt[];
+  /**
+   * Wenden: Paare von Stellen in `fahrten` – die endende Fahrt und die Fahrt, als die dasselbe Fahrzeug (Umlauf
+   * der Fahrplandaten) am selben Steig wieder beginnt. Dazwischen bleibt der Steig belegt.
+   */
+  wenden: [number, number][];
 }
 
 /** Durchbindung: dasselbe Fahrzeug kommt als diese Linie von dort bzw. fährt als diese Linie dorthin weiter. */

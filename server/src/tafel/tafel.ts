@@ -255,6 +255,42 @@ export function grosseRichtungen(laeufe: Lauf[], gewicht?: Gewicht): { jeLauf: n
   return { jeLauf, namen: sortiert.map(([name]) => name) };
 }
 
+/** Eine Fahrt, die hier in einem Umlauf beginnt oder endet. `ort`: der Steig, ohne Steigangabe der Halt. */
+interface Rand {
+  umlauf: string;
+  endet: boolean;
+  ort: string;
+  nachMitternacht: boolean;
+}
+
+/** Länger bleibt kein Fahrzeug als Wende am Steig: Darüber gilt es als abgestellt, der Steig als frei. */
+const WENDE_HOECHSTENS = 2 * 3600;
+
+/**
+ * Wenden: Zu jeder endenden Fahrt die nächste Fahrt desselben Umlaufs, die am selben Steig beginnt. Beide gehören
+ * zum selben Betriebstag; eine Wende über das Ende des gezeigten Tags hinaus fehlt.
+ */
+function wenden(fahrten: TafelFahrt[], raender: (Rand | null)[]): [number, number][] {
+  const paare: [number, number][] = [];
+  const vergeben = new Set<number>();
+  raender.forEach((ende, e) => {
+    if (!ende?.endet) return;
+    const an = fahrten[e].an!;
+    let naechste = -1;
+    raender.forEach((r, b) => {
+      if (!r || r.endet || vergeben.has(b) || r.umlauf !== ende.umlauf || r.ort !== ende.ort || r.nachMitternacht !== ende.nachMitternacht) return;
+      const ab = fahrten[b].ab!;
+      if (ab < an || ab - an > WENDE_HOECHSTENS) return;
+      if (naechste < 0 || ab < fahrten[naechste].ab!) naechste = b;
+    });
+    if (naechste >= 0) {
+      vergeben.add(naechste);
+      paare.push([e, naechste]);
+    }
+  });
+  return paare;
+}
+
 /**
  * Abfahrtstafel einer Station für einen Kalendertag: alle Fahrten, die an einem der Bahnhöfe halten, mit Ankunft
  * und Abfahrt. Fahrten des Vortags, die nach Mitternacht hier sind, gehören dazu.
@@ -267,7 +303,7 @@ export function erstelleTafel(o: TafelOptionen): (bahnhoefe: string[], datum: st
   const sqlBahnhof = db.prepare('SELECT name FROM bahnhoefe WHERE bahnhof_id = ?');
   const sqlSteige = db.prepare('SELECT stop_id, steig FROM stops WHERE bahnhof_id = ?');
   const sqlFahrten = db.prepare(
-    `SELECT t.trip_id, t.service_id, t.short_name AS zugnummer, r.short_name, r.long_name, r.farbe, r.textfarbe, r.route_type, r.linie_id
+    `SELECT t.trip_id, t.service_id, t.block_id, t.short_name AS zugnummer, r.short_name, r.long_name, r.farbe, r.textfarbe, r.route_type, r.linie_id
      FROM linie_bahnhof lb JOIN routes r ON r.linie_id = lb.linie_id JOIN trips t ON t.route_id = r.route_id
      WHERE lb.bahnhof_id = ?`,
   );
@@ -298,7 +334,7 @@ export function erstelleTafel(o: TafelOptionen): (bahnhoefe: string[], datum: st
 
     const linien: LinienSignet[] = [];
     const linieNrVon = new Map<string, number>();
-    type FahrtZeile = { trip_id: string; service_id: string; zugnummer: string | null; short_name: string | null; long_name: string | null; farbe: string | null; textfarbe: string | null; route_type: number; linie_id: number | null };
+    type FahrtZeile = { trip_id: string; service_id: string; block_id: string | null; zugnummer: string | null; short_name: string | null; long_name: string | null; farbe: string | null; textfarbe: string | null; route_type: number; linie_id: number | null };
     const linieNr = (f: FahrtZeile): number => {
       const schluessel = f.linie_id !== null ? `l${f.linie_id}` : `r${f.short_name}|${f.long_name}`;
       let nr = linieNrVon.get(schluessel);
@@ -313,6 +349,8 @@ export function erstelleTafel(o: TafelOptionen): (bahnhoefe: string[], datum: st
     };
 
     const fahrten: TafelFahrt[] = [];
+    /** Je Fahrt: beginnt oder endet sie hier in einem Umlauf, dann dessen Angaben für die Wenden. */
+    const raender: (Rand | null)[] = [];
     const laeufe: Lauf[] = [];
     /** Je Haltename die Bahnhöfe dahinter und die Zahl ihrer Linien: das Gewicht für die Namen der Richtungen. */
     const bahnhofVon = new Map<string, Set<string>>();
@@ -351,6 +389,9 @@ export function erstelleTafel(o: TafelOptionen): (bahnhoefe: string[], datum: st
             nach: ab === null ? null : (halte[halte.length - 1].name ?? null),
             richtung: null,
           });
+          const beginnt = i === 0;
+          const endet = i === halte.length - 1;
+          raender.push(f.block_id && beginnt !== endet ? { umlauf: f.block_id, endet, ort: steigVon.get(h.stop_id) ?? `#${h.stop_id}`, nachMitternacht } : null);
           // Jeder Halt einmal, mit der Fahrzeit von hier bis zur ersten Ankunft dort.
           const danach: string[] = [];
           const dauer: number[] = [];
@@ -380,6 +421,7 @@ export function erstelleTafel(o: TafelOptionen): (bahnhoefe: string[], datum: st
     fahrten.forEach((f, i) => (f.richtung = jeLauf[i] < 0 ? null : jeLauf[i]));
     const reihe = fahrten.map((_, i) => i).sort((a, b) => (fahrten[a].ab ?? fahrten[a].an!) - (fahrten[b].ab ?? fahrten[b].an!) || a - b);
     const steige = [...new Set(fahrten.map((f) => f.steig ?? ''))].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
-    return { name: [...eigene][0], datum, steige, linien, richtungen, fahrten: reihe.map((i) => fahrten[i]) };
+    const geordnet = reihe.map((i) => fahrten[i]);
+    return { name: [...eigene][0], datum, steige, linien, richtungen, fahrten: geordnet, wenden: wenden(geordnet, reihe.map((i) => raender[i])) };
   };
 }

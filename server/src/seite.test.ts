@@ -35,6 +35,9 @@ test('der Server liefert jede Seite der Oberfläche mit ihren Angaben aus, auch 
   const kopf = { host: 'beispiel.test' };
   expect((await app.inject({ url: '/', headers: kopf })).body).toContain('<meta property="og:url" content="http://beispiel.test/" />');
   expect((await app.inject({ url: '/tabelle/s1-h?tage=sa', headers: kopf })).body).toContain('<link rel="canonical" href="http://beispiel.test/tabelle/s1-h" />');
+  // Seiten der Oberfläche führen Listen als wiederholte Parameter (abgewählte Steige der Abfahrtstafel); nur die API weist sie ab.
+  expect((await app.inject({ url: '/tafel?halte=x&ohne=2&ohne=B', headers: kopf })).statusCode).toBe(200);
+  expect((await app.inject('/api/impressum?a=1&a=2')).statusCode).toBe(400);
   expect((await app.inject({ url: '/robots.txt', headers: kopf })).body).toContain('Sitemap: http://beispiel.test/sitemap.xml');
   expect((await app.inject({ url: '/sitemap.xml', headers: kopf })).body).toContain('<loc>http://beispiel.test/v/sbahn</loc>');
 

@@ -1,3 +1,5 @@
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 import type { Db } from '../gtfs/db.js';
 import { feedMeta } from '../gtfs/db.js';
@@ -34,6 +36,30 @@ test('Nach Mitternacht: Die Fahrt des Vortags steht am Folgetag um 0:30, am eige
   // Am 25.12. verkehrt der Werktagsdienst nicht, die Nachtfahrt vom 23. auf den 24. aber schon.
   expect(zeiten('2026-12-24').map(([id]) => id)).toContain('nacht');
   expect(zeiten('2026-12-25').map(([id]) => id)).not.toContain('nacht');
+});
+
+test('Wenden: Die endende Fahrt und die nächste beginnende desselben Umlaufs am selben Halt gehören zusammen', async () => {
+  const mitUmlauf = await importiereMinifeed({
+    anpassen: (ordner) => {
+      const pfad = join(ordner, 'trips.txt');
+      const zeilen = readFileSync(pfad, 'utf8').trimEnd().split('\n');
+      writeFileSync(
+        pfad,
+        [
+          `${zeilen[0]},block_id`,
+          ...zeilen.slice(1).map((z) => `${z},`),
+          // w1 endet an A:2; w2 beginnt dort im selben Umlauf, w3 an einem anderen Halt, w4 in einem anderen Umlauf.
+          'r1,wt,w1,Hauptbahnhof,1,u1', 'r1,wt,w2,Endstation,0,u1', 'r1,wt,w3,Endstation,0,u1', 'r1,wt,w4,Endstation,0,u2',
+        ].join('\n') + '\n',
+      );
+      appendFileSync(
+        join(ordner, 'stop_times.txt'),
+        ['w1,09:50:00,09:50:00,B,1', 'w1,10:00:00,10:00:00,A:2,2', 'w2,10:12:00,10:12:00,A:2,1', 'w2,10:20:00,10:20:00,B,2', 'w3,10:05:00,10:05:00,A:1,1', 'w3,10:15:00,10:15:00,B,2', 'w4,10:06:00,10:06:00,A:2,1', 'w4,10:16:00,10:16:00,B,2'].join('\n') + '\n',
+      );
+    },
+  });
+  const t = erstelleTafel({ db: mitUmlauf, feedVon: feedMeta(mitUmlauf).von, signet: (_u, _l, farbe, textfarbe) => ({ farbe, textfarbe, form: null, rand: null }) })(['A'], '2026-12-21')!;
+  expect(t.wenden.map(([ende, beginn]) => [t.fahrten[ende].id, t.fahrten[beginn].id])).toEqual([['w1', 'w2']]);
 });
 
 test('Unbekannte Station', () => {

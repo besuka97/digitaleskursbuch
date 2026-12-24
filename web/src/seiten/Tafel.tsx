@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { VERKEHRSMITTEL, type Abfahrtstafel, type TafelFahrt } from '@kursbuch/shared';
 import { ladeTafel } from '../api';
+import { Belegung, BELEGUNG_NORMAL, BELEGUNG_STUFEN, rasterSchritt } from '../komponenten/Belegung';
 import { Fahrtfenster } from '../komponenten/Fahrtfenster';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
 import { Kopf } from '../komponenten/Kopf';
 import { useSeitentitel } from '../seitentitel';
-import { formatZeit } from '../zeit';
+import { formatZeit, jetztSekunden } from '../zeit';
 import stil from './Tafel.module.css';
 
 function heute(): string {
@@ -21,6 +22,8 @@ function verschoben(datum: string, tage: number): string {
 }
 
 const tagLang = (datum: string) => new Date(`${datum}T12:00:00Z`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+/** Abstand der Rasterlinien in Worten. */
+const rasterText = (sekunden: number) => (sekunden < 60 ? `${sekunden} s` : sekunden < 3600 ? `${sekunden / 60} min` : '1 h');
 const steigName = (steig: string) => (steig === '' ? 'ohne Angabe' : steig);
 
 /**
@@ -32,6 +35,11 @@ export function Tafel() {
   const halte = parameter.get('halte') ?? '';
   const datum = /^\d{4}-\d{2}-\d{2}$/.test(parameter.get('datum') ?? '') ? parameter.get('datum')! : heute();
   const nachRichtung = parameter.get('ordnung') === 'richtung';
+  /** Belegung der Steige als Bild statt der Liste; Zeitachse und Maßstab stehen mit in der Adresse. */
+  const belegung = parameter.get('ansicht') === 'belegung';
+  const waagrecht = parameter.get('achse') === 'rechts';
+  const stufeRoh = Number(parameter.get('stufe') ?? BELEGUNG_NORMAL);
+  const stufe = Number.isInteger(stufeRoh) && stufeRoh >= 0 && stufeRoh < BELEGUNG_STUFEN.length ? stufeRoh : BELEGUNG_NORMAL;
   // Abgewählte Steige stehen in der Adresse; ohne Angabe sind alle dabei.
   const ohne = useMemo(() => new Set(parameter.getAll('ohne')), [parameter]);
   /** Abgewählte Kategorien (Verkehrsmittel). */
@@ -66,6 +74,9 @@ export function Tafel() {
       p.delete(name);
       for (const s of an ? rest : [...rest, wert]) p.append(name, s);
     });
+  const setzeStufe = (neu: number) => setze((p) => (neu === BELEGUNG_NORMAL ? p.delete('stufe') : p.set('stufe', String(neu))));
+  const mitArt = useCallback((f: TafelFahrt) => !ohneArt.has(tafel!.linien[f.linieNr]!.verkehrsmittel), [tafel, ohneArt]);
+  const gezeigteSteige = useMemo(() => (tafel ? tafel.steige.filter((s) => !ohne.has(s)) : []), [tafel, ohne]);
   /** Die Kategorien der Fahrten dieses Tags, in der Reihenfolge des Kursbuchs. */
   const arten = useMemo(() => {
     if (!tafel) return [];
@@ -105,7 +116,7 @@ export function Tafel() {
           onZu={() => setOffen(null)}
         />
       )}
-      <main className={stil.inhalt}>
+      <main className={belegung ? `${stil.inhalt} ${stil.breit}` : stil.inhalt}>
         <h1 className={stil.titel}>{tafel ? tafel.name : 'Abfahrtstafel'}</h1>
         <div className={stil.steuerung}>
           <div className={stil.tag}>
@@ -121,14 +132,46 @@ export function Tafel() {
             </button>
             <span className={stil.tagText}>{tagLang(datum)}</span>
           </div>
-          <div className={stil.ordnung} role="group" aria-label="Ordnung der Fahrten">
-            <button type="button" aria-pressed={!nachRichtung} onClick={() => setze((p) => p.delete('ordnung'))}>
-              Nach Zeit
+          <div className={stil.ordnung} role="group" aria-label="Ansicht">
+            <button type="button" aria-pressed={!belegung} onClick={() => setze((p) => p.delete('ansicht'))}>
+              Liste
             </button>
-            <button type="button" aria-pressed={nachRichtung} onClick={() => setze((p) => p.set('ordnung', 'richtung'))}>
-              Nach Richtung
+            <button type="button" aria-pressed={belegung} onClick={() => setze((p) => p.set('ansicht', 'belegung'))}>
+              Belegung
             </button>
           </div>
+          {belegung ? (
+            <>
+              <div className={stil.ordnung} role="group" aria-label="Lauf der Zeit">
+                <button type="button" aria-pressed={!waagrecht} onClick={() => setze((p) => p.delete('achse'))}>
+                  Zeit nach unten
+                </button>
+                <button type="button" aria-pressed={waagrecht} onClick={() => setze((p) => p.set('achse', 'rechts'))}>
+                  Zeit nach rechts
+                </button>
+              </div>
+              <div className={stil.ordnung} role="group" aria-label="Maßstab der Zeit">
+                <button type="button" onClick={() => setzeStufe(stufe - 1)} disabled={stufe === 0} aria-label="Zeit kleiner">
+                  −
+                </button>
+                <button type="button" onClick={() => setzeStufe(BELEGUNG_NORMAL)} disabled={stufe === BELEGUNG_NORMAL} aria-label="Zeit auf normale Größe">
+                  Raster {rasterText(rasterSchritt(BELEGUNG_STUFEN[stufe]!))}
+                </button>
+                <button type="button" onClick={() => setzeStufe(stufe + 1)} disabled={stufe === BELEGUNG_STUFEN.length - 1} aria-label="Zeit größer">
+                  +
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className={stil.ordnung} role="group" aria-label="Ordnung der Fahrten">
+              <button type="button" aria-pressed={!nachRichtung} onClick={() => setze((p) => p.delete('ordnung'))}>
+                Nach Zeit
+              </button>
+              <button type="button" aria-pressed={nachRichtung} onClick={() => setze((p) => p.set('ordnung', 'richtung'))}>
+                Nach Richtung
+              </button>
+            </div>
+          )}
           {arten.length > 1 && (
             <fieldset className={stil.steige}>
               <legend>Kategorien</legend>
@@ -156,7 +199,22 @@ export function Tafel() {
         {stand?.fehler && !laedt && <p className={stil.meldung}>{stand.fehler}</p>}
         {!stand && <p className={stil.meldung}>Die Abfahrtstafel wird geladen …</p>}
         {tafel && gruppen.length === 0 && <p className={stil.meldung}>{tafel.fahrten.length === 0 ? 'An diesem Tag hält hier keine Fahrt.' : 'Zu dieser Auswahl hält hier keine Fahrt.'}</p>}
+        {tafel && belegung && gruppen.length > 0 && (
+          <div className={laedt ? stil.alt : undefined}>
+            <Belegung
+              key={tafel.datum}
+              tafel={tafel}
+              sichtbar={mitArt}
+              steige={gezeigteSteige}
+              zeitachse={waagrecht ? 'waagrecht' : 'senkrecht'}
+              pixelJeMinute={BELEGUNG_STUFEN[stufe]!}
+              startZeit={tafel.datum === heute() ? jetztSekunden() : null}
+              onFahrt={setOffen}
+            />
+          </div>
+        )}
         {tafel &&
+          !belegung &&
           gruppen.map((g) => (
             <section key={g.titel ?? 'alle'} className={laedt ? stil.alt : undefined} aria-label={g.titel ?? 'Alle Fahrten'}>
               {g.titel && <h2 className={stil.richtung}>{g.titel}</h2>}
