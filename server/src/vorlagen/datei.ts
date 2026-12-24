@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { SIGNETE_HOECHSTENS, VERKEHRSMITTEL, type ExportRouteSection, type FahrplantabelleTimetablePersisted, type KursbuchZusatz, type SignetWahl, type VorlagenArt, type VorlagenDatei } from '@kursbuch/shared';
+import { ANSCHLUESSE_HOECHSTENS, ANSCHLUSS_HALTE_HOECHSTENS, ANSCHLUSS_UEBERGANG_HOECHSTENS, SIGNETE_HOECHSTENS, VERKEHRSMITTEL, type Anschlussleiste, type ExportRouteSection, type FahrplantabelleTimetablePersisted, type KursbuchZusatz, type SignetWahl, type VorlagenArt, type VorlagenDatei } from '@kursbuch/shared';
 
 const ARTEN: VorlagenArt[] = ['linie', 'familie', 'strecke'];
 
@@ -51,6 +51,56 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
       return { name: s.name, verkehrsmittel: vm, unternehmen: (s.unternehmen as string | null | undefined) ?? '' };
     });
   };
+  const anschluesse = (): Anschlussleiste[] | undefined => {
+    const w = roh.anschluesse;
+    if (w === undefined || w === null) return undefined;
+    if (!Array.isArray(w) || w.length > ANSCHLUESSE_HOECHSTENS) throw new Error(`"kursbuch.anschluesse" ist keine Liste mit höchstens ${ANSCHLUESSE_HOECHSTENS} Einträgen`);
+    return w.map((a: unknown, i) => {
+      const wo = `"kursbuch.anschluesse[${i}]"`;
+      if (!istObjekt(a)) throw new Error(`${wo} ist kein Objekt`);
+      const pflicht = (feld: string): string => {
+        const t = a[feld];
+        if (typeof t !== 'string' || t === '' || t.length > 200) throw new Error(`${wo} braucht "${feld}" als Text`);
+        return t;
+      };
+      const frei = (feld: string): string => {
+        const t = a[feld] ?? '';
+        if (typeof t !== 'string' || t.length > 2000) throw new Error(`${wo}: "${feld}" ist kein Text`);
+        return t;
+      };
+      const texte = (feld: string, hoechstens: number): string[] => {
+        const l = a[feld] ?? [];
+        if (!Array.isArray(l) || l.length > hoechstens || l.some((r) => typeof r !== 'string')) throw new Error(`${wo}: "${feld}" ist keine Liste von Texten`);
+        return l as string[];
+      };
+      const halt = (h: unknown, feld: string): { stopRef: string; label?: string } => {
+        if (!istObjekt(h) || typeof h.stopRef !== 'string' || h.stopRef === '' || (h.label !== undefined && h.label !== null && (typeof h.label !== 'string' || h.label.length > 80))) {
+          throw new Error(`${wo}: "${feld}" braucht einen Halt (stopRef) und höchstens einen Namen mit 80 Zeichen`);
+        }
+        return typeof h.label === 'string' && h.label !== '' ? { stopRef: h.stopRef, label: h.label } : { stopRef: h.stopRef };
+      };
+      if (a.richtung !== 'von' && a.richtung !== 'nach') throw new Error(`${wo}: "richtung" ist weder "von" noch "nach"`);
+      if (a.lineFilterMode !== undefined && a.lineFilterMode !== 'positive' && a.lineFilterMode !== 'negative') throw new Error(`${wo}: "lineFilterMode" ist unbekannt`);
+      if (!Array.isArray(a.halte) || a.halte.length < 1 || a.halte.length > ANSCHLUSS_HALTE_HOECHSTENS) throw new Error(`${wo} braucht 1 bis ${ANSCHLUSS_HALTE_HOECHSTENS} Halte`);
+      const u = a.uebergang;
+      if (u !== undefined && u !== null && (typeof u !== 'number' || !Number.isFinite(u) || u < 0 || u > ANSCHLUSS_UEBERGANG_HOECHSTENS)) {
+        throw new Error(`${wo}: "uebergang" ist keine Zahl von 0 bis ${ANSCHLUSS_UEBERGANG_HOECHSTENS}`);
+      }
+      return {
+        id: pflicht('id'),
+        bezug: pflicht('bezug'),
+        richtung: a.richtung,
+        lineFilterMode: a.lineFilterMode === 'negative' ? 'negative' : 'positive',
+        linePrimaryText: frei('linePrimaryText'),
+        lineHardExcludeText: frei('lineHardExcludeText'),
+        includedRouteTypes: texte('includedRouteTypes', 20),
+        ...(a.routeIds !== undefined && a.routeIds !== null ? { routeIds: texte('routeIds', 2000) } : {}),
+        ...(a.umstieg !== undefined && a.umstieg !== null ? { umstieg: halt(a.umstieg, 'umstieg') } : {}),
+        ...(typeof u === 'number' ? { uebergang: u } : {}),
+        halte: a.halte.map((h: unknown) => halt(h, 'halte')),
+      };
+    });
+  };
   const routeIds = liste('routeIds');
   const art = roh.art === undefined || roh.art === null ? undefined : ARTEN.find((a) => a === roh.art);
   if (roh.art !== undefined && roh.art !== null && !art) throw new Error(`"kursbuch.art" ist unbekannt (erlaubt: ${ARTEN.join(', ')})`);
@@ -72,6 +122,7 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
     takt: wahr('takt'),
     zugnummern: wahr('zugnummern'),
     fluegel: wahr('fluegel'),
+    anschluesse: anschluesse(),
   };
 }
 

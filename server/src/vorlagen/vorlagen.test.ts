@@ -5,6 +5,7 @@ import type { Db } from '../gtfs/db.js';
 import { importiereMinifeed, tmpOrdner } from '../testdaten/minifeed.js';
 import { aeste, erzeugeVorlagen, gliedereZeilen, titelAus, vereinigeLaufwege, zeilenAus, vorlagenStamm } from './generator.js';
 import { oeffneVerzeichnis } from './verzeichnis.js';
+import { pruefeVorlage } from './datei.js';
 
 let db: Db;
 beforeAll(async () => {
@@ -361,4 +362,34 @@ test('Fernverkehr: zwei Minuten Halt sind die Regel, erst darüber bekommt ein B
   };
   expect(getrennt('RE 9')).toEqual(['B', 'C']);
   expect(getrennt('ICE 9')).toEqual(['C']);
+});
+
+const mitAnschluessen = (anschluesse: unknown) => ({
+  schemaVersion: 1,
+  timetable: {
+    identifier: '1', title: 'T', direction: '', lineFilterMode: 'positive', linePrimaryText: '1', lineHardExcludeText: '', includedRouteTypes: [],
+    routeSections: [{ id: 's', name: '', indentationLevel: 0, rows: [{ kind: 'station', rowId: 'r1', stationId: 'r1', stopRef: 'A', stationRowMode: 'BOTH', inSortingArea: true }] }],
+  },
+  kursbuch: { anschluesse },
+});
+const leiste = {
+  id: 'l1', bezug: 'r1', richtung: 'nach', lineFilterMode: 'positive', linePrimaryText: 'S31', lineHardExcludeText: '', includedRouteTypes: ['2'],
+  routeIds: ['r-s31'], umstieg: { stopRef: 'B', label: 'Auer Straße' }, uebergang: 5, halte: [{ stopRef: 'C' }, { stopRef: 'D', label: 'Dorf' }],
+};
+
+test('eine Vorlage mit Anschlussleiste bleibt beim Prüfen erhalten', () => {
+  expect(pruefeVorlage(mitAnschluessen([leiste])).kursbuch?.anschluesse).toEqual([leiste]);
+});
+
+test('unzulässige Anschlussleisten weist die Prüfung ab', () => {
+  const halte = (n: number) => Array.from({ length: n }, (_, i) => ({ stopRef: `H${i}` }));
+  const falsch: unknown[] = [
+    Array.from({ length: 9 }, (_, i) => ({ ...leiste, id: `l${i}` })),
+    [{ ...leiste, halte: [] }],
+    [{ ...leiste, halte: halte(13) }],
+    [{ ...leiste, uebergang: 31 }],
+    [{ ...leiste, richtung: 'quer' }],
+    [{ ...leiste, bezug: undefined }],
+  ];
+  for (const f of falsch) expect(() => pruefeVorlage(mitAnschluessen(f))).toThrow(/anschluesse/);
 });

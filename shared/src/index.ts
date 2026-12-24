@@ -148,9 +148,48 @@ export interface KursbuchZusatz {
    * denen eine am Trennbahnhof zur selben Minute beginnt oder endet, sind in der Tabelle als Flügelzug markiert.
    */
   fluegel?: boolean;
+  /** Anschlussleisten der Tabelle, in der Reihenfolge, in der sie an derselben Stelle stehen. */
+  anschluesse?: Anschlussleiste[];
 }
 
 /** Eine Linie, deren Signet eine Tabelle zeigen soll. */
+/** Grenzen der Anschlussleisten einer Vorlage. */
+export const ANSCHLUESSE_HOECHSTENS = 8;
+export const ANSCHLUSS_HALTE_HOECHSTENS = 12;
+/** Mindestübergang in Minuten, wenn die Leiste keinen nennt. */
+export const ANSCHLUSS_UEBERGANG_VORGABE = 3;
+export const ANSCHLUSS_UEBERGANG_HOECHSTENS = 30;
+/** So viele Minuten vor der Abfahrt bzw. nach der Ankunft wird ein Anschluss gesucht. */
+export const ANSCHLUSS_FENSTER = 60;
+
+/**
+ * Eine Anschlussleiste: Zubringer (`von`) oder Abbringer (`nach`) an einer Bezugsstation der Tabelle, mit eigenem
+ * Linienfilter. Sie steht in der Tabelle unmittelbar über bzw. unter der Bezugsstation.
+ */
+export interface Anschlussleiste {
+  id: string;
+  /**
+   * `rowId` einer Stationszeile der Tabelle. Die Leiste steht am Block dieser Station (benachbarte Zeilen mit
+   * derselben `stationId`); steht ein Bahnhof mehrmals in der Tabelle, gilt genau die genannte Stelle.
+   */
+  bezug: string;
+  richtung: 'von' | 'nach';
+  /** Eigener Linienfilter, dieselben Felder und Regeln wie der Filter der Tabelle. */
+  lineFilterMode: LineFilterMode;
+  linePrimaryText: string;
+  lineHardExcludeText: string;
+  /** Leer = alle route_types. */
+  includedRouteTypes: string[];
+  /** Bestimmte Linien; hat wie `kursbuch.routeIds` Vorrang vor den Textfeldern. */
+  routeIds?: string[];
+  /** Anschlussstation, wenn sie nicht die Bezugsstation ist (Fußweg). Sie steht als eigene Zeile in der Leiste. */
+  umstieg?: { stopRef: string; label?: string };
+  /** Mindestübergang in Minuten, bei `umstieg` samt Fußweg; fehlt: `ANSCHLUSS_UEBERGANG_VORGABE`. */
+  uebergang?: number;
+  /** Stationen in Fahrtrichtung der Anschlussfahrt. */
+  halte: { stopRef: string; label?: string }[];
+}
+
 export interface SignetWahl {
   name: string;
   verkehrsmittel: VerkehrsmittelId;
@@ -411,6 +450,24 @@ export interface Durchbindung {
   wechsel: string;
 }
 
+/** Eine Anschlussleiste der Tabelle: eigene Zeilen neben `Tabelle.zeilen`. */
+export interface TabellenLeiste {
+  /** Index in `zeilen`: Die Leiste steht bei 'von' vor dieser Zeile, bei 'nach' nach ihr. */
+  zeile: number;
+  richtung: 'von' | 'nach';
+  zeilen: { name: string; bahnhoefe?: string[] }[];
+}
+
+/** Die Anschlussfahrt einer Spalte in einer Leiste. */
+export interface SpaltenAnschluss {
+  /** Index in `Tabelle.linien`. */
+  linieNr: number;
+  /** Kennung der Anschlussfahrt, für die Zugdetails. */
+  fahrt: string;
+  /** Je Zeile der Leiste die Zeit in der Zählung der Spalte. */
+  zellen: Zelle[];
+}
+
 export interface TabellenSpalte {
   linie: string;
   /** Index in `Tabelle.linien`. */
@@ -448,6 +505,8 @@ export interface TabellenSpalte {
    * Fahrten in der Tabelle gleich aussehen, außerhalb davon aber verschieden sind (anderer Laufweg, anderes Unternehmen).
    */
   fahrten: SpaltenFahrt[];
+  /** Je Leiste der Tabelle (`Tabelle.leisten`) die Anschlussfahrt dieser Spalte; null = kein Anschluss. */
+  leisten?: (SpaltenAnschluss | null)[];
 }
 
 export interface SpaltenFahrt {
@@ -551,6 +610,8 @@ export interface Tabelle {
     abweichend: string[][];
   };
   zeilen: TabellenZeile[];
+  /** Anschlussleisten; fehlt ohne solche. */
+  leisten?: TabellenLeiste[];
   spalten: TabellenSpalte[];
   fussnoten: Fussnote[];
   /** Hinweise des Feeds (Voranmeldung, „nur zum Einstieg“ …); ohne Zeichen: gilt für alle Fahrten der Tabelle. */
