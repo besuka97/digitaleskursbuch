@@ -562,6 +562,31 @@ export interface AdminVorlagenZeile {
   titel: string;
   /** true, sobald eine der Richtungen ausgeblendet (gesperrt oder noch nicht freigegeben) ist. */
   ausgeblendet: boolean;
+  /** Eine der Richtungen wurde in der Verwaltung bearbeitet: Der Generator überschreibt sie nur auf ausdrücklichen Wunsch. */
+  bearbeitet: boolean;
+  /** Vom Generator angelegt, aber die Linie gibt es in den Fahrplandaten nicht mehr: lässt sich nicht neu erzeugen. */
+  verwaist: boolean;
+}
+
+/** Auftrag an den Generator aus der Verwaltung. */
+export interface ErzeugeAuftrag {
+  /** Nur diese Vorlagen; ohne Angabe alle. */
+  ids?: string[];
+  /** Vorhandene Vorlagen überschreiben; sonst entstehen nur fehlende. */
+  ueberschreiben?: boolean;
+  /** Mit `ueberschreiben` auch in der Verwaltung bearbeitete Vorlagen überschreiben. */
+  auchBearbeitete?: boolean;
+  /** Ohne `ids`: auch Familien und Strecken anlegen, wo es noch keine gibt. */
+  gesamt?: boolean;
+}
+
+export interface ErzeugeErgebnis {
+  geschrieben: number;
+  uebersprungen: number;
+  /** Davon verschont, weil in der Verwaltung bearbeitet. */
+  bearbeitet: number;
+  /** Verlangte Vorlagen, die sich aus den Fahrplandaten nicht (mehr) erzeugen lassen. */
+  fehlend?: string[];
 }
 
 export interface AdminVorlagenLinie extends SignetGestalt {

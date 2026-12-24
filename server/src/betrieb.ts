@@ -17,7 +17,7 @@ import { oeffneRegeln } from './kalender/regeln.js';
 import { oeffneSchulferien } from './kalender/schulferien.js';
 import { erstelleTabellenDienst } from './tabelle/tabelleBauen.js';
 import { erstelleAuskunft } from './vorlagen/auskunft.js';
-import { erzeugeVorlagen } from './vorlagen/generator.js';
+import { erzeugbareKennungen, erzeugeNachAuftrag, erzeugeVorlagen } from './vorlagen/generator.js';
 import { oeffneVerzeichnis } from './vorlagen/verzeichnis.js';
 import { leseLinienfarben } from './linienfarben.js';
 import { erstelleDatenDienst } from './admin/daten.js';
@@ -145,6 +145,9 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
     uebernimm: () => erneuere(),
   });
 
+  /** Je Datenbank die Kennungen, die der Generator anlegen würde: Maß dafür, welche Vorlagen verwaist sind. */
+  const erzeugbarJeDb = new WeakMap<object, ReadonlySet<string>>();
+
   const app = baueApp({
     db: () => stand.db,
     verzeichnis,
@@ -161,11 +164,16 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
           einstellungen: o.einstellungen, version: o.version, gestartetAm: o.gestartetAm,
         }),
       verzeichnis,
-      erzeuge: () => {
+      erzeuge: (auftrag) => {
         // Linienfamilien und Strecken nur ergänzen, wo es sie schon gibt: Von selbst entstehen sie nicht.
-        const ergebnis = erzeugeVorlagen(stand.db, vorlagenOrdner, { force: false, nurLinien: !hatVorlagen(join(vorlagenOrdner, 'gesamt')), fortschritt: melde });
+        const ergebnis = erzeugeNachAuftrag(stand.db, vorlagenOrdner, auftrag, { gesamtVorhanden: hatVorlagen(join(vorlagenOrdner, 'gesamt')), fortschritt: melde });
         stand.verzeichnis.neuEinlesen();
         return ergebnis;
+      },
+      erzeugbar: () => {
+        let kennungen = erzeugbarJeDb.get(stand.db);
+        if (!kennungen) erzeugbarJeDb.set(stand.db, (kennungen = erzeugbareKennungen(stand.db)));
+        return kennungen;
       },
       daten: erstelleDatenDienst({ daten: o.daten, dbPfad, vorlagenOrdner, db: () => stand.db, importLaeuft: () => steuerung.laeuft(), erneuere }),
       import: erstelleImportDienst({ datenOrdner: o.daten, dbPfad, vorlagenOrdner, meta: () => feedMeta(stand.db), steuerung, katalog: o.katalog }),

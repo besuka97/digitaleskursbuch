@@ -514,3 +514,69 @@
   gap: var(--raum-2) var(--raum-3);
   margin-top: var(--raum-3);
 }
+
+/* Vorlagen: Auswahl, Rückfrage und Merkmale. */
+.auswahl {
+  flex: none;
+  margin: 0;
+}
+
+.auswahlLeiste {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-2);
+  margin-bottom: var(--raum-3);
+  padding: var(--raum-2) var(--raum-3);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: var(--papier);
+  box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 12%);
+}
+
+.auswahlLeiste .textknopf {
+  min-width: 0;
+}
+
+.frage {
+  max-width: 48rem;
+  margin-bottom: var(--raum-3);
+  padding: var(--raum-3);
+  border: 2px solid var(--fehler);
+  border-radius: var(--rund);
+  background: var(--papier);
+}
+
+.frage p {
+  margin: 0 0 var(--raum-2);
+}
+
+.frage label {
+  display: flex;
+  align-items: center;
+  gap: var(--raum-1);
+}
+
+.frageKnoepfe {
+  display: flex;
+  gap: var(--raum-2);
+  margin-top: var(--raum-3);
+}
+
+.merkmal {
+  margin-left: var(--raum-2);
+  padding: 0 var(--raum-1);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  color: var(--tinte-leise);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.verwaist {
+  border-color: var(--fehler);
+  color: var(--fehler);
+}

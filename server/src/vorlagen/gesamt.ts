@@ -194,7 +194,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
 export function erzeugeGesamtvorlagen(
   db: Db,
   ordner: string,
-  o: { force: boolean; fortschritt?: (t: string) => void },
+  o: { force: boolean; fortschritt?: (t: string) => void; kennungen?: ReadonlySet<string>; auchBearbeitete?: boolean; gesehen?: Set<string> },
   stammVon: Map<number, string>,
 ): { geschrieben: number; uebersprungen: number; bearbeitet: number } {
   const zeilen = db.prepare('SELECT linie_id, verkehrsmittel, name, unternehmen FROM linien ORDER BY linie_id').all() as {
@@ -248,9 +248,11 @@ export function erzeugeGesamtvorlagen(
     if (folge.length < 2) return;
     const stamm = stammVon.get(v.traeger)!;
     const id = `${v.art}.${stamm}-${endung(v.richtung)}`;
+    if (o.kennungen && !o.kennungen.has(id)) return;
+    o.gesehen?.add(id);
     const pfad = join(unterordner, `${id}.json`);
-    // Bearbeitete Vorlagen bleiben auch mit force stehen.
-    if (existsSync(pfad) && (!o.force || istBearbeitet(pfad))) {
+    // Bearbeitete Vorlagen bleiben auch mit force stehen, wenn nicht ausdrücklich anders verlangt.
+    if (existsSync(pfad) && (!o.force || (!o.auchBearbeitete && istBearbeitet(pfad)))) {
       uebersprungen++;
       if (o.force) bearbeitet++;
       return;

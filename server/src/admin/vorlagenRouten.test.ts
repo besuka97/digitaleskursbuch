@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { beforeEach, expect, test } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { linienImBaum, type AdminVorlagenBaum, type AdminVorlagenLinie } from '@kursbuch/shared';
@@ -18,7 +19,7 @@ async function verwaltung(o?: AdminAppOptionen) {
   const r = await app.inject({ method: 'POST', url: '/api/admin/anmeldung', payload: { passwort: ADMIN_TEST_PASSWORT } });
   const cookie = String(r.headers['set-cookie']).split(';')[0]!;
   const baum = async () => (await app.inject({ url: '/api/admin/vorlagen', headers: { cookie } })).json() as AdminVorlagenBaum;
-  const sende = (aktion: 'ausblenden' | 'einblenden' | 'erzeugen' | 'einstellungen', koerper?: object) =>
+  const sende = (aktion: 'ausblenden' | 'einblenden' | 'erzeugen' | 'einstellungen' | 'loeschen', koerper?: object) =>
     app.inject({ method: 'POST', url: `/api/admin/vorlagen/${aktion}`, headers: { cookie }, payload: koerper });
   const tabelle = async (id: string) => (await app.inject(`/api/tabelle/${id}`)).statusCode;
   return { app, baum, sende, tabelle };
@@ -102,7 +103,7 @@ test('Ausblenden über die API wirkt auf die öffentliche API', async () => {
 test('ungültige Anfragen ändern nichts', async () => {
   const { baum, sende } = await verwaltung();
   const id = alleZeilen(await baum())[0]!.ids[0]!;
-  const koerper = [undefined, {}, { ids: [] }, { ids: 'x' }, { ids: [5] }, { ids: Array(501).fill(id) }, { ids: [id, 'gibts-nicht'] }];
+  const koerper = [undefined, {}, { ids: [] }, { ids: 'x' }, { ids: [5] }, { ids: Array(5001).fill(id) }, { ids: [id, 'gibts-nicht'] }];
   for (const k of koerper) {
     const r = await sende('ausblenden', k);
     expect(r.statusCode).toBe(400);
@@ -313,4 +314,94 @@ test('eine Vorlage ohne Umschlag behält ihren Zusatzblock', async () => {
   const datei = JSON.parse(readFileSync(pfadVon((antwort.json() as { id: string }).id), 'utf8')) as { timetable: Record<string, unknown>; kursbuch: Record<string, unknown> };
   expect(datei.kursbuch.unternehmen).toBe('Nackt GmbH');
   expect(datei.timetable.kursbuch).toBeUndefined();
+});
+
+/** Pfad und Inhalt der Datei einer Vorlage. */
+function dateiVon(id: string) {
+  const datei = readdirSync(fabrik.vorlagenOrdner, { recursive: true, encoding: 'utf8' }).find((d) => basename(d) === `${id}.json`)!;
+  const pfad = join(fabrik.vorlagenOrdner, datei);
+  return { pfad, inhalt: () => JSON.parse(readFileSync(pfad, 'utf8')) as { timetable: { title: string }; kursbuch: Record<string, unknown> } };
+}
+
+/** Ändert den Titel in der Datei; `bearbeitet`: mit dem Merkmal der Verwaltung. */
+function veraendere(id: string, bearbeitet: boolean) {
+  const { pfad, inhalt } = dateiVon(id);
+  const d = inhalt();
+  d.timetable.title = 'von Hand';
+  if (bearbeitet) d.kursbuch.bearbeitet = true;
+  writeFileSync(pfad, JSON.stringify(d));
+}
+
+test('Neu erzeugen überschreibt genau die gewählten Vorlagen; bearbeitete nur auf ausdrücklichen Wunsch', async () => {
+  const { baum, sende } = await verwaltung();
+  const [gewaehlt, andere] = zweiLinien(await baum());
+  const titel = dateiVon(gewaehlt).inhalt().timetable.title;
+  veraendere(gewaehlt, true);
+  veraendere(andere, false);
+
+  // Ohne Überschreiben bleibt Vorhandenes stehen.
+  expect((await sende('erzeugen', { ids: [gewaehlt] })).json()).toMatchObject({ geschrieben: 0, uebersprungen: 1 });
+  // Überschreiben verschont die bearbeitete und meldet das.
+  expect((await sende('erzeugen', { ids: [gewaehlt], ueberschreiben: true })).json()).toMatchObject({ geschrieben: 0, bearbeitet: 1 });
+  expect(dateiVon(gewaehlt).inhalt().timetable.title).toBe('von Hand');
+  expect(alleZeilen(await baum()).find((z) => z.ids.includes(gewaehlt))!.bearbeitet).toBe(true);
+
+  expect((await sende('erzeugen', { ids: [gewaehlt], ueberschreiben: true, auchBearbeitete: true })).json()).toMatchObject({ geschrieben: 1, fehlend: [] });
+  expect(dateiVon(gewaehlt).inhalt().timetable.title).toBe(titel);
+  expect(alleZeilen(await baum()).find((z) => z.ids.includes(gewaehlt))!.bearbeitet).toBe(false);
+  // Die nicht gewählte Vorlage blieb, wie sie war.
+  expect(dateiVon(andere).inhalt().timetable.title).toBe('von Hand');
+});
+
+test('Löschen entfernt genau die gewählten Vorlagen, für Fahrgäste sofort; Erzeugen legt sie wieder an', async () => {
+  const { baum, sende, tabelle } = await verwaltung();
+  const vorher = await baum();
+  const [weg, bleibt] = zweiLinien(vorher);
+  const { pfad } = dateiVon(weg);
+
+  expect((await sende('loeschen', { ids: [weg, 'gibt-es-nicht'] })).statusCode).toBe(400);
+  expect(existsSync(pfad)).toBe(true);
+
+  expect((await sende('loeschen', { ids: [weg] })).json()).toEqual({ geloescht: 1 });
+  expect(existsSync(pfad)).toBe(false);
+  expect(await tabelle(weg)).toBe(404);
+  expect(await tabelle(bleibt)).toBe(200);
+  expect((await baum()).zahlen.sichtbar).toBe(vorher.zahlen.sichtbar - 1);
+
+  expect((await sende('erzeugen', { ids: [weg] })).json()).toMatchObject({ geschrieben: 1 });
+  expect(await tabelle(weg)).toBe(200);
+  // Die Gegenrichtung wurde nicht neu gelesen und bildet trotzdem wieder ein Paar mit ihr.
+  expect(alleZeilen(await baum()).find((z) => z.ids.includes(weg))!.ids).toEqual(alleZeilen(vorher).find((z) => z.ids.includes(weg))!.ids);
+});
+
+test('eine erzeugte Vorlage, deren Linie es in den Fahrplandaten nicht mehr gibt, gilt als verwaist und lässt sich nicht neu erzeugen', async () => {
+  const { baum, sende } = await verwaltung();
+  const [vorhanden] = zweiLinien(await baum());
+  // Dieselbe Vorlage unter der Kennung einer Linie, die der Feed nicht kennt.
+  const { pfad, inhalt } = dateiVon(vorhanden);
+  const d = inhalt() as ReturnType<ReturnType<typeof dateiVon>['inhalt']> & { timetable: { id: string } };
+  d.timetable.id = 'alt.abc123-h';
+  d.kursbuch.linie = 'alt.abc123';
+  delete d.kursbuch.gegenrichtungId;
+  writeFileSync(join(dirname(pfad), 'alt.abc123-h.json'), JSON.stringify(d));
+  await sende('erzeugen'); // liest den Ordner neu ein
+
+  const zeilen = alleZeilen(await baum());
+  expect(zeilen.filter((z) => z.verwaist).map((z) => z.ids)).toEqual([['alt.abc123-h']]);
+  expect((await sende('erzeugen', { ids: ['alt.abc123-h'], ueberschreiben: true })).json()).toMatchObject({ geschrieben: 0, fehlend: ['alt.abc123-h'] });
+});
+
+test('der Baum kommt auf Wunsch gepackt und ist nach einer Änderung auch gepackt der neue', async () => {
+  const { app, baum, sende } = await verwaltung();
+  const cookie = String((await app.inject({ method: 'POST', url: '/api/admin/anmeldung', payload: { passwort: ADMIN_TEST_PASSWORT } })).headers['set-cookie']).split(';')[0]!;
+  const gepackt = async () => {
+    const r = await app.inject({ url: '/api/admin/vorlagen', headers: { cookie, 'accept-encoding': 'gzip, br' } });
+    expect(r.headers['content-encoding']).toBe('gzip');
+    return JSON.parse(gunzipSync(r.rawPayload).toString('utf8')) as AdminVorlagenBaum;
+  };
+  expect(await gepackt()).toEqual(await baum());
+
+  await sende('ausblenden', { ids: [alleZeilen(await baum())[0]!.ids[0]!] });
+  expect((await gepackt()).zahlen.ausgeblendet).toBeGreaterThan(0);
+  expect(await gepackt()).toEqual(await baum());
 });

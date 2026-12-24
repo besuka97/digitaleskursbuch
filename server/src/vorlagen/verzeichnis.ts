@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import {
   VERKEHRSMITTEL,
@@ -57,6 +57,8 @@ export interface VorlagenEintrag {
   suchtext: string;
   /** `kursbuch.routeIds` der Vorlage. */
   routen: string[];
+  /** In der Verwaltung bearbeitet (`kursbuch.bearbeitet`). */
+  bearbeitet: boolean;
 }
 
 export interface GesamtFilter {
@@ -136,8 +138,13 @@ export interface VorlagenVerzeichnis {
    * und die ausgeblendeten Vorlagen.
    */
   zaehlung(): { linien: number; familien: number; strecken: number; uebersprungen: number; ausgeblendet: number };
-  /** Für die Verwaltung: alle Vorlagen je Linie, auch ausgeblendete. */
-  baum(): AdminVorlagenBaum;
+  /**
+   * Für die Verwaltung: alle Vorlagen je Linie, auch ausgeblendete. `erzeugbar`: Kennungen der Linienvorlagen, die
+   * der Generator anlegen würde; erzeugte Vorlagen außerhalb davon gelten als verwaist.
+   */
+  baum(erzeugbar?: ReadonlySet<string>): AdminVorlagenBaum;
+  /** Löscht die Dateien genau dieser Vorlagen und liest neu ein. Wirft UnbekannteVorlage, bevor etwas gelöscht ist. */
+  loesche(ids: string[]): number;
   /**
    * Je mit Gegenrichtung. Wirft UnbekannteVorlage oder, solange die Sperrliste nicht lesbar ist, SperrlisteFehlerhaft,
    * bevor etwas geändert wird. Liefert die Zahl tatsächlich geänderter Vorlagen.
@@ -223,7 +230,9 @@ function linienFolge(
  * Baum der Verwaltung. Hin- und Rückrichtung bilden eine Zeile; sie steht unter jeder Linie, die eine der beiden
  * betrifft. Beteiligte Linien ohne eigene Linienvorlage bekommen einen Eintrag unter ihrem Linienschlüssel.
  */
-function baueBaum(verwaltet: Map<string, Verwaltet>, landDer: (e: VorlagenEintrag) => string): Omit<AdminVorlagenBaum, 'erstNachFreigabe'> {
+function baueBaum(verwaltet: Map<string, Verwaltet>, landDer: (e: VorlagenEintrag) => string, erzeugbar?: ReadonlySet<string>): Omit<AdminVorlagenBaum, 'erstNachFreigabe'> {
+  // Erzeugt ist eine Linienvorlage, deren Kennung aus ihrem Linienschlüssel besteht; von Hand angelegte heißen nach ihrem Titel.
+  const verwaist = (e: VorlagenEintrag) => erzeugbar !== undefined && e.art === 'linie' && e.linie !== '' && (e.id === `${e.linie}-h` || e.id === `${e.linie}-r`) && !erzeugbar.has(e.id);
   const artRang = { linie: 0, familie: 1, strecke: 2 };
   // Gepaart wird in der Reihenfolge der Kennungen, damit die Hinrichtung (-h vor -r) die Zeile anführt.
   const nachId = [...verwaltet.values()].sort((a, b) => sortierung.compare(a.eintrag.id, b.eintrag.id));
@@ -273,6 +282,8 @@ function baueBaum(verwaltet: Map<string, Verwaltet>, landDer: (e: VorlagenEintra
       art: erste.art,
       titel: erste.titel,
       ausgeblendet: paar.some((v) => v.ausgeblendet),
+      bearbeitet: paar.some((v) => v.eintrag.bearbeitet),
+      verwaist: paar.some((v) => verwaist(v.eintrag)),
     };
     const darunter = new Set<Knoten>();
     for (const { eintrag: e } of paar) {
@@ -468,6 +479,7 @@ export function oeffneVerzeichnis(
       regelLinie: { schluessel: k.linie ?? k.linien?.[0] ?? '', name: t.identifier || id },
       // Vorlagen ohne Routenliste (von Hand angelegt) gelten als immer befahren.
       letzterTag: k.routeIds?.length ? Math.max(...k.routeIds.map((r) => letzterJeRoute.get(r) ?? -1)) : Infinity,
+      bearbeitet: k.bearbeitet === true,
       suchtext: [t.identifier, t.title, unternehmen, ...halte].join(' ').toLowerCase(),
       routen: k.routeIds ?? [],
     };
@@ -483,34 +495,54 @@ export function oeffneVerzeichnis(
     schluesselDerRoute: (routeId: string) => schluesselJeRoute.get(routeId) ?? '',
   };
 
-  /** Welche Dateien es gibt, mit Änderungszeit und Größe: zeigt, ob sich seit dem letzten Einlesen etwas getan hat. */
-  const zustandDesOrdners = (): string =>
-    alleJsonDateien(ordner)
-      .map((pfad) => {
-        try {
-          const s = statSync(pfad);
-          return `${pfad}|${s.mtimeMs}|${s.size}`;
-        } catch {
-          return `${pfad}|weg`;
-        }
-      })
-      .join('\n');
+  /** Die Dateien des Ordners, je mit Änderungszeit und Größe als Marke. */
+  const markenDesOrdners = (): { pfad: string; marke: string }[] =>
+    alleJsonDateien(ordner).map((pfad) => {
+      try {
+        const s = statSync(pfad);
+        return { pfad, marke: `${s.mtimeMs}|${s.size}` };
+      } catch {
+        return { pfad, marke: 'weg' };
+      }
+    });
+  /** Welche Dateien es gibt, mit ihren Marken: zeigt, ob sich seit dem letzten Einlesen etwas getan hat. */
+  const zustandAus = (marken: { pfad: string; marke: string }[]): string => marken.map((m) => `${m.pfad}|${m.marke}`).join('\n');
+  const zustandDesOrdners = (): string => zustandAus(markenDesOrdners());
   let eingelesenerZustand = '';
+  /**
+   * Je Datei das zuletzt Gelesene mit seiner Marke: Beim Neueinlesen werden nur neue und geänderte Dateien gelesen.
+   * Bei Zehntausenden Vorlagen dauert sonst jede Änderung an einer einzigen Sekunden.
+   */
+  let gelesenJeDatei = new Map<string, { marke: string; eintrag: VorlagenEintrag } | { marke: string; fehler: string }>();
 
   const liesEin = () => {
-    eingelesenerZustand = zustandDesOrdners();
+    const marken = markenDesOrdners();
+    eingelesenerZustand = zustandAus(marken);
     const gelesen = new Map<string, VorlagenEintrag>();
+    const jeDatei: typeof gelesenJeDatei = new Map();
     let fehlerhaft = 0;
-    for (const pfad of alleJsonDateien(ordner)) {
+    for (const { pfad, marke } of marken) {
       const id = basename(pfad, '.json');
-      try {
-        if (gelesen.has(id)) throw new Error(`Kennung "${id}" ist doppelt vergeben (auch: ${gelesen.get(id)!.pfad})`);
-        gelesen.set(id, bildeEintrag(id, pfad, leseVorlagenDatei(pfad)));
-      } catch (fehler) {
-        fehlerhaft++;
-        protokoll(`Vorlage übersprungen: ${pfad} – ${fehler instanceof Error ? fehler.message : fehler}`);
+      let stand = gelesenJeDatei.get(pfad);
+      if (!stand || stand.marke !== marke) {
+        try {
+          stand = { marke, eintrag: bildeEintrag(id, pfad, leseVorlagenDatei(pfad)) };
+        } catch (fehler) {
+          stand = { marke, fehler: fehler instanceof Error ? fehler.message : String(fehler) };
+        }
       }
+      jeDatei.set(pfad, stand);
+      const fehler = 'fehler' in stand ? stand.fehler : gelesen.has(id) ? `Kennung "${id}" ist doppelt vergeben (auch: ${gelesen.get(id)!.pfad})` : null;
+      if (fehler !== null) {
+        fehlerhaft++;
+        protokoll(`Vorlage übersprungen: ${pfad} – ${fehler}`);
+        continue;
+      }
+      // Eine Kopie: Was folgt, passt Gegenrichtung und Regel-Linie an den jetzigen Bestand an.
+      const e = (stand as { eintrag: VorlagenEintrag }).eintrag;
+      gelesen.set(id, { ...e, regelLinie: { ...e.regelLinie } });
     }
+    gelesenJeDatei = jeDatei;
 
     const sperre = liesSperrliste();
     // Namen aller Linien, auch ausgeblendeter: Gesamttabellen richten ihre Kalenderregeln weiter nach ihnen.
@@ -889,7 +921,14 @@ export function oeffneVerzeichnis(
       for (const e of eintraege.values()) jeArt[e.art]++;
       return { linien: jeArt.linie, familien: jeArt.familie, strecken: jeArt.strecke, uebersprungen, ausgeblendet: verwaltet.size - eintraege.size };
     },
-    baum: () => ({ ...baueBaum(verwaltet, landDer), erstNachFreigabe: [...angewandt.erstNachFreigabe].sort() }),
+    baum: (erzeugbar) => ({ ...baueBaum(verwaltet, landDer, erzeugbar), erstNachFreigabe: [...angewandt.erstNachFreigabe].sort() }),
+    loesche: (ids) => {
+      const unbekannt = ids.find((id) => !verwaltet.has(id));
+      if (unbekannt !== undefined) throw new UnbekannteVorlage(unbekannt);
+      for (const id of new Set(ids)) rmSync(verwaltet.get(id)!.eintrag.pfad, { force: true });
+      liesEin();
+      return new Set(ids).size;
+    },
     setzeAusgeblendet: (ids, ausgeblendet) => {
       if (!sperrlistePfad) throw new Error('Ohne Sperrliste lässt sich nichts aus- oder einblenden.');
       const unbekannt = ids.find((id) => !verwaltet.has(id));

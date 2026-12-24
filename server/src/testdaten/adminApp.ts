@@ -1,3 +1,4 @@
+import type { ErzeugeAuftrag } from '@kursbuch/shared';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { erstelleMeldungen } from '../admin/meldungen.js';
@@ -6,7 +7,7 @@ import { sammleZustand } from '../admin/zustand.js';
 import { baueApp } from '../api/app.js';
 import { oeffneRegeln } from '../kalender/regeln.js';
 import { erstelleTabellenDienst } from '../tabelle/tabelleBauen.js';
-import { erzeugeVorlagen } from '../vorlagen/generator.js';
+import { erzeugbareKennungen, erzeugeNachAuftrag, erzeugeVorlagen } from '../vorlagen/generator.js';
 import { oeffneVerzeichnis } from '../vorlagen/verzeichnis.js';
 import { importiereMinifeed, tmpOrdner } from './minifeed.js';
 
@@ -43,11 +44,12 @@ export async function bereiteAdminAppVor(): Promise<AdminAppFabrik> {
   erzeugeVorlagen(db, ordner, { force: false });
   const sperrlistePfad = join(tmpOrdner(), 'vorlagen-gesperrt.json');
   const verzeichnis = oeffneVerzeichnis(ordner, db, () => {}, undefined, sperrlistePfad);
-  const erzeuge = () => {
-    const ergebnis = erzeugeVorlagen(db, ordner, { force: false });
+  const erzeuge = (auftrag?: ErzeugeAuftrag) => {
+    const ergebnis = erzeugeNachAuftrag(db, ordner, auftrag, { gesamtVorhanden: true });
     verzeichnis.neuEinlesen();
     return ergebnis;
   };
+  let erzeugbar: Set<string> | undefined;
   const dienst = erstelleTabellenDienst({ db, verzeichnis, feiertagsGebiet: 'DE', heute: () => '2026-12-21', protokoll: () => {} });
   const schulferien = () => ({ stand: 0, quelle: null, tage: new Set<string>() });
   const regeln = oeffneRegeln({ ordner: null, feiertagsGebiet: 'DE', schulferien, feedVon: '2026-12-21', feedBis: '2027-12-31', protokoll: () => {} });
@@ -69,6 +71,8 @@ export async function bereiteAdminAppVor(): Promise<AdminAppFabrik> {
         zustand,
         verzeichnis,
         erzeuge,
+        // Wie im Betrieb dieselbe Menge, solange die Fahrplandaten dieselben sind: Daran hängt der gemerkte Baum.
+        erzeugbar: () => (erzeugbar ??= erzeugbareKennungen(db)),
       },
     });
   return Object.assign(neueApp, { vorlagenOrdner: ordner, sperrlistePfad });

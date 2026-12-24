@@ -1,6 +1,6 @@
 import cookie from '@fastify/cookie';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { AdminSitzung, AdminZustand } from '@kursbuch/shared';
+import type { AdminSitzung, AdminZustand, ErzeugeAuftrag, ErzeugeErgebnis } from '@kursbuch/shared';
 import type { VorlagenVerzeichnis } from '../vorlagen/verzeichnis.js';
 import type { ImportDienst } from '../import/dienst.js';
 import type { DatenDienst } from './daten.js';
@@ -21,8 +21,10 @@ export interface AdminOptionen {
   /** Zustand der Installation, ohne die Angabe zur Verbindung. */
   zustand: () => Omit<AdminZustand, 'https'>;
   verzeichnis: VorlagenVerzeichnis;
-  /** Generator ohne force; schreibt fehlende Vorlagen. */
-  erzeuge: () => { geschrieben: number; uebersprungen: number };
+  /** Generator: ohne Auftrag nur fehlende Vorlagen, sonst wie verlangt (Auswahl, überschreiben). */
+  erzeuge: (auftrag?: ErzeugeAuftrag) => ErzeugeErgebnis;
+  /** Kennungen der Linienvorlagen, die der Generator anlegen würde; ohne Angabe gilt keine Vorlage als verwaist. */
+  erzeugbar?: () => ReadonlySet<string>;
   /** Import aus der Oberfläche; ohne diese Angabe gibt es ihn nicht. */
   import?: ImportDienst;
   /** Verkehrsmittel, Quellen und eigene Linienfarben; ohne diese Angabe gibt es die Seite „Daten“ nicht. */

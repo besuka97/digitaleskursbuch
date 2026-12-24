@@ -1,3 +1,4 @@
+import type { ErzeugeAuftrag, ErzeugeErgebnis } from '@kursbuch/shared';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -257,6 +258,37 @@ function staemmeDerLinien(linien: LinieZeile[]): Map<number, string> {
   return staemme;
 }
 
+/**
+ * Führt einen Auftrag aus der Verwaltung aus. Ohne Auftrag entstehen nur fehlende Vorlagen. Linienfamilien und
+ * Strecken entstehen ohne Auswahl nur, wenn der Auftrag sie verlangt oder es schon welche gibt (`gesamtVorhanden`).
+ */
+export function erzeugeNachAuftrag(db: Db, ordner: string, auftrag: ErzeugeAuftrag | undefined, o: { gesamtVorhanden: boolean; fortschritt?: (t: string) => void }): ErzeugeErgebnis {
+  return erzeugeVorlagen(db, ordner, {
+    force: auftrag?.ueberschreiben === true,
+    auchBearbeitete: auftrag?.auchBearbeitete === true,
+    kennungen: auftrag?.ids ? new Set(auftrag.ids) : undefined,
+    nurLinien: !(auftrag?.gesamt === true || o.gesamtVorhanden),
+    fortschritt: o.fortschritt,
+  });
+}
+
+/**
+ * Kennungen aller Linienvorlagen, die der Generator aus dieser Datenbank anlegen würde. Eine erzeugte Vorlage, die
+ * hier fehlt, ist verwaist: Ihre Linie gibt es in den Fahrplandaten nicht mehr (oder unter anderer Kennung).
+ */
+export function erzeugbareKennungen(db: Db): Set<string> {
+  const linien = db
+    .prepare('SELECT l.*, (SELECT min(route_id) FROM routes r WHERE r.linie_id = l.linie_id) AS erste_route FROM linien l ORDER BY erste_route')
+    .all() as LinieZeile[];
+  const stammDer = staemmeDerLinien(linien);
+  const kennungen = new Set<string>();
+  for (const { linie_id, direction_id } of db.prepare('SELECT DISTINCT linie_id, direction_id FROM laufwege').all() as { linie_id: number; direction_id: number }[]) {
+    const stamm = stammDer.get(linie_id);
+    if (stamm) kennungen.add(`${stamm}-${direction_id === 0 ? 'h' : 'r'}`);
+  }
+  return kennungen;
+}
+
 /** Erzeugt je Linie und Richtung eine Vorlage, dazu die Gesamtvorlagen (Linienfamilien und Strecken). Bestehende Dateien bleiben ohne `force` unangetastet. */
 export function erzeugeVorlagen(
   db: Db,
@@ -265,8 +297,12 @@ export function erzeugeVorlagen(
     force: boolean; fortschritt?: (t: string) => void; /** Keine Gesamtvorlagen (Linienfamilien und Strecken) anlegen. */ nurLinien?: boolean;
     /** Nur die Vorlagen dieser Linien (`linie_id`) anlegen, keine Gesamtvorlagen. */
     linien?: ReadonlySet<number>;
+    /** Nur die Vorlagen mit diesen Kennungen anlegen, Linien wie Gesamtvorlagen. */
+    kennungen?: ReadonlySet<string>;
+    /** Mit `force` auch Vorlagen überschreiben, die in der Verwaltung bearbeitet wurden. */
+    auchBearbeitete?: boolean;
   },
-): { geschrieben: number; uebersprungen: number; bearbeitet: number } {
+): ErzeugeErgebnis {
   const linien = db
     .prepare(
       `SELECT l.*, (SELECT min(route_id) FROM routes r WHERE r.linie_id = l.linie_id) AS erste_route
@@ -288,19 +324,26 @@ export function erzeugeVorlagen(
   let uebersprungen = 0;
   /** Davon mit force verschont, weil in der Verwaltung bearbeitet. */
   let bearbeitet = 0;
+  /** Verlangte Kennungen, die es in den Fahrplandaten gibt. */
+  const gesehen = new Set<string>();
 
+  // Gesamtvorlagen brauchen die Stämme aller befahrenen Linien; ohne sie genügt der Blick auf die gewählten.
+  const nurGewaehlteLinien = o.kennungen !== undefined && ![...o.kennungen].some((id) => /^(familie|strecke)\./.test(id));
   for (const linie of linien) {
     // Erst hier auswählen: Die Kürzel oben hängen von allen Linien ab.
     if (o.linien && !o.linien.has(linie.linie_id)) continue;
     const unternehmenSlug = slug(linie.unternehmen) || 'unbekannt';
-    const routen = routenVon.all(linie.linie_id) as { route_id: string; route_type: number }[];
+    // Nur gewählte Linienvorlagen: Die Laufwege der übrigen Linien braucht es dann nicht.
+    if (nurGewaehlteLinien && !o.kennungen!.has(`${stammDer.get(linie.linie_id)}-h`) && !o.kennungen!.has(`${stammDer.get(linie.linie_id)}-r`)) continue;
     const wege = wegeVon.all(linie.linie_id) as { laufweg_id: number; direction_id: number; bahnhoefe: string; fahrten: number; lange_halte: string | null; fahrgast: string | null; steige: string | null }[];
     // Fernverkehr: Zwei Minuten Halt sind dort die Regel und noch kein Grund für eine Ankunfts- und Abfahrtszeile.
-    const laenger = linie.verkehrsmittel === 'fernverkehr' && mitAufenthalt ? zaehleLangeHalte(db, linie.linie_id, REGELHALT_FERNVERKEHR) : null;
     const stamm = stammDer.get(linie.linie_id)!;
     if (wege.length > 0) stammVon.set(linie.linie_id, stamm);
     const richtungen = [...new Set(wege.map((w) => w.direction_id))].sort();
     const idVon = (richtung: number) => `${stamm}-${richtung === 0 ? 'h' : 'r'}`;
+    if (o.kennungen && !richtungen.some((r) => o.kennungen!.has(idVon(r)))) continue;
+    const routen = routenVon.all(linie.linie_id) as { route_id: string; route_type: number }[];
+    const laenger = linie.verkehrsmittel === 'fernverkehr' && mitAufenthalt ? zaehleLangeHalte(db, linie.linie_id, REGELHALT_FERNVERKEHR) : null;
 
     for (const richtung of richtungen) {
       const wegeDerRichtung: LaufwegDaten[] = wege
@@ -315,10 +358,12 @@ export function erzeugeVorlagen(
       const folge = vereinigeLaufwege(wegeDerRichtung);
       if (folge.length < 2) continue;
       const id = idVon(richtung);
+      if (o.kennungen && !o.kennungen.has(id)) continue;
+      gesehen.add(id);
       const unterordner = join(ordner, unternehmenSlug);
       const pfad = join(unterordner, `${id}.json`);
-      // Bearbeitete Vorlagen bleiben auch mit force stehen.
-      if (existsSync(pfad) && (!o.force || istBearbeitet(pfad))) {
+      // Bearbeitete Vorlagen bleiben auch mit force stehen, wenn nicht ausdrücklich anders verlangt.
+      if (existsSync(pfad) && (!o.force || (!o.auchBearbeitete && istBearbeitet(pfad)))) {
         uebersprungen++;
         if (o.force) bearbeitet++;
         continue;
@@ -360,7 +405,10 @@ export function erzeugeVorlagen(
       if (geschrieben % 5000 === 0) o.fortschritt?.(`  ${geschrieben} Vorlagen geschrieben`);
     }
   }
-  if (o.nurLinien || o.linien) return { geschrieben, uebersprungen, bearbeitet };
-  const gesamt = erzeugeGesamtvorlagen(db, ordner, o, stammVon);
-  return { geschrieben: geschrieben + gesamt.geschrieben, uebersprungen: uebersprungen + gesamt.uebersprungen, bearbeitet: bearbeitet + gesamt.bearbeitet };
+  const fehlend = () => (o.kennungen ? { fehlend: [...o.kennungen].filter((id) => !gesehen.has(id)) } : {});
+  // Mit Kennungen entstehen Gesamtvorlagen nur, wenn welche verlangt sind: Sie zu berechnen dauert.
+  const gesamtVerlangt = o.kennungen ? [...o.kennungen].some((id) => !gesehen.has(id) && /^(familie|strecke)\./.test(id)) : !o.nurLinien;
+  if (o.linien || !gesamtVerlangt) return { geschrieben, uebersprungen, bearbeitet, ...fehlend() };
+  const gesamt = erzeugeGesamtvorlagen(db, ordner, { ...o, gesehen }, stammVon);
+  return { geschrieben: geschrieben + gesamt.geschrieben, uebersprungen: uebersprungen + gesamt.uebersprungen, bearbeitet: bearbeitet + gesamt.bearbeitet, ...fehlend() };
 }

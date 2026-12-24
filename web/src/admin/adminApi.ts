@@ -1,4 +1,4 @@
-import type { AdminDaten, EigeneLinienfarbe, Quellenangaben, VerkehrsmittelErgebnis, VerkehrsmittelVorgabe, AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
+import type { AdminDaten, EigeneLinienfarbe, Quellenangaben, VerkehrsmittelErgebnis, VerkehrsmittelVorgabe, AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, ErzeugeAuftrag, ErzeugeErgebnis, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
 import { ApiFehler, hole, rufe } from '../api';
 
 const abmeldeHoerer = new Set<() => void>();
@@ -61,8 +61,13 @@ export function setzeErstNachFreigabe(erstNachFreigabe: GesamtArt[]): Promise<{ 
   return geschuetzt(hole<{ geaendert: number }>('/api/admin/vorlagen/einstellungen', senden({ erstNachFreigabe })));
 }
 
-export function erzeugeFehlende(): Promise<{ geschrieben: number; uebersprungen: number }> {
-  return geschuetzt(hole<{ geschrieben: number; uebersprungen: number }>('/api/admin/vorlagen/erzeugen', senden({})));
+/** Ohne Auftrag entstehen nur fehlende Vorlagen. */
+export function erzeugeVorlagen(auftrag: ErzeugeAuftrag = {}): Promise<ErzeugeErgebnis> {
+  return geschuetzt(hole<ErzeugeErgebnis>('/api/admin/vorlagen/erzeugen', senden(auftrag)));
+}
+
+export function loescheVorlagen(ids: string[]): Promise<{ geloescht: number }> {
+  return geschuetzt(hole<{ geloescht: number }>('/api/admin/vorlagen/loeschen', senden({ ids })));
 }
 
 export function ladeAdminVorlage(id: string): Promise<{ vorlage: unknown; stand: string }> {

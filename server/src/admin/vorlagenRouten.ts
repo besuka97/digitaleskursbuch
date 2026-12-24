@@ -1,12 +1,13 @@
+import { gzipSync } from 'node:zlib';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import type { GesamtArt } from '@kursbuch/shared';
+import type { ErzeugeAuftrag, GesamtArt } from '@kursbuch/shared';
 import { istGesamtArt } from '../vorlagen/sperrliste.js';
 import { VORLAGE_HOECHSTENS } from '../vorlagen/datei.js';
 import { StandVeraltet, VorlageFehlerhaft } from '../vorlagen/schreiben.js';
 import { SperrlisteFehlerhaft, UnbekannteVorlage } from '../vorlagen/verzeichnis.js';
 import type { AdminOptionen } from './routen.js';
 
-const HOECHSTENS_KENNUNGEN = 500;
+const HOECHSTENS_KENNUNGEN = 5000;
 
 function kennungen(koerper: unknown): string[] | null {
   const ids = (koerper as { ids?: unknown } | null | undefined)?.ids;
@@ -29,8 +30,21 @@ function lehneAb(antwort: FastifyReply, fehler: unknown) {
 }
 
 /** Routen unter /api/admin/vorlagen; der umgebende Bereich prüft Sitzung und Herkunft. */
-export function vorlagenRouten(admin: FastifyInstance, o: Pick<AdminOptionen, 'verzeichnis' | 'erzeuge' | 'melde'>): void {
-  admin.get('/vorlagen', async () => o.verzeichnis.baum());
+export function vorlagenRouten(admin: FastifyInstance, o: Pick<AdminOptionen, 'verzeichnis' | 'erzeuge' | 'erzeugbar' | 'melde'>): void {
+  // Der Baum ist groß (bei Zehntausenden Vorlagen über 10 MB): Er wird nur neu gebaut, wenn sich an den Vorlagen
+  // oder den Fahrplandaten etwas getan hat, und geht gepackt hinaus.
+  let gemerkt: { stand: number; erzeugbar: ReadonlySet<string> | undefined; json: string; gepackt: Buffer | null } | null = null;
+  admin.get('/vorlagen', async (anfrage, antwort) => {
+    const stand = o.verzeichnis.stand();
+    const erzeugbar = o.erzeugbar?.();
+    if (!gemerkt || gemerkt.stand !== stand || gemerkt.erzeugbar !== erzeugbar) {
+      gemerkt = { stand, erzeugbar, json: JSON.stringify(o.verzeichnis.baum(erzeugbar)), gepackt: null };
+    }
+    antwort.type('application/json; charset=utf-8').header('vary', 'accept-encoding');
+    if (!/\bgzip\b/.test(String(anfrage.headers['accept-encoding'] ?? ''))) return antwort.send(gemerkt.json);
+    gemerkt.gepackt ??= gzipSync(gemerkt.json, { level: 4 });
+    return antwort.header('content-encoding', 'gzip').send(gemerkt.gepackt);
+  });
 
   for (const [aktion, ausgeblendet] of [['ausblenden', true], ['einblenden', false]] as const) {
     admin.post(`/vorlagen/${aktion}`, async (anfrage, antwort) => {
@@ -59,10 +73,29 @@ export function vorlagenRouten(admin: FastifyInstance, o: Pick<AdminOptionen, 'v
     }
   });
 
-  admin.post('/vorlagen/erzeugen', async () => {
-    const ergebnis = o.erzeuge();
-    o.melde(`Vorlagen erzeugt: ${ergebnis.geschrieben}`);
+  admin.post('/vorlagen/erzeugen', async (anfrage, antwort) => {
+    const k = (anfrage.body ?? {}) as Record<string, unknown>;
+    const auftrag: ErzeugeAuftrag = { ueberschreiben: k.ueberschreiben === true, auchBearbeitete: k.auchBearbeitete === true, gesamt: k.gesamt === true };
+    if (k.ids !== undefined) {
+      const ids = kennungen(k);
+      if (!ids) return antwort.code(400).send({ meldung: `Bitte 1 bis ${HOECHSTENS_KENNUNGEN} Vorlagen angeben.` });
+      auftrag.ids = ids;
+    }
+    const ergebnis = o.erzeuge(auftrag);
+    o.melde(`Vorlagen erzeugt: ${ergebnis.geschrieben}${auftrag.ueberschreiben ? ' (überschrieben)' : ''}`);
     return ergebnis;
+  });
+
+  admin.post('/vorlagen/loeschen', async (anfrage, antwort) => {
+    const ids = kennungen(anfrage.body);
+    if (!ids) return antwort.code(400).send({ meldung: `Bitte 1 bis ${HOECHSTENS_KENNUNGEN} Vorlagen angeben.` });
+    try {
+      const geloescht = o.verzeichnis.loesche(ids);
+      o.melde(`Vorlagen gelöscht: ${geloescht}`);
+      return { geloescht };
+    } catch (fehler) {
+      return lehneAb(antwort, fehler);
+    }
   });
 
   // Etwas Luft über der Grenze der Vorlage für den Umschlag der Anfrage.

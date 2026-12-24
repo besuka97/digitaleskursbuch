@@ -6,7 +6,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { linienImBaum, type AdminVorlagenBaum, type AdminVorlagenLinie, type VerkehrsmittelId } from '../../../shared/src/index';
 import { landName } from '../land';
 import { ADMIN_TEST_PASSWORT, bereiteAdminAppVor, type AdminAppFabrik } from '../../../server/src/testdaten/adminApp';
-import { ladeBaum, meldeAn as meldeAnApi } from './adminApi';
+import { erzeugeVorlagen, ladeBaum, meldeAn as meldeAnApi } from './adminApi';
 import { meldeAn, oeffne, verbinde } from './testhilfe';
 
 /** Je Test eine eigene Ablage: Die Tests ändern Vorlagen und Sperrliste. */
@@ -182,4 +182,66 @@ test('Strecken erst nach Freigabe: die Zeile ist weg, bis sie eingeblendet wird'
   await waitFor(() => expect(ausgeblendet(zeile())).toBe(false));
   expect((await fetch('/api/tabelle/strecke-test')).status).toBe(200);
   expect(kaestchen().checked).toBe(true);
+});
+
+const dateiPfad = (id: string) =>
+  join(fabrik.vorlagenOrdner, readdirSync(fabrik.vorlagenOrdner, { recursive: true, encoding: 'utf8' }).find((d) => basename(d) === `${id}.json`) ?? `fehlt/${id}.json`);
+const titelInDatei = (id: string) => (JSON.parse(readFileSync(dateiPfad(id), 'utf8')) as { timetable: { title: string } }).timetable.title;
+const leiste = () => within(screen.getByRole('region', { name: 'Auswahl' }));
+const rueckfrage = () => within(screen.getByRole('alertdialog'));
+
+test('gewählte Vorlagen löschen: erst nach der Rückfrage, dann sind Zeile, Datei und Tabelle weg', async () => {
+  const ziel = eineLinie(await richteHer(ladeBaum));
+  const ids = ziel.linie.vorlagen[0]!.ids;
+  const nutzer = await oeffneVorlagen();
+  const zeile = zeilenVon(await klappeAuf(nutzer, ziel))[0]!;
+  expect(screen.queryByRole('region', { name: 'Auswahl' })).toBeNull();
+
+  await nutzer.click(within(zeile).getByRole('checkbox'));
+  await nutzer.click(leiste().getByRole('button', { name: /^Löschen/ }));
+  // Abbrechen lässt alles stehen.
+  await nutzer.click(rueckfrage().getByRole('button', { name: 'Abbrechen' }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  for (const id of ids) expect(existsSync(dateiPfad(id))).toBe(true);
+
+  await nutzer.click(leiste().getByRole('button', { name: /^Löschen/ }));
+  await nutzer.click(rueckfrage().getByRole('button', { name: /^Ja/ }));
+
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Auswahl' })).toBeNull());
+  for (const id of ids) {
+    expect(existsSync(dateiPfad(id))).toBe(false);
+    expect((await fetch(`/api/tabelle/${id}`)).status).toBe(404);
+  }
+  expect(linienImBaum(await ladeBaum()).flatMap((l) => l.vorlagen).some((z) => z.ids.includes(ids[0]!))).toBe(false);
+});
+
+test('neu erzeugen aus der Auswahl: bearbeitete bleiben stehen, bis man ihr Überschreiben verlangt', async () => {
+  const ziel = eineLinie(await richteHer(ladeBaum));
+  const [id] = ziel.linie.vorlagen[0]!.ids as [string];
+  const urspruenglich = titelInDatei(id);
+  // In der Verwaltung bearbeitet: anderer Titel und das Merkmal dazu.
+  const datei = JSON.parse(readFileSync(dateiPfad(id), 'utf8')) as { timetable: { title: string }; kursbuch: Record<string, unknown> };
+  datei.timetable.title = 'von Hand';
+  datei.kursbuch.bearbeitet = true;
+  writeFileSync(dateiPfad(id), JSON.stringify(datei));
+  await erzeugeVorlagen(); // liest neu ein
+
+  const nutzer = await oeffneVorlagen();
+  // Der Filter zeigt nur die bearbeitete; das Kästchen des Landes wählt damit genau sie.
+  await nutzer.click(screen.getByRole('checkbox', { name: 'nur bearbeitete' }));
+  expect(knoten()).toHaveLength(1);
+  await nutzer.click(screen.getByRole('checkbox', { name: new RegExp(`^${literal(landName(ziel.land))}: alle`) }));
+
+  await nutzer.click(leiste().getByRole('button', { name: /^Neu erzeugen/ }));
+  await nutzer.click(rueckfrage().getByRole('button', { name: /^Ja/ }));
+  await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/bearbeitete belassen/));
+  expect(titelInDatei(id)).toBe('von Hand');
+
+  await nutzer.click(leiste().getByRole('button', { name: /^Neu erzeugen/ }));
+  await nutzer.click(rueckfrage().getByRole('checkbox', { name: /bearbeitete/ }));
+  await nutzer.click(rueckfrage().getByRole('button', { name: /^Ja/ }));
+  await waitFor(() => expect(titelInDatei(id)).toBe(urspruenglich));
+  // Nichts ist mehr bearbeitet: Der Filter zeigt keine Linie mehr.
+  await waitFor(() => expect(knoten()).toHaveLength(0));
 });
