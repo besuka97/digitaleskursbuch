@@ -12,7 +12,7 @@ services:
     environment:
       # Feeds für den ersten Start; wird nur genutzt, solange noch keine Fahrplandaten in ./data liegen.
       # Mehrere Feeds durch Leerzeichen getrennt, je wahlweise als kennung=adresse; aufbereitete Feeds gibt
-      # es bei Transitous unter https://api.transitous.org/gtfs/ (siehe README, „Feeds“).
+      # es bei Transitous unter https://api.transitous.org/gtfs/ (siehe docs/betrieb.md, „Feeds“).
       # Leer = nichts importieren; dann braucht der Start ADMIN_PASSWORT oder vorhandene Daten.
       GTFS_URL: ${GTFS_URL:-}
       # Feiertage: DE (nur bundeseinheitliche) oder ein Bundesland, z. B. BW

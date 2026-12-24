@@ -24,6 +24,11 @@
   font-size: 1.25rem;
 }
 
+/* Steht gleich neben der Marke; die Navigation rückt an den rechten Rand. */
+.oeffentlich {
+  margin-right: auto;
+}
+
 .navigation,
 .navigation ul {
   display: flex;

@@ -12,7 +12,28 @@ export interface Seitenangaben {
   beschreibung: string;
   /** false: nicht in Suchmaschinen (Verwaltung, eigene Tabellen, Unbekanntes). */
   index: boolean;
+  /** false: Die Adresse gibt es nicht. Die Oberfläche sagt das selbst; der Server antwortet dazu mit 404. */
+  vorhanden: boolean;
+  /** Abfrageteil, der die Seite ausmacht (Station der Abfahrtstafel); alles Übrige wählt nur die Ansicht. */
+  abfrage?: string;
 }
+
+/** Was die Vorschau einer Abfahrtstafel nennt. */
+export interface StationsAngaben {
+  name: string;
+  /** Namen der Linien, die hier halten, in der Ordnung des Kursbuchs. */
+  linien: string[];
+}
+
+export interface Seitenumfeld {
+  /** Abfrageteil der Adresse. */
+  abfrage?: URLSearchParams;
+  /** Station zu Bahnhofskennungen; null: unbekannt. Ohne die Auskunft bleibt die Abfahrtstafel bei allgemeinen Angaben. */
+  station?: (bahnhoefe: string[]) => StationsAngaben | null;
+}
+
+/** So viele Linien nennt die Vorschau einer Abfahrtstafel beim Namen. */
+const LINIEN_IN_VORSCHAU = 12;
 
 export const SEITENNAME = 'Digitales Kursbuch';
 const BESCHREIBUNG =
@@ -39,33 +60,52 @@ function teil(text: string): string {
 }
 
 /** Titel und Beschreibung zu einem Pfad der Oberfläche (ohne Abfrageteil). */
-export function seitenAngaben(pfad: string, verzeichnis: Pick<VorlagenVerzeichnis, 'eintrag'>): Seitenangaben {
-  const start: Seitenangaben = { titel: `${SEITENNAME} – Fahrpläne als Tabelle`, beschreibung: BESCHREIBUNG, index: true };
+export function seitenAngaben(pfad: string, verzeichnis: Pick<VorlagenVerzeichnis, 'eintrag'>, umfeld: Seitenumfeld = {}): Seitenangaben {
+  const start: Seitenangaben = { titel: `${SEITENNAME} – Fahrpläne als Tabelle`, beschreibung: BESCHREIBUNG, index: true, vorhanden: true };
+  const unbekannt: Seitenangaben = { ...start, titel: SEITENNAME, index: false, vorhanden: false };
   // Die Landwahl ändert den Ausschnitt, nicht die Art der Seite.
   const teile = pfad.replace(/^\/l\/[a-z]{2,4}(?=\/|$)/, '').split('/').filter(Boolean).map(teil);
   const [art, wert] = teile;
   if (art === undefined) return start;
   if (art === 'tabelle' && wert) {
     const e = verzeichnis.eintrag(wert);
-    if (!e) return { ...start, titel: SEITENNAME, index: false };
+    if (!e) return unbekannt;
     if (e.art !== 'linie') {
-      return { titel: `Gesamtfahrplan ${e.titel} – ${SEITENNAME}`, beschreibung: `Alle Linien auf der Strecke ${e.titel} in einer Fahrplantabelle.`, index: true };
+      return { ...start, titel: `Gesamtfahrplan ${e.titel} – ${SEITENNAME}`, beschreibung: `Alle Linien auf der Strecke ${e.titel} in einer Fahrplantabelle.` };
     }
     return {
+      ...start,
       titel: `${e.linienName} ${e.titel} – Fahrplan – ${SEITENNAME}`,
       beschreibung: `Fahrplan der Linie ${e.linienName}${e.unternehmen ? ` (${e.unternehmen})` : ''}: ${e.titel}. Alle Fahrten als Kursbuchtabelle, fortlaufend oder nach Verkehrstagen.`,
-      index: true,
+    };
+  }
+  if (art === 'tafel') {
+    const halte = (umfeld.abfrage?.get('halte') ?? '').split(',').filter((h) => h !== '');
+    if (!umfeld.station) return { ...start, titel: `Abfahrtstafel – ${SEITENNAME}`, beschreibung: 'Abfahrten und Ankünfte einer Station, als Liste oder als Belegung der Steige.', index: false };
+    const station = umfeld.station(halte);
+    if (!station) return unbekannt;
+    // Das Datum gehört zum geteilten Link, nicht zur Seite: Suchmaschinen kennen je Station eine Adresse.
+    const datum = /^(\d{4})-(\d{2})-(\d{2})$/.exec(umfeld.abfrage?.get('datum') ?? '');
+    const genannt = station.linien.slice(0, LINIEN_IN_VORSCHAU).join(', ');
+    const linien = station.linien.length === 0 ? '' : `: ${station.linien.length === 1 ? 'Linie' : 'Linien'} ${genannt}${station.linien.length > LINIEN_IN_VORSCHAU ? ' und weitere' : ''}`;
+    return {
+      ...start,
+      titel: `Abfahrten ${station.name}${datum ? ` am ${Number(datum[3])}.${Number(datum[2])}.${datum[1]}` : ''} – ${SEITENNAME}`,
+      beschreibung: `Abfahrten und Ankünfte in ${station.name}${linien}. Nach Zeit oder Richtung geordnet, auch als Belegung der Steige im Bild.`,
+      abfrage: `halte=${encodeURIComponent(halte.join(','))}`,
     };
   }
   if (art === 'v' && wert) {
     const vm = VERKEHRSMITTEL.find((v) => v.id === wert);
-    if (vm) return { titel: `${vm.name} – Linien und Fahrpläne – ${SEITENNAME}`, beschreibung: `Alle Linien im Bereich ${vm.name} mit ihren Fahrplantabellen.`, index: true };
+    return vm ? { ...start, titel: `${vm.name} – Linien und Fahrpläne – ${SEITENNAME}`, beschreibung: `Alle Linien im Bereich ${vm.name} mit ihren Fahrplantabellen.` } : unbekannt;
   }
-  if (art === 'u' && wert) return { titel: `${wert} – Linien und Fahrpläne – ${SEITENNAME}`, beschreibung: `Alle Linien von ${wert} mit ihren Fahrplantabellen.`, index: true };
-  if (art === 'gesamt') return { titel: `Mehrere Linien in einer Tabelle – ${SEITENNAME}`, beschreibung: 'Gesamtfahrpläne: Linienfamilien und Strecken mit allen Linien in einer Tabelle.', index: true };
-  if (art === 'lizenzen') return { titel: `Datenquellen und Lizenzen – ${SEITENNAME}`, beschreibung: 'Woher die Fahrplandaten stammen und unter welchen Lizenzen sie stehen.', index: true };
-  if (art === 'impressum') return { titel: `Impressum und Datenschutz – ${SEITENNAME}`, beschreibung: 'Betreiber der Seite und Umgang mit Daten: keine Konten, keine Cookies für Besucher, eigene Tabellen nur im Browser.', index: true };
-  return { ...start, titel: SEITENNAME, index: false };
+  if (art === 'u' && wert) return { ...start, titel: `${wert} – Linien und Fahrpläne – ${SEITENNAME}`, beschreibung: `Alle Linien von ${wert} mit ihren Fahrplantabellen.` };
+  if (art === 'gesamt') return { ...start, titel: `Mehrere Linien in einer Tabelle – ${SEITENNAME}`, beschreibung: 'Gesamtfahrpläne: Linienfamilien und Strecken mit allen Linien in einer Tabelle.' };
+  if (art === 'lizenzen') return { ...start, titel: `Datenquellen und Lizenzen – ${SEITENNAME}`, beschreibung: 'Woher die Fahrplandaten stammen und unter welchen Lizenzen sie stehen.' };
+  if (art === 'impressum') return { ...start, titel: `Impressum und Datenschutz – ${SEITENNAME}`, beschreibung: 'Betreiber der Seite und Umgang mit Daten: keine Konten, keine Cookies für Besucher, eigene Tabellen nur im Browser.' };
+  // Verwaltung und eigene Tabellen gibt es, aber nicht für Suchmaschinen.
+  if (art === 'admin' || art === 'eigene') return { ...start, titel: SEITENNAME, index: false };
+  return unbekannt;
 }
 
 function maskiere(text: string): string {

@@ -140,3 +140,15 @@ test('Belegung: je Fahrt ein Balken in der Spur ihres Steigs, eine Wende als zwe
   await screen.findByRole('dialog');
   expect(abrufe.some((a) => a.startsWith('/api/fahrt') && a.includes('nord1'))).toBe(true);
 });
+
+test('liefert der Server Unbrauchbares, steht statt einer leeren Seite ein Hinweis mit Weg zurück; die nächste Seite geht wieder', async () => {
+  // Eine Tafel ohne Fahrten und Steige: Die Seite scheitert beim Zeichnen.
+  geliefert = { name: 'Kaputt' } as Abfahrtstafel;
+  const still = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const nutzer = userEvent.setup();
+  oeffne();
+  await screen.findByRole('button', { name: 'Seite neu laden' });
+  await nutzer.click(screen.getByRole('link', { name: 'Zur Startseite' }));
+  await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Seite neu laden' })).toBeNull());
+  still.mockRestore();
+});

@@ -1,4 +1,4 @@
-import type { Abfahrtstafel, LinienSignet, TafelFahrt, VerkehrsmittelId } from '@kursbuch/shared';
+import { VERKEHRSMITTEL, type Abfahrtstafel, type LinienSignet, type TafelFahrt, type VerkehrsmittelId } from '@kursbuch/shared';
 import type { Db } from '../gtfs/db.js';
 import { tagIndex } from '../kalender/datum.js';
 
@@ -253,6 +253,28 @@ export function grosseRichtungen(laeufe: Lauf[], gewicht?: Gewicht): { jeLauf: n
   const jeLauf = laeufe.map(() => -1);
   sortiert.forEach(([, mitglieder], nr) => mitglieder.forEach((i) => (jeLauf[i] = nr)));
   return { jeLauf, namen: sortiert.map(([name]) => name) };
+}
+
+/**
+ * Name einer Station und die Linien, die dort halten – für Titel und Vorschau ihrer Abfahrtstafel. Mehrere
+ * Kennungen stehen für dieselbe Station in mehreren Feeds; ist eine unbekannt, gibt es die Station nicht.
+ */
+export function stationsAuskunft(db: Db): (bahnhoefe: string[]) => { name: string; linien: string[] } | null {
+  const sqlName = db.prepare('SELECT name FROM bahnhoefe WHERE bahnhof_id = ?');
+  const sqlLinien = db.prepare('SELECT l.name, l.verkehrsmittel FROM linie_bahnhof lb JOIN linien l ON l.linie_id = lb.linie_id WHERE lb.bahnhof_id = ?');
+  const rang = new Map<string, number>(VERKEHRSMITTEL.map((v, i) => [v.id, i]));
+  return (bahnhoefe) => {
+    const namen = bahnhoefe.map((id) => (sqlName.get(id) as { name: string } | undefined)?.name);
+    if (namen.length === 0 || namen.some((n) => !n)) return null;
+    const linien = new Map<string, number>();
+    for (const id of bahnhoefe) {
+      for (const l of sqlLinien.all(id) as { name: string; verkehrsmittel: string }[]) {
+        if (l.name) linien.set(l.name, Math.min(linien.get(l.name) ?? Infinity, rang.get(l.verkehrsmittel) ?? VERKEHRSMITTEL.length));
+      }
+    }
+    const geordnet = [...linien].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0], 'de', { numeric: true })).map(([name]) => name);
+    return { name: namen[0]!, linien: geordnet };
+  };
 }
 
 /** Eine Fahrt, die hier in einem Umlauf beginnt oder endet. `ort`: der Steig, ohne Steigangabe der Halt. */

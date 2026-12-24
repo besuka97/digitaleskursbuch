@@ -1,4 +1,4 @@
-import { erstelleTafel } from '../tafel/tafel.js';
+import { erstelleTafel, stationsAuskunft } from '../tafel/tafel.js';
 import { existsSync } from 'node:fs';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
@@ -44,6 +44,12 @@ export const FAHRTENGRENZE_VORGABE = 120_000;
 const SEITEN_GROESSE_VORGABE = 60;
 
 /**
+ * Fertige Abfahrtstafeln bleiben als JSON-Text liegen, bis zusammen so viele Zeichen erreicht sind; dann gehen die
+ * am längsten nicht gefragten. Eine Tafel zu rechnen kostet bis zu Sekunden, und ein geteilter Link fragt sie oft.
+ */
+const TAFEL_SPEICHER_ZEICHEN = 32 * 1024 * 1024;
+
+/**
  * Der Parameter `land`: ein ISO-Kürzel, `ohne` für Linien ohne bekanntes Land (leerer Text), fehlend = alle
  * (undefined). Alles andere ist ungültig (null).
  */
@@ -73,6 +79,8 @@ export function baueApp(o: AppOptionen): FastifyInstance {
 
   app.addHook('onSend', async (anfrage, antwort) => {
     if (anfrage.url.startsWith('/api')) antwort.header('Cache-Control', anfrage.url.startsWith('/api/admin') ? 'no-store' : 'no-cache');
+    // Die Dateien unter /assets tragen ihren Inhalt im Namen: Sie dürfen beliebig lange im Browser liegen bleiben.
+    else if (anfrage.url.startsWith('/assets/') && antwort.statusCode === 200) antwort.header('Cache-Control', 'public, max-age=31536000, immutable');
   });
 
   // Doppelt angegebene Parameter liefert Fastify als Liste; alle Abfragen der API erwarten einfache Werte.
@@ -156,17 +164,33 @@ export function baueApp(o: AppOptionen): FastifyInstance {
   });
 
   // Abfahrtstafel einer Station: `halte` sind Bahnhofskennungen, durch Komma getrennt (dieselbe Station in mehreren Feeds).
-  const tafelJeDb = new WeakMap<Db, ReturnType<typeof erstelleTafel>>();
+  // Je Datenbank: Nach einem Import ist sie eine andere, und der Speicher beginnt leer.
+  const tafelJeDb = new WeakMap<Db, { rechne: ReturnType<typeof erstelleTafel>; fertig: Map<string, string>; zeichen: number }>();
   app.get<{ Querystring: { halte?: string; datum?: string } }>('/api/tafel', async (anfrage, antwort) => {
     const halte = (anfrage.query.halte ?? '').split(',').filter((h) => h !== '').slice(0, 12);
     const datum = anfrage.query.datum ?? '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(datum) || Number.isNaN(Date.parse(datum))) return antwort.code(400).send({ meldung: 'Ungültiges Datum.' });
     const d = db();
     let tafel = tafelJeDb.get(d);
-    if (!tafel) tafelJeDb.set(d, (tafel = erstelleTafel({ db: d, feedVon: meta().von, signet: o.verzeichnis.signet })));
-    const ergebnis = tafel(halte, datum);
-    if (!ergebnis) return antwort.code(404).send({ meldung: 'Diese Station gibt es nicht.' });
-    return ergebnis;
+    if (!tafel) tafelJeDb.set(d, (tafel = { rechne: erstelleTafel({ db: d, feedVon: meta().von, signet: o.verzeichnis.signet }), fertig: new Map(), zeichen: 0 }));
+    const schluessel = `${halte.join(',')}|${datum}`;
+    let text = tafel.fertig.get(schluessel);
+    if (text === undefined) {
+      const ergebnis = tafel.rechne(halte, datum);
+      if (!ergebnis) return antwort.code(404).send({ meldung: 'Diese Station gibt es nicht.' });
+      text = JSON.stringify(ergebnis);
+      tafel.zeichen += text.length;
+    } else {
+      // Wieder ans Ende: Die Map hält die Reihenfolge der letzten Nutzung.
+      tafel.fertig.delete(schluessel);
+    }
+    tafel.fertig.set(schluessel, text);
+    for (const [alt, inhalt] of tafel.fertig) {
+      if (tafel.zeichen <= TAFEL_SPEICHER_ZEICHEN || alt === schluessel) break;
+      tafel.fertig.delete(alt);
+      tafel.zeichen -= inhalt.length;
+    }
+    return antwort.type('application/json; charset=utf-8').send(text);
   });
 
   app.get<{ Querystring: { id?: string } }>('/api/fahrt', async (anfrage, antwort) => {
@@ -197,14 +221,28 @@ export function baueApp(o: AppOptionen): FastifyInstance {
     );
   }
   const index = mitWeb ? indexLeser(o.webOrdner!) : null;
+  const stationJeDb = new WeakMap<Db, ReturnType<typeof stationsAuskunft>>();
+  const station = (bahnhoefe: string[]) => {
+    const d = db();
+    let auskunft = stationJeDb.get(d);
+    if (!auskunft) stationJeDb.set(d, (auskunft = stationsAuskunft(d)));
+    return auskunft(bahnhoefe.slice(0, 12));
+  };
   app.setNotFoundHandler((anfrage, antwort) => {
-    if (anfrage.url.startsWith('/api') || !index || anfrage.method !== 'GET') {
+    // Auch HEAD: So fragen Verfügbarkeitsprüfer und manche Link-Vorschauen, ehe sie die Seite holen.
+    if (anfrage.url.startsWith('/api') || !index || (anfrage.method !== 'GET' && anfrage.method !== 'HEAD')) {
       return antwort.code(404).send({ meldung: 'Nicht gefunden.' });
     }
     // Die Oberfläche übernimmt jeden Pfad; Titel, Beschreibung und Vorschau setzt der Server schon ins HTML.
-    const pfad = anfrage.url.split('?')[0]!;
-    const html = fuelleSeite(index(), seitenAngaben(pfad, o.verzeichnis), adresseVon(anfrage, pfad));
-    return antwort.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(html);
+    // Was es nicht gibt, sagt sie selbst – der Status dazu ist 404, damit es keine Suchmaschine für eine Seite hält.
+    const [pfad, abfrage = ''] = anfrage.url.split('?') as [string, string?];
+    const angaben = seitenAngaben(pfad, o.verzeichnis, { abfrage: new URLSearchParams(abfrage), station });
+    const html = fuelleSeite(index(), angaben, adresseVon(anfrage, angaben.abfrage ? `${pfad}?${angaben.abfrage}` : pfad));
+    return antwort
+      .code(angaben.vorhanden ? 200 : 404)
+      .type('text/html; charset=utf-8')
+      .header('cache-control', 'no-cache')
+      .send(html);
   });
 
   app.setErrorHandler((fehler, _anfrage, antwort) => {

@@ -360,3 +360,21 @@ test('selbst gewählte Signets stehen nach dem Speichern in gewählter Reihenfol
   expect(tabelle.signete).toHaveLength(eigene + 1);
   expect(tabelle.signete![0]!.name).toBe(neu);
 });
+
+test('Löschen entfernt die geöffnete Vorlage erst nach Rückfrage und führt zur Übersicht', async () => {
+  const nutzer = await oeffneEditor();
+  const vorhanden = async () => linienImBaum(await ladeBaum()).some((l) => l.vorlagen.some((v) => v.ids.includes(id)));
+  const frage = window.confirm;
+  try {
+    window.confirm = () => false;
+    await nutzer.click(screen.getByRole('button', { name: /^löschen$/i }));
+    expect(await vorhanden()).toBe(true);
+
+    window.confirm = () => true;
+    await nutzer.click(screen.getByRole('button', { name: /^löschen$/i }));
+    await waitFor(async () => expect(await vorhanden()).toBe(false), lang);
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: /titel/i })).toBeNull(), lang);
+  } finally {
+    window.confirm = frage;
+  }
+});

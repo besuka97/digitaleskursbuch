@@ -10,6 +10,7 @@
     "test": "vitest run",
     "typecheck": "npm run build -w shared && npm run typecheck -w server && npm run typecheck -w web",
     "import": "tsx server/src/cli/import.ts",
+    "import:starten": "tsx --env-file-if-exists=.env server/src/cli/importStarten.ts",
     "ableitungen": "tsx server/src/cli/ableitungen.ts",
     "ortsnamen": "tsx server/src/cli/ortsnamen.ts",
     "linienfarben": "tsx server/src/cli/linienfarben.ts",

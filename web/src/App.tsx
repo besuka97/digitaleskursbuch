@@ -1,12 +1,13 @@
 import { Tafel } from './seiten/Tafel';
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useLocation } from 'react-router';
 import { Start } from './seiten/Start';
 import { Linien } from './seiten/Linien';
 import { Gesamt } from './seiten/Gesamt';
 import { Impressum } from './seiten/Impressum';
 import { Lizenzen } from './seiten/Lizenzen';
 import { TabelleSeite } from './seiten/TabelleSeite';
+import { Fehlergrenze } from './komponenten/Fehlergrenze';
 import { Hinweis } from './komponenten/Hinweis';
 import { Kopf } from './komponenten/Kopf';
 import { Reiseplan } from './komponenten/Reiseplan';
@@ -19,9 +20,11 @@ const EigeneBereich = lazy(() => import('./eigene/EigeneBereich'));
 
 export function App() {
   useScrollMerker();
+  const { pathname } = useLocation();
   return (
     <>
     <Reiseplan />
+    <Fehlergrenze ort={pathname}>
     <Routes>
       <Route path="/" element={<Start />} />
       <Route path="/v/:verkehrsmittel" element={<Linien />} />
@@ -61,6 +64,7 @@ export function App() {
         }
       />
     </Routes>
+    </Fehlergrenze>
     </>
   );
 }

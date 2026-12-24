@@ -27,6 +27,17 @@ test('eine Tabelle nennt Linie und Strecke in Titel und Vorschau; Verwaltung, ei
   expect(html('/l/de/v/sbahn')).toContain('<title>S-Bahn – Linien und Fahrpläne – Digitales Kursbuch</title>');
 });
 
+test('Abfahrtstafel: Die Vorschau nennt Station, Datum und Linien; die Adresse für Suchmaschinen trägt nur die Station', () => {
+  const station = (ids: string[]) => (ids.join() === 'K,K2' ? { name: 'Knoten', linien: Array.from({ length: 14 }, (_, i) => `S${i + 1}`) } : null);
+  const fuer = (abfrage: string) => seitenAngaben('/tafel', verzeichnis, { abfrage: new URLSearchParams(abfrage), station });
+  const a = fuer('halte=K,K2&datum=2026-12-22&ansicht=belegung&ohne=2&ohne=B');
+  expect(a.titel).toBe('Abfahrten Knoten am 22.12.2026 – Digitales Kursbuch');
+  expect(a.beschreibung).toContain('Linien S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12 und weitere.');
+  expect([a.vorhanden, a.index, a.abfrage]).toEqual([true, true, 'halte=K%2CK2']);
+  expect(fuer('halte=gibt-es-nicht').vorhanden).toBe(false);
+  expect(fuer('').vorhanden).toBe(false);
+});
+
 test('der Server liefert jede Seite der Oberfläche mit ihren Angaben aus, auch die Startseite; das Impressum kommt aus der Hinterlegung', async () => {
   const web = mkdtempSync(join(tmpdir(), 'kursbuch-web-'));
   writeFileSync(join(web, 'index.html'), INDEX);
@@ -35,14 +46,20 @@ test('der Server liefert jede Seite der Oberfläche mit ihren Angaben aus, auch 
   const kopf = { host: 'beispiel.test' };
   expect((await app.inject({ url: '/', headers: kopf })).body).toContain('<meta property="og:url" content="http://beispiel.test/" />');
   expect((await app.inject({ url: '/tabelle/s1-h?tage=sa', headers: kopf })).body).toContain('<link rel="canonical" href="http://beispiel.test/tabelle/s1-h" />');
+  // Was es nicht gibt, zeigt die Oberfläche selbst – mit Status 404; HEAD antwortet wie GET.
+  expect((await app.inject({ url: '/gibt-es-nicht', headers: kopf })).statusCode).toBe(404);
+  expect((await app.inject({ url: '/favicon.ico', headers: kopf })).statusCode).toBe(404);
+  expect((await app.inject({ url: '/tabelle/gibt-es-nicht', headers: kopf })).statusCode).toBe(404);
+  expect((await app.inject({ url: '/admin/vorlagen', headers: kopf })).statusCode).toBe(200);
+  expect((await app.inject({ method: 'HEAD', url: '/tabelle/s1-h', headers: kopf })).statusCode).toBe(200);
   // Seiten der Oberfläche führen Listen als wiederholte Parameter (abgewählte Steige der Abfahrtstafel); nur die API weist sie ab.
-  expect((await app.inject({ url: '/tafel?halte=x&ohne=2&ohne=B', headers: kopf })).statusCode).toBe(200);
+  expect((await app.inject({ url: '/tabelle/s1-h?ohne=2&ohne=B', headers: kopf })).statusCode).toBe(200);
   expect((await app.inject('/api/impressum?a=1&a=2')).statusCode).toBe(400);
   expect((await app.inject({ url: '/robots.txt', headers: kopf })).body).toContain('Sitemap: http://beispiel.test/sitemap.xml');
   expect((await app.inject({ url: '/sitemap.xml', headers: kopf })).body).toContain('<loc>http://beispiel.test/v/sbahn</loc>');
 
   expect((await app.inject('/api/impressum')).statusCode).toBe(404);
-  impressum = 'Erika Mustermann\nMusterweg 1';
+  impressum = 'Erika Mustermann\nMusterweg 1\nE-Mail: post@beispiel.test.';
   expect((await app.inject('/api/impressum')).json()).toEqual({ text: impressum });
   await app.close();
 });

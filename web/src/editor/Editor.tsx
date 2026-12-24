@@ -231,6 +231,20 @@ export default function Editor({ ablage, id, von = null }: Props) {
     }
   }
 
+  /** Löscht die geöffnete Vorlage nach Rückfrage und geht zur Übersicht; ungespeicherte Änderungen gehen mit. */
+  async function loesche() {
+    if (id === null || !ablage.loesche) return;
+    const folge = ablage.art === 'admin' ? 'Die Datei wird entfernt; die Tabelle verschwindet für Fahrgäste sofort.' : 'Die Tabelle liegt nur auf diesem Gerät und lässt sich nicht wiederherstellen.';
+    if (!window.confirm(`„${kopf(vorlage).titel || 'Ohne Titel'}“ löschen? ${folge}`)) return;
+    setFehler(null);
+    try {
+      await ablage.loesche(id);
+      navigiere(ablage.pfadListe);
+    } catch (f) {
+      setFehler(meldungVon(f));
+    }
+  }
+
   if (ladeFehler) {
     return (
       <>
@@ -292,6 +306,11 @@ export default function Editor({ ablage, id, von = null }: Props) {
               title="Den jetzigen Stand als neue Tabelle ablegen; diese hier bleibt unverändert."
             >
               Speichern unter …
+            </button>
+          )}
+          {id !== null && ablage.loesche && (
+            <button type="button" className={stil.knopf} disabled={speichert} onClick={loesche}>
+              Löschen
             </button>
           )}
         </span>

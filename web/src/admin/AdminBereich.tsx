@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { Navigate, NavLink, Route, Routes, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, NavLink, Route, Routes, useParams, useSearchParams } from 'react-router';
 import type { AdminSitzung } from '@kursbuch/shared';
 import { ApiFehler } from '../api';
 import { Hinweis } from '../komponenten/Hinweis';
@@ -51,6 +51,9 @@ function Kopfleiste({ children }: { children?: ReactNode }) {
     <header className={stil.kopf}>
       <div className={stil.kopfInnen}>
         <span className={stil.marke}>Verwaltung</span>
+        <Link to="/" className={stil.oeffentlich}>
+          Zur öffentlichen Startseite
+        </Link>
         {children}
       </div>
     </header>

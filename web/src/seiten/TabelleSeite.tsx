@@ -13,6 +13,7 @@ import { Hinweis } from '../komponenten/Hinweis';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
 import { Kopf } from '../komponenten/Kopf';
 import { Signete } from '../komponenten/Signete';
+import { FehlerMelden } from '../komponenten/FehlerMelden';
 import { KuerzelLegende } from '../komponenten/KuerzelLegende';
 import { Tagesauswahl } from '../komponenten/Tagesauswahl';
 import { useSeitentitel } from '../seitentitel';
@@ -902,6 +903,9 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
               )}
               {!bild && tabelle.fussnoten.length > 0 && <KuerzelLegende />}
               <p className={stil.regeln}>{regelText(tabelle)}</p>
+              <p className={stil.regeln}>
+                <FehlerMelden />
+              </p>
             </section>
           )}
           <button

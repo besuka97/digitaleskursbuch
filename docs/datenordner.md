@@ -161,6 +161,18 @@ zum Datenschutz, der zur Anwendung gehört. Die Datei liegt bewusst im
 Datenordner und nicht im Repository: Name und Anschrift gehören zum Betrieb
 einer Seite, nicht zum Programm.
 
+Die erste E-Mail-Adresse im Text ist zugleich die Adresse für „Fehler melden“
+an Tabellen und Abfahrtstafeln: Der Link öffnet eine E-Mail, in der die Seite
+schon steht. Die Adresse liest er erst beim Klick aus dem Impressum; sie steht
+sonst nirgends. Ohne Adresse im Text führt er zum Impressum, ohne Impressum
+fehlt er.
+
+Der Abschnitt zum Datenschutz steht im Programm
+(`web/src/seiten/Impressum.tsx`). Er beschreibt das Zugriffsprotokoll des
+Webservers im üblichen Format und eine Löschung nach 14 Tagen, die Vorgabe von
+Ubuntu für nginx. Wer anders protokolliert oder länger aufbewahrt, passt den
+Text dort an.
+
 ```
 Erika Mustermann
 Musterweg 1

@@ -1,116 +1,63 @@
 # Digitales Kursbuch
 
-Fahrplantabellen, erzeugt aus GTFS-Feeds und aus Vorlagen. Eine Vorlage legt
-fest, welche Halte als Zeilen erscheinen und welche Linien in die Tabelle
-gehören. Im Browser wählt man eine Linie und die Verkehrstage (Mo–Fr, Sa,
-So + Feiertag, ein Datum, einen Zeitraum, Tagesgruppen oder fortlaufend über
-die Tagesgrenze).
+**<https://digitales-kursbuch.de>**
+
+![Gesamttabelle Karlsruhe – Durlach – Turmberg / Berghausen mit Straßenbahn, S-Bahn und Bus, fortlaufend über die Tagesgrenze](docs/bilder/tabelle.png)
+
+Fahrpläne von Bahn, Bus und Tram als klassische Kursbuchtabelle: alle Fahrten
+einer Linie nebeneinander, die Halte untereinander. Die Tabellen entstehen aus
+GTFS-Feeds und aus Vorlagen. Eine Vorlage legt fest, welche Halte als Zeilen
+erscheinen und welche Linien in die Tabelle gehören; die Zeiten kommen bei
+jedem Aufruf aus den Fahrplandaten.
+
+Was die Seite kann:
+
+- **Tabellen** je Linie und Richtung, dazu Gesamttabellen für Linienfamilien
+  und Strecken. Verkehrstage nach Wahl: Mo–Fr, Sa, So + Feiertag, ein Datum,
+  ein Zeitraum, Tagesgruppen oder fortlaufend über die Tagesgrenze.
+- **Bildfahrplan** zu jeder Tabelle: jede Fahrt als Linie über Zeit und
+  Strecke, mit Gegenrichtung.
+- **Abfahrtstafel** je Station, als Liste nach Zeit oder Richtung oder als
+  Belegung der Steige im Bild.
+- **Zugdetails** zu jeder Fahrt und ein **Reiseplan**, der Einstieg und
+  Ausstieg über mehrere Tabellen sammelt.
+- **Eigene Tabellen:** Fahrgäste stellen Tabellen selbst zusammen; sie liegen
+  nur im eigenen Browser.
+- **Verwaltung** für Import, Vorlagen und Daten, mit einem Editor für die
+  Vorlagen.
+
+| Bildfahrplan | Belegung der Steige |
+|---|---|
+| ![Bildfahrplan derselben Strecke, jede Linie in ihrer Farbe](docs/bilder/bildfahrplan.png) | ![Belegung der Steige am Karlsruher Hauptbahnhof (Vorplatz)](docs/bilder/belegung.png) |
+
+Dieses Repository enthält das Programm: ein Server in TypeScript (Fastify,
+SQLite) und eine Oberfläche in React. Wer es selbst betreibt, braucht nur
+Node und einen GTFS-Feed.
 
 ## Starten
 
-Voraussetzung: Node 20.
+Voraussetzung: Node 20 oder neuer.
 
 ```bash
+git clone https://github.com/besuka97/digitaleskursbuch.git
+cd digitaleskursbuch
 npm install
-npm run import -- <URL, ZIP-Datei oder Ordner>
+npm run import -- https://api.transitous.org/gtfs/de_KVV.gtfs.zip   # Beispiel: Karlsruher Verkehrsverbund
 npm run vorlagen:erzeugen
 npm run build
 FEIERTAGE=BW npm start          # http://localhost:3000
 ```
 
+Statt der Adresse geht auch eine ZIP-Datei oder ein Ordner, auch mehrere Feeds
+hintereinander. [Transitous](https://transitous.org) legt aufbereitete Feeds
+unter <https://api.transitous.org/gtfs/> ab; es gilt die Lizenz der jeweiligen
+Quelle. Die Dateien nicht öfter abrufen als nötig.
+
+Mit Docker: `GTFS_URL=<Adresse des Feeds> docker compose up --build`
+([Einzelheiten](docs/betrieb.md#docker)).
+
 Entwicklung mit automatischem Neuladen: `npm run dev` (Oberfläche auf Port
 5173, Server auf 3000).
-
-Mit Docker:
-
-```bash
-mkdir -p data                   # sonst legt Docker den Ordner als root an
-GTFS_URL=<Adresse des Feeds> docker compose up --build
-```
-
-Der Container läuft mit der Benutzerkennung 1000 (sonst
-`UID=$(id -u) GID=$(id -g) docker compose up --build`). Beim ersten Start
-importiert er die Feeds aus `GTFS_URL` und erzeugt die Vorlagen; die Daten
-bleiben in `./data`. Ohne `GTFS_URL` startet er nur mit `ADMIN_PASSWORT`
-(Import in der Verwaltung) oder mit vorhandenen Daten. Der Port ist nur von
-diesem Rechner aus erreichbar (`PORT_FREIGABE`, siehe `docker-compose.yml`).
-
-## Verwaltung
-
-Mit `ADMIN_PASSWORT` gibt es unter `/admin` die Verwaltung. Eine Sitzung endet
-12 Stunden nach der letzten Anfrage, spätestens nach 7 Tagen und bei jedem
-Neustart.
-
-**Import (`/admin/import`).** Lädt alle Feeds der Liste neu und ersetzt die
-Fahrplandaten, im Hintergrund und ohne Neustart; bis zum Ende bleiben die
-bisherigen Daten in Betrieb. Quellen sind der Katalog von Transitous, eine
-http(s)-Adresse oder eine hochgeladene ZIP-Datei (bis 2 GiB). Mit
-`ADMIN_PASSWORT` startet der Server auch ohne Daten; der erste Feed kommt dann
-über diese Seite. Die Liste liegt in
-`data/feeds.json` ([Aufbau](docs/datenordner.md#feedsjson)).
-
-Bei mehreren Ländern gelten Startseite, Listen und Suche für das rechts oben
-gewählte Land.
-
-**Daten (`/admin/daten`).** Eigene Farbe je Linie (gilt vor Feed und
-Sammlung; im Vorlagenbaum führt „Farbe ändern“ dorthin), Vorgaben für falsch
-eingeordnete Verkehrsmittel und die Angaben der Seite „Datenquellen und
-Lizenzen“. Alles wirkt beim Speichern, ohne Import
-([Dateien](docs/datenordner.md)).
-
-**Vorlagen.** ✎ öffnet den Editor, „Neue Vorlage“ legt eine leere an. Links
-das Formular, rechts die Tabelle mit dem aktuellen Stand, auch vor dem
-Speichern.
-
-- Halte kommen über die Suche dazu, auch einzelne Steige, oder als Haltfolge
-  einer vorhandenen Tabelle. Derselbe Halt darf mehrmals stehen.
-- Je Zeile unter ⋮: Name in der Tabelle, die Halte der Zeile (auch mehrere
-  Bahnhöfe oder Steige) und der Grundsteig.
-- Je Linie im Filter: „nur wo schneller“ zeigt Fahrten nur in den Abschnitten,
-  in denen kein anderer Zug der Tabelle schneller ist, mit einstellbarer
-  Toleranz.
-- „Gegenrichtung erzeugen“, „JSON“ (kopieren, einfügen, sichern), Strg+Z.
-- Gespeicherte Vorlagen tragen `kursbuch.bearbeitet: true`; der Generator
-  überschreibt sie nicht.
-- Ausblenden wirkt immer samt Gegenrichtung. Familien und Strecken lassen sich
-  auf „erst nach Freigabe“ stellen.
-
-## Eigene Tabellen
-
-Nutzer können Tabellen selbst zusammenstellen: auf einer Tabelle „Bearbeiten“
-wählen oder unter `/eigene` neu beginnen. Der Editor ist derselbe wie in der
-Verwaltung.
-
-- Die Vorlagen liegen nur im Browser (`localStorage`); zum Sichern und
-  Weitergeben dient die JSON-Ansicht.
-- Der Server rechnet, speichert aber nichts. Eine eigene Tabelle darf
-  höchstens `EIGENE_TABELLEN_FAHRTEN` Fahrten ansehen und vier Sekunden
-  rechnen.
-- `EIGENE_TABELLEN=0` schaltet das ab.
-
-## Feeds
-
-```bash
-npm run import -- <URL, ZIP-Datei oder Ordner> [weitere Feeds]
-npm run import -- stadt=/pfad/stadt.zip land=/pfad/land.zip   # Kennungen selbst vergeben
-npm run vorlagen:erzeugen -- --force                          # überschreibt vorhandene Vorlagen
-npm run vorlagen:erzeugen -- --force --verkehrsmittel=fernverkehr   # nur die Linien eines Verkehrsmittels
-```
-
-Der Import schreibt in eine neue Datei und tauscht sie am Ende aus; danach den
-Server neu starten. Linienfamilien und Strecken entstehen nur mit `--gesamt`.
-Große Feeds brauchen mehr Speicher:
-`NODE_OPTIONS=--max-old-space-size=2048 npm run import -- …`. Im Container:
-`docker compose run --rm kursbuch node server/dist/cli/import.js /data/delfi.zip`.
-
-[Transitous](https://transitous.org) legt aufbereitete Feeds unter
-<https://api.transitous.org/gtfs/> ab (`de_DELFI.gtfs.zip`, `de_VBB.gtfs.zip`, …). Die Dateien sind aufeinander abgestimmt: Was eine
-genauere Quelle liefert, fehlt meist in der größeren. Es gilt die Lizenz der
-jeweiligen Quelle (<https://transitous.org/sources/>). Die Dateien nicht öfter
-abrufen als nötig.
-
-Was beim Laden mehrerer Feeds mit doppelten Fahrten und Linien geschieht, steht
-unter [Funktionsweise](docs/funktionsweise.md#mehrere-feeds).
 
 ## Einstellungen
 
@@ -130,24 +77,15 @@ unter [Funktionsweise](docs/funktionsweise.md#mehrere-feeds).
 | `WEB_DIR` | `web/dist` | Ordner der gebauten Oberfläche |
 
 `npm start`, `npm run dev` und Docker Compose lesen eine Datei `.env` im
-Projektordner, wenn es sie gibt.
+Projektordner, wenn es sie gibt; [`.env.example`](.env.example) ist eine Vorlage
+dafür.
 
 Feiertage zählen zu „So + Feiertag“. Im Fernverkehr gelten immer die
 bundeseinheitlichen.
 
-## HTTPS und Proxy
-
-Empfohlen, sonst geht das Passwort im Klartext über das Netz.
-Einen Proxy davorstellen und `PROXY_VERTRAUEN=1` setzen. Er muss `Host`
-weitergeben und `X-Forwarded-Proto` setzen:
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:3000;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-}
-```
+Mit `ADMIN_PASSWORT` gibt es unter `/admin` die Verwaltung: Feeds laden,
+Vorlagen bearbeiten, Farben und Quellenangaben pflegen
+([Betrieb](docs/betrieb.md#verwaltung)).
 
 ## Befehle
 
@@ -155,6 +93,8 @@ location / {
 |--------|-------|
 | `npm test`, `npm run typecheck` | Tests und Typprüfung |
 | `npm run import` | Feeds importieren |
+| `npm run import:starten` | Import am laufenden Server anstoßen, für cron ([Betrieb](docs/betrieb.md#automatisieren)) |
+| `skripte/vorlagen-sichern.sh` | Vorlagen und Einstellungen des Datenordners in eine ZIP-Datei sichern ([Betrieb](docs/betrieb.md#automatisieren)) |
 | `npm run vorlagen:erzeugen` | Vorlagen aus den Linien erzeugen |
 | `npm run ableitungen` | Linien und Laufwege neu berechnen |
 | `npm run ortsnamen` | fehlende Orte in Haltnamen ergänzen |
@@ -163,10 +103,21 @@ location / {
 | `npm run regeln` | Zuordnung der Kalenderregeln zeigen |
 | `npm run pruefen` | alle Tabellen bauen, Dauer und Auffälligkeiten melden |
 
+## Mitmachen
+
+Fehler und Wünsche bitte als
+[Issue](https://github.com/besuka97/digitaleskursbuch/issues) melden; bei
+einer falschen Tabelle hilft die Adresse der Seite. Vor einem Pull Request
+`npm test` und `npm run typecheck` laufen lassen.
+
 ## Weiterführend
 
+- [Betrieb](docs/betrieb.md): Docker, Verwaltung, Feeds, Import nach Zeitplan,
+  Sicherung, HTTPS und Proxy
 - [Dateien im Datenordner](docs/datenordner.md): Feed-Liste, Korrekturen der
   Verkehrsmittel, Lizenzangaben, Liniensignets, Schulferien, Kalenderregeln
+- [Handbuch: Vorlagen bearbeiten](docs/vorlageneditor.md): jede Funktion des
+  Editors und ihre Wirkung
 - [Format der Vorlagen](docs/vorlagen.md)
 - [Funktionsweise](docs/funktionsweise.md): mehrere Feeds, Aufbau einer Tabelle
 

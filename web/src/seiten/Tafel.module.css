@@ -177,6 +177,10 @@
   color: var(--tinte-leise);
 }
 
+.melden {
+  margin-left: var(--raum-4);
+}
+
 .zurueck {
   margin-top: var(--raum-6);
 }

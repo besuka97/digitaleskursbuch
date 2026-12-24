@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { VERKEHRSMITTEL, type Abfahrtstafel, type TafelFahrt } from '@kursbuch/shared';
 import { ladeTafel } from '../api';
 import { Belegung, BELEGUNG_NORMAL, BELEGUNG_STUFEN, rasterSchritt } from '../komponenten/Belegung';
+import { FehlerMelden } from '../komponenten/FehlerMelden';
 import { Fahrtfenster } from '../komponenten/Fahrtfenster';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
 import { Kopf } from '../komponenten/Kopf';
@@ -257,7 +258,7 @@ export function Tafel() {
             </section>
           ))}
         <p className={stil.zurueck}>
-          <Link to="/">← Startseite</Link>
+          <Link to="/">← Startseite</Link> <FehlerMelden className={stil.melden} />
         </p>
       </main>
     </>
