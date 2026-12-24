@@ -188,3 +188,42 @@ test('fuegeZusammen: Eine Fahrt kurz nach Mitternacht wandert vor die noch laufe
   ]);
   expect(mitLuecke.spalten.map((s) => s.datum)).toEqual(['2026-12-22', '2026-12-22', '2026-12-24', '2026-12-24']);
 });
+
+const anschluss = (linieNr: number, zellen: Zelle[]) => ({ linieNr, fahrt: 'x', zellen });
+const leisteBeiB = { zeile: 1, richtung: 'nach' as const, zeilen: [{ name: 'X' }] };
+
+test('fortlaufend bleiben die Anschlüsse an ihren Spalten, mit den Linien der zusammengefügten Tabelle', () => {
+  // Tag 1 nennt die Anschlusslinie S9 als zweite, Tag 2 als erste Linie.
+  const tag1 = tab([spalte([100, 200], { leisten: [anschluss(1, [500])] })], { linien: [linie('1'), linie('S9')], leisten: [leisteBeiB] });
+  const tag2 = tab([spalte([100, 200], { linieNr: 1, leisten: [anschluss(0, [600])] }), spalte([300, 400], { linieNr: 1, leisten: [null] })], {
+    linien: [linie('S9'), linie('1')],
+    leisten: [leisteBeiB],
+  });
+  const t = fuegeZusammen([{ datum: '2026-12-22', tabelle: tag1 }, { datum: '2026-12-23', tabelle: tag2 }]);
+  expect(t.leisten).toEqual([leisteBeiB]);
+  expect(t.spalten.map((s) => s.leisten?.[0] && [t.linien[s.leisten[0].linieNr]!.name, s.leisten[0].zellen])).toEqual([['S9', [500]], ['S9', [600]], null]);
+});
+
+test('fuegeZusammen wirft, wenn ein Tag andere Anschlussleisten hat', () => {
+  const mit = tab([spalte([100, 200], { leisten: [null] })], { leisten: [leisteBeiB] });
+  expect(() => fuegeZusammen([{ datum: '2026-12-22', tabelle: mit }, { datum: '2026-12-23', tabelle: tab([spalte([100, 200])]) }])).toThrow(ZeilenWeichenAb);
+});
+
+test('fuegeZusammen: Wandert eine Fahrt über die Tagesgrenze, zählt auch ihr Anschluss ab 24 Uhr', () => {
+  const abends = tab([spalte([24 * 3600 + 1500, 25 * 3600], { leisten: [null] })], { leisten: [leisteBeiB] });
+  const frueh = tab([spalte([600, 1200], { leisten: [anschluss(0, [1800])] }), spalte([8 * 3600, 9 * 3600], { leisten: [null] })], { leisten: [leisteBeiB] });
+  const t = fuegeZusammen([{ datum: '2026-12-22', tabelle: abends }, { datum: '2026-12-23', tabelle: frueh }]);
+  expect(t.spalten[0]!.folgetag).toBe('2026-12-23');
+  expect(t.spalten[0]!.leisten![0]!.zellen).toEqual([1800 + 86_400]);
+});
+
+test('fällt eine Zeile vor der Bezugsstation weg, bleibt die Leiste an ihrer Station; fällt die Station, fällt die Leiste', () => {
+  const zeile = (name: string) => ({ name, art: 'beide' as const, einrueckung: 0, trennlinie: false });
+  const t = tab([spalte([100, null, 300], { leisten: [anschluss(0, [500]), anschluss(0, [700])] })], {
+    zeilen: [zeile('A'), zeile('B'), zeile('C')],
+    leisten: [{ zeile: 2, richtung: 'nach', zeilen: [{ name: 'X' }] }, { zeile: 1, richtung: 'von', zeilen: [{ name: 'Y' }] }],
+  });
+  const ohneB = nurZeilen(t, new Set([0, 2]));
+  expect(ohneB.leisten).toEqual([{ zeile: 1, richtung: 'nach', zeilen: [{ name: 'X' }] }]);
+  expect(ohneB.spalten[0]!.leisten).toEqual([anschluss(0, [500])]);
+});

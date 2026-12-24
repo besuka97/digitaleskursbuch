@@ -113,6 +113,7 @@ function ordneUeberGrenze(spalten: LaufendeSpalte[], davor: { datum: string; ers
       folgetag: datum,
       zellen: s.zellen.map((z) => (typeof z === 'number' ? z + TAG : z)),
       ...(s.zellenGegenzeit ? { zellenGegenzeit: s.zellenGegenzeit.map((z) => (z === null ? null : z + TAG)) } : {}),
+      ...(s.leisten ? { leisten: s.leisten.map((a) => a && { ...a, zellen: a.zellen.map((z) => (typeof z === 'number' ? z + TAG : z)) }) } : {}),
     });
     block.splice(nr--, 1);
   }
@@ -128,6 +129,9 @@ export function fuegeZusammen(tage: Tagestabelle[]): LaufendeTabelle {
   const erste = tage[0]!.tabelle;
   const zeilen = erste.zeilen.length;
   if (tage.some((t) => t.tabelle.zeilen.length !== zeilen)) throw new ZeilenWeichenAb();
+  // Auch die Anschlussleisten müssen an jedem Tag dieselben sein: Ihre Zeilen stehen zwischen denen der Tabelle.
+  const leistenForm = (t: Tabelle) => (t.leisten ?? []).map((l) => `${l.zeile}${l.richtung}${l.zeilen.length}`).join('|');
+  if (tage.some((t) => leistenForm(t.tabelle) !== leistenForm(erste))) throw new ZeilenWeichenAb();
 
   const linien: TabellenLinie[] = [];
   const linieNr = new Map<string, number>();
@@ -189,6 +193,7 @@ export function fuegeZusammen(tage: Tagestabelle[]): LaufendeTabelle {
       fussnote: null,
       hinweis: neu(s.hinweis) ?? nurHier,
       ...(s.zellenHinweise ? { zellenHinweise: s.zellenHinweise.map(neu) } : {}),
+      ...(s.leisten ? { leisten: s.leisten.map((a) => a && { ...a, linieNr: nrFuer(tabelle.linien[a.linieNr]!) }) } : {}),
     }));
     if (davor && tagPlus(davor.datum, 1) === datum) ordneUeberGrenze(spalten, davor, block, datum);
     davor = { datum, erste: spalten.length };
@@ -225,6 +230,9 @@ export function nurZeilen<T extends Tabelle>(tabelle: T, behalten: Set<number>):
     else if (z.trennlinie && zeilen.length > 0) zeilen[zeilen.length - 1] = { ...zeilen[zeilen.length - 1]!, trennlinie: true };
   });
   const nur = <Z>(liste: Z[]): Z[] => liste.filter((_, i) => behalten.has(i));
+  // Eine Anschlussleiste bleibt an ihrer Bezugsstation; ohne deren Zeile fällt sie weg.
+  const bleibt = (tabelle.leisten ?? []).map((l) => behalten.has(l.zeile));
+  const leisten = (tabelle.leisten ?? []).filter((_, i) => bleibt[i]).map((l) => ({ ...l, zeile: tabelle.zeilen.slice(0, l.zeile).filter((_, i) => behalten.has(i)).length }));
   const spalten = tabelle.spalten.map((s) => ({
     ...s,
     zellen: nur(s.zellen),
@@ -232,8 +240,9 @@ export function nurZeilen<T extends Tabelle>(tabelle: T, behalten: Set<number>):
     ...(s.zellenSteige ? { zellenSteige: nur(s.zellenSteige) } : {}),
     ...(s.zellenGegenzeit ? { zellenGegenzeit: nur(s.zellenGegenzeit) } : {}),
     ...(s.zellenFluegel ? { zellenFluegel: nur(s.zellenFluegel) } : {}),
+    ...(s.leisten ? { leisten: leisten.length > 0 ? s.leisten.filter((_, i) => bleibt[i]) : undefined } : {}),
   }));
-  return { ...tabelle, zeilen, spalten };
+  return { ...tabelle, zeilen, spalten, ...(tabelle.leisten ? { leisten: leisten.length > 0 ? leisten : undefined } : {}) };
 }
 
 

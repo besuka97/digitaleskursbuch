@@ -69,3 +69,13 @@ test('Durchfahrt: Fahrten, die an ihren gemeinsamen Halten die Reihenfolge behal
   const t = tabelle(3, [spalte('1', [0, 100, 600]), spalte('2', [10, 110, 610]), spalte('3', [600, 1000, 1200]), spalte('4', [660, '|', 1260])]);
   expect(mitUeberholungen(t).wechsel.size).toBe(0);
 });
+
+test('Überholung: Der Anschluss einer Leiste gehört zur Fahrt, die in der Zeile der Bezugsstation steht', () => {
+  const anschluss = (fahrt: string) => ({ linieNr: 0, fahrt, zellen: [1000] });
+  const bummel = { ...spalte('1', [600, 660, 900, 960]), leisten: [anschluss('nach-bummel')] };
+  const eil = { ...spalte('2', [630, 700, 780, 810]), leisten: [anschluss('nach-eil')] };
+  // Die Leiste hängt an der letzten Zeile; dort steht nach der Überholung die Eilfahrt links.
+  const mit = { ...tabelle(4, [bummel, eil]), leisten: [{ zeile: 3, richtung: 'nach' as const, zeilen: [{ name: 'X' }] }] };
+  const { tabelle: t } = mitUeberholungen(mit);
+  expect(t.spalten.map((s) => s.leisten![0]!.fahrt)).toEqual(['nach-eil', 'nach-bummel']);
+});
