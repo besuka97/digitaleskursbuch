@@ -21,7 +21,7 @@ import {
 import { feedMeta, type Db, type FeedAngaben } from '../gtfs/db.js';
 import { landVon } from '../gtfs/quelle.js';
 import { KEINE_LINIENFARBEN, mitSignet, type Linienfarben } from '../linienfarben.js';
-import type { LinienSignet, SignetForm, SignetWahl } from '@kursbuch/shared';
+import { zugnummernUeblich, type LinienSignet, type SignetForm, type SignetWahl } from '@kursbuch/shared';
 import { tagIndex, zeitraumLaenge } from '../kalender/datum.js';
 import { verkehrsmittelVon } from '../gtfs/verkehrsmittel.js';
 import { leseVorlagenDatei } from './datei.js';
@@ -61,6 +61,10 @@ export interface VorlagenEintrag {
   bearbeitet: boolean;
   /** Im Editor selbst gewählte Signets (`kursbuch.signete`); null = aus den Linien der Tabelle. */
   signete: SignetWahl[] | null;
+  /** Taktverkehr zusammenfassen (`kursbuch.takt`). */
+  takt: boolean;
+  /** Zeile „Zugnummer“ zeigen: nach der Vorlage, sonst nur bei der Eisenbahn. */
+  zugnummern: boolean;
 }
 
 export interface GesamtFilter {
@@ -501,6 +505,8 @@ export function oeffneVerzeichnis(
       letzterTag: k.routeIds?.length ? Math.max(...k.routeIds.map((r) => letzterJeRoute.get(r) ?? -1)) : Infinity,
       bearbeitet: k.bearbeitet === true,
       signete: k.signete ?? null,
+      takt: k.takt === true,
+      zugnummern: k.zugnummern ?? zugnummernUeblich(verkehrsmittel),
       suchtext: [t.identifier, t.title, unternehmen, ...halte].join(' ').toLowerCase(),
       routen: k.routeIds ?? [],
     };

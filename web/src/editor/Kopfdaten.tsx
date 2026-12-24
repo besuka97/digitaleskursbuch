@@ -5,7 +5,7 @@ import type { AblageEintrag } from './ablage';
 import { Auswahl, type Option } from './Auswahl';
 import { sucheLinien } from './editorApi';
 import type { EditorKontext } from './kontext';
-import { kopf, setzeGanzeRoute, setzeRing, setzeGegenrichtung, setzeKopf, setzeZuordnung } from './modell';
+import { kopf, setzeFluegel, setzeGanzeRoute, setzeRing, setzeTakt, setzeZugnummern, setzeGegenrichtung, setzeKopf, setzeZuordnung } from './modell';
 import stil from './Editor.module.css';
 
 const ARTEN: { art: VorlagenArt; name: string }[] = [
@@ -188,6 +188,28 @@ export function Kopfdaten({ k, onGegenrichtungErzeugen, darfErzeugen }: { k: Edi
       <label className={stil.haken} title="Die Zeilen nennen eine Runde, vom ersten Halt bis wieder zu ihm. Fährt eine Fahrt darüber hinaus, steht sie je Runde in einer eigenen Spalte.">
         <input type="checkbox" checked={d.ring} onChange={(e) => k.aendere(setzeRing(k.vorlage, e.target.checked))} />
         Ringlinie: Zeilen sind eine Runde, längere Fahrten werden an der Naht geteilt
+      </label>
+      <label className={stil.haken} title="Wiederholen sich Fahrten mit gleichem Laufweg in gleichem Abstand, stehen nur die erste und die letzte in der Tabelle, dazwischen der Takt. Ein Klick darauf zeigt alle Fahrten.">
+        <input type="checkbox" checked={d.takt} onChange={(e) => k.aendere(setzeTakt(k.vorlage, e.target.checked))} />
+        Taktverkehr zusammenfassen: Fahrten in gleichem Abstand stehen als „alle 10 Min.“
+      </label>
+      <label
+        className={stil.haken}
+        title="Als Flügelzug gelten zwei Fahrten derselben Linie, die an gemeinsamen Halten dieselben Zeiten haben oder von denen eine an einem Halt der anderen zur selben Minute beginnt oder endet. Jede behält ihre Spalte."
+      >
+        <input type="checkbox" checked={d.fluegel} onChange={(e) => k.aendere(setzeFluegel(k.vorlage, e.target.checked))} />
+        Flügelungen vermuten: Züge, die ein Stück vereint fahren, sind als Flügelzug markiert
+      </label>
+      <label className={stil.feld}>
+        <span>Zugnummern</span>
+        <select
+          value={d.zugnummern === null ? '' : d.zugnummern ? 'an' : 'aus'}
+          onChange={(e) => k.aendere(setzeZugnummern(k.vorlage, e.target.value === '' ? null : e.target.value === 'an'))}
+        >
+          <option value="">nach Verkehrsmittel (nur Eisenbahn)</option>
+          <option value="an">zeigen</option>
+          <option value="aus">nicht zeigen</option>
+        </select>
       </label>
     </fieldset>
   );

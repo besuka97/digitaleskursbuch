@@ -25,6 +25,9 @@ export const VERKEHRSMITTEL: { id: VerkehrsmittelId; name: string }[] = [
   { id: 'sonstige', name: 'Sonstige' },
 ];
 
+/** Zugnummern stehen ohne eigene Angabe der Vorlage nur in Tabellen der Eisenbahn. */
+export const zugnummernUeblich = (verkehrsmittel: VerkehrsmittelId): boolean => verkehrsmittel === 'fernverkehr' || verkehrsmittel === 'regionalverkehr' || verkehrsmittel === 'sbahn';
+
 // ---- Vorlagen-Modell (Format aus FaspuleWeb) ----
 
 export type LineFilterMode = 'positive' | 'negative';
@@ -133,6 +136,18 @@ export interface KursbuchZusatz {
    * Reihenfolge. Ohne Angabe ergeben sie sich aus den Linien der Tabelle.
    */
   signete?: SignetWahl[];
+  /**
+   * Taktverkehr zusammenfassen: Fahrten, die sich in gleichem Abstand wiederholen, zeigt die Tabelle nicht einzeln,
+   * sondern als „alle 10 Min.“ zwischen der ersten und der letzten.
+   */
+  takt?: boolean;
+  /** Zeile „Zugnummer“ zeigen. Ohne Angabe nur bei der Eisenbahn (`zugnummernUeblich`). */
+  zugnummern?: boolean;
+  /**
+   * Flügelungen vermuten: Zwei Fahrten derselben Linie, die auf gemeinsamen Halten dieselben Zeiten haben oder von
+   * denen eine am Trennbahnhof zur selben Minute beginnt oder endet, sind in der Tabelle als Flügelzug markiert.
+   */
+  fluegel?: boolean;
 }
 
 /** Eine Linie, deren Signet eine Tabelle zeigen soll. */
@@ -417,6 +432,13 @@ export interface TabellenSpalte {
    */
   zellenGegenzeit?: (number | null)[];
   /**
+   * Vermutete Flügelungen (`kursbuch.fluegel`): Die Fahrt läuft von `von` bis `bis` (Namen der Halte; gleich, wenn
+   * sie sich nur an einem Halt trennen oder vereinen) gemeinsam mit einer anderen, `mit` ist deren Zugnummer.
+   */
+  fluegel?: { von: string; bis: string; mit: string | null }[];
+  /** Dazu je Zeile: Liegt sie im gemeinsamen Lauf? Die Tabelle rahmt diese Zellen ein. Fehlt ohne Flügelung. */
+  zellenFluegel?: boolean[];
+  /**
    * Die Fahrten des Feeds hinter dieser Spalte, soweit sie an den gewählten Tagen fahren. Meist eine; mehrere, wenn
    * Fahrten in der Tabelle gleich aussehen, außerhalb davon aber verschieden sind (anderer Laufweg, anderes Unternehmen).
    */
@@ -504,6 +526,10 @@ export interface Tabelle {
   linien: TabellenLinie[];
   /** Nur bei eigener Wahl in der Vorlage (`kursbuch.signete`): die Signets der Titelleiste, in dieser Reihenfolge. */
   signete?: LinienSignet[];
+  /** Die Vorlage wünscht Taktverkehr zusammengefasst (`kursbuch.takt`); das Zusammenfassen selbst geschieht in der Anzeige. */
+  takt?: boolean;
+  /** false: Die Zeile „Zugnummer“ entfällt (`kursbuch.zugnummern`, sonst nach Verkehrsmittel). Die Spalten nennen die Nummern trotzdem. */
+  zugnummern?: boolean;
   /** Bei einer Linientabelle: Gesamttabellen gleicher Richtung, an denen die Linie beteiligt ist. */
   gesamt: GesamtKurz[];
   /** Namen der geltenden Feiertags- und Schulferienregel; `schulferien` ist null, wenn keine hinterlegt sind. */

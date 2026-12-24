@@ -7,7 +7,9 @@ import { linienStil } from '../farben';
 import { zellenTage, type LaufendeSpalte, type Messung } from '../laufend';
 import { laufhinweise, type Laufhinweis } from '../laufhinweise';
 import { mitUeberholungen, wechselGruppen, type Platzwechsel } from '../ueberholung';
+import { fluegelText } from '../fluegel';
 import { merkeAbschnitt } from '../reiseplan';
+import { istTakt, mitTakt, taktText } from '../takt';
 import type { StartZiel } from '../startZiel';
 import { bezugsZeile, ersteZeit, formatZeit, spalteZurZeit, stundenMarken, tagKurz } from '../zeit';
 import stil from './Fahrplantabelle.module.css';
@@ -52,6 +54,10 @@ interface Props {
   tafelDatum?: string | null;
   /** Überholungen zeigen: Die Fahrten tauschen an der Überholstelle die Spalten, dazwischen kreuzen sich ihre Bahnen. */
   ueberholungen?: boolean;
+  /** Taktverkehr nicht zusammenfassen, auch wenn die Vorlage es wünscht. */
+  alleFahrten?: boolean;
+  /** Ein Klick auf „alle 10 Min.“ verlangt alle Fahrten; ohne Angabe (Vorschau im Editor) merkt es sich die Tabelle selbst. */
+  onAlleFahrten?: () => void;
 }
 
 /** Kontextmenü einer Haltestelle: `x`/`y` im Fenster, `kopf` bekommt beim Schließen per Taste den Fokus zurück. */
@@ -110,8 +116,15 @@ export function Fahrplantabelle(props: Props) {
 }
 
 const KEIN_WECHSEL = new Map<number, Platzwechsel[]>();
+/** Ab so vielen Zeilen steht der Takt eines Abschnitts senkrecht ausgeschrieben („alle 10 Min.“). */
+const TAKT_AUSGESCHRIEBEN_AB = 4;
 
-function Tafel({ tabelle: geladen, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl, balken, ueberholungen = false, tafelDatum }: Props & { balken?: (unten: boolean) => void }) {
+function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl, balken, ueberholungen = false, alleFahrten = false, onAlleFahrten, tafelDatum }: Props & { balken?: (unten: boolean) => void }) {
+  // Taktverkehr, wenn die Vorlage es wünscht: Statt der Fahrten dazwischen steht „alle 10 Min.“, bis jemand sie
+  // sehen will; fortlaufend je Tag. Überholungen gelten für die Fahrten, die stehen bleiben.
+  const [aufgeklappt, setAufgeklappt] = useState(false);
+  const mitTaktverkehr = ganz.takt === true && !alleFahrten && !aufgeklappt;
+  const geladen = useMemo(() => (mitTaktverkehr ? mitTakt(ganz) : ganz), [ganz, mitTaktverkehr]);
   // Mit Überholungen ist jede Spalte ein Platz; alles Weitere zeichnet diese umgestellte Tabelle.
   const { tabelle, wechsel, quellen } = useMemo(() => (ueberholungen ? mitUeberholungen(geladen) : { tabelle: geladen, wechsel: KEIN_WECHSEL, quellen: null }), [geladen, ueberholungen]);
   const rahmen = useRef<HTMLDivElement | null>(null);
@@ -160,7 +173,7 @@ function Tafel({ tabelle: geladen, laufend, startZeit, schrift, wahl = KEINE_WAH
     return zi > 0 && zellenTag[si]![zi - 1] !== hier ? `${senkrecht} ${stil.tagesgrenze}` : senkrecht;
   };
   const istLeer = (si: number) => (tabelle.spalten[si] as LaufendeSpalte).leer === true;
-  const mitZugnummer = tabelle.spalten.some((s) => s.zugnummer !== null);
+  const mitZugnummer = tabelle.zugnummern !== false && tabelle.spalten.some((s) => s.zugnummer !== null);
   const mitVon = hinweise.jeSpalte.some((h) => h.von.length > 0);
   const mitNach = hinweise.jeSpalte.some((h) => h.nach.length > 0);
   const hinweisText = useMemo(() => new Map(tabelle.hinweise.map((h) => [h.zeichen, h.text])), [tabelle]);
@@ -255,6 +268,21 @@ function Tafel({ tabelle: geladen, laufend, startZeit, schrift, wahl = KEINE_WAH
       eintraege[(hier + (e.key === 'ArrowDown' ? 1 : eintraege.length - 1)) % eintraege.length]?.focus();
     }
   };
+  // Flügelzüge: ein Rahmen um den gemeinsamen Lauf. Stehen die beiden Zugteile nebeneinander, teilen sie sich einen.
+  const imFluegel = (zi: number, si: number) => tabelle.spalten[si]?.zellenFluegel?.[zi] === true;
+  const zugteile = (a: number, b: number) =>
+    tabelle.spalten[a]!.fluegel?.some((f) => tabelle.spalten[b]?.fluegel?.some((g) => g.von === f.von && g.bis === f.bis)) === true;
+  /** Die Kanten des Rahmens an dieser Zelle, mit der Erklärung dazu; nichts außerhalb eines gemeinsamen Laufs. */
+  const fluegelRahmen = (zi: number, si: number): { style?: CSSProperties; 'data-tipp'?: string } => {
+    if (!imFluegel(zi, si)) return {};
+    const strich = '0.125rem';
+    const kanten: string[] = [];
+    if (!(imFluegel(zi, si - 1) && zugteile(si, si - 1))) kanten.push(`inset ${strich} 0 0 0 var(--tinte)`);
+    if (!(imFluegel(zi, si + 1) && zugteile(si, si + 1))) kanten.push(`inset -${strich} 0 0 0 var(--tinte)`);
+    if (!imFluegel(zi - 1, si)) kanten.push(`inset 0 ${strich} 0 0 var(--tinte)`);
+    if (!imFluegel(zi + 1, si)) kanten.push(`inset 0 -${strich} 0 0 var(--tinte)`);
+    return { ...(kanten.length > 0 ? { style: { boxShadow: kanten.join(', ') } } : {}), 'data-tipp': fluegelText(tabelle.spalten[si]!.fluegel ?? []) };
+  };
   const spaltenKlasse = (si: number) => `${stil.zelle}${linieVor(si)}`;
   /** Zusatzzeile über oder unter den Halten: Beschriftung links, je Spalte ein kurzer Inhalt. */
   const zusatzZeile = (titel: string, klasse: string, inhalt: (si: number) => React.ReactNode, unten = false) => (
@@ -284,7 +312,7 @@ function Tafel({ tabelle: geladen, laufend, startZeit, schrift, wahl = KEINE_WAH
     const gruppen = new Map(wechselGruppen(liste).map((g) => [g[0], g[1]]));
     const zellen: React.ReactNode[] = [];
     for (let p = 0; p < tabelle.spalten.length; p++) {
-      if (istLeer(p)) continue;
+      if (istLeer(p) || istTakt(tabelle.spalten[p]!)) continue;
       const bis = gruppen.get(p);
       if (bis === undefined) {
         zellen.push(<td key={sk(p)} className={`${stil.zelle}${linieVor(p)}`} />);
@@ -639,6 +667,7 @@ function Tafel({ tabelle: geladen, laufend, startZeit, schrift, wahl = KEINE_WAH
                 return (
                   <th key={sk(i)} scope="col" data-spalte={i} className={`${stil.kopf}${linieVor(i)}`}>
                     {!istLeer(i) &&
+                      !istTakt(s) &&
                       (s.fahrten?.length ? (
                         <button type="button" className={stil.kopfKnopf} aria-haspopup="dialog" onClick={(e) => setFahrt({ spalte: s, kopf: e.currentTarget })}>
                           <span className={stil.unsichtbar}>
@@ -666,7 +695,7 @@ function Tafel({ tabelle: geladen, laufend, startZeit, schrift, wahl = KEINE_WAH
                 </th>
                 {tabelle.spalten.map((s, si) => {
                   const l = tabelle.linien[s.linieNr];
-                  if (istLeer(si) || !l) return <td key={sk(si)} className={`${stil.linie}${linieVor(si)}`} />;
+                  if (istLeer(si) || istTakt(s) || !l) return <td key={sk(si)} className={`${stil.linie}${linieVor(si)}`} />;
                   return (
                     <td key={sk(si)} className={`${stil.linie}${linieVor(si)}`}>
                       <span className={l.form ? `${stil.signet} ${stil[l.form]}` : stil.signet} style={linienStil(l.farbe, l.textfarbe, l.verkehrsmittel, l.rand)} data-tipp={l.name}>
@@ -715,11 +744,34 @@ function Tafel({ tabelle: geladen, laufend, startZeit, schrift, wahl = KEINE_WAH
                       </td>
                     ) : null;
                   }
+                  if (istTakt(s)) {
+                    // Fahrten im Takt: je Abschnitt mit gleichem Takt eine Zelle über dessen Halte; ein Klick zeigt die Fahrten einzeln.
+                    const a = s.takt.abschnitte.find((x) => x.von === zi);
+                    if (!a) return null;
+                    // Die Zelle reicht auch über die Zeilen der Überholungen zwischen ihren Halten und unter ihrem letzten.
+                    let hoehe = a.bis - a.von + 1;
+                    for (let z = a.von + 1; z <= a.bis + 1; z++) if (wechsel.has(z)) hoehe++;
+                    if (a.minuten === null) return <td key={sk(si)} rowSpan={hoehe} className={stil.takt} />;
+                    const text = taktText(a);
+                    // Senkrecht ausgeschrieben braucht die Angabe einige Zeilen; darunter steht sie kurz („10′“).
+                    const kurz = a.bis - a.von + 1 < TAKT_AUSGESCHRIEBEN_AB;
+                    return (
+                      <td key={sk(si)} rowSpan={hoehe} className={kurz ? `${stil.takt} ${stil.taktKurz}` : stil.takt}>
+                        <button type="button" data-tipp={`${text}: ${s.takt.fahrten} weitere Fahrten – alle zeigen`} onClick={() => (onAlleFahrten ? onAlleFahrten() : setAufgeklappt(true))}>
+                          <span aria-hidden="true">{kurz ? taktText(a, true) : text}</span>
+                          <span className={stil.unsichtbar}>
+                            {text}, {s.takt.fahrten} weitere Fahrten. Alle Fahrten zeigen
+                          </span>
+                        </button>
+                      </td>
+                    );
+                  }
                   const klasse = `${stil.zelle}${istLaufend ? grenzen(zi, si) : linieVor(si)}`;
-                  if (zelle === null) return <td key={sk(si)} className={klasse} />;
+                  const rahmen = fluegelRahmen(zi, si);
+                  if (zelle === null) return <td key={sk(si)} className={klasse} {...rahmen} />;
                   if (zelle === 'h') {
                     return (
-                      <td key={sk(si)} className={`${klasse} ${stil.durch}`} data-tipp="hält, Zeit nicht angegeben">
+                      <td key={sk(si)} className={`${klasse} ${stil.durch}`} style={rahmen.style} data-tipp="hält, Zeit nicht angegeben">
                         <span aria-hidden="true">×</span>
                         <span className={stil.unsichtbar}>hält, Zeit nicht angegeben</span>
                       </td>
@@ -727,7 +779,7 @@ function Tafel({ tabelle: geladen, laufend, startZeit, schrift, wahl = KEINE_WAH
                   }
                   if (zelle === '|') {
                     return (
-                      <td key={sk(si)} className={`${klasse} ${stil.durch}`}>
+                      <td key={sk(si)} className={`${klasse} ${stil.durch}`} {...rahmen}>
                         <span aria-hidden="true">|</span>
                         <span className={stil.unsichtbar}>hält nicht</span>
                       </td>
@@ -739,6 +791,7 @@ function Tafel({ tabelle: geladen, laufend, startZeit, schrift, wahl = KEINE_WAH
                     <td
                       key={sk(si)}
                       className={istEinstieg ? `${klasse} ${stil.einstieg}` : klasse}
+                      {...rahmen}
                       {...(istEinstieg ? { 'data-einstieg': '' } : {})}
                       {...(kennung !== null ? { 'aria-haspopup': 'menu' as const, onContextMenu: (e: React.MouseEvent<HTMLElement>) => oeffneMenue(e, z.name, { si, zi }) } : {})}
                     >

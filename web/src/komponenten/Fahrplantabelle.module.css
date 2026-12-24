@@ -234,6 +234,46 @@ tbody tr:nth-child(even) .zelle {
   vertical-align: middle;
 }
 
+.takt {
+  /* Der Knopf liegt über der Zelle, statt in ihr zu stehen: Seine Höhe darf die Zeilen nicht strecken. */
+  position: relative;
+  min-width: 2.4em;
+  padding: 0;
+  border-inline: 1px solid var(--linie-fein);
+  background: var(--papier);
+}
+
+.takt button {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--tinte-leise);
+  font: inherit;
+  font-size: 0.8125em;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  cursor: pointer;
+}
+
+/* Ein Abschnitt mit eigenem Takt beginnt mitten in der Spalte. */
+tr + tr > .takt {
+  border-top: 1px solid var(--linie-fein);
+}
+
+.taktKurz button {
+  writing-mode: horizontal-tb;
+}
+
+.takt button:hover {
+  color: var(--tinte);
+}
+
 .keinVerkehr span {
   writing-mode: vertical-rl;
 }

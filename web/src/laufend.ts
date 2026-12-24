@@ -107,7 +107,13 @@ function ordneUeberGrenze(spalten: LaufendeSpalte[], davor: { datum: string; ers
       else if (nach > 0) break;
     }
     if (ziel < 0) continue;
-    spalten.splice(ziel, 0, { ...s, datum: davor.datum, folgetag: datum, zellen: s.zellen.map((z) => (typeof z === 'number' ? z + TAG : z)) });
+    spalten.splice(ziel, 0, {
+      ...s,
+      datum: davor.datum,
+      folgetag: datum,
+      zellen: s.zellen.map((z) => (typeof z === 'number' ? z + TAG : z)),
+      ...(s.zellenGegenzeit ? { zellenGegenzeit: s.zellenGegenzeit.map((z) => (z === null ? null : z + TAG)) } : {}),
+    });
     block.splice(nr--, 1);
   }
 }
@@ -225,6 +231,7 @@ export function nurZeilen<T extends Tabelle>(tabelle: T, behalten: Set<number>):
     ...(s.zellenHinweise ? { zellenHinweise: nur(s.zellenHinweise) } : {}),
     ...(s.zellenSteige ? { zellenSteige: nur(s.zellenSteige) } : {}),
     ...(s.zellenGegenzeit ? { zellenGegenzeit: nur(s.zellenGegenzeit) } : {}),
+    ...(s.zellenFluegel ? { zellenFluegel: nur(s.zellenFluegel) } : {}),
   }));
   return { ...tabelle, zeilen, spalten };
 }

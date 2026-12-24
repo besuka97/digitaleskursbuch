@@ -1,4 +1,5 @@
 import type { Durchbindung, Zelle } from '@kursbuch/shared';
+import type { RohFluegel } from './fluegel.js';
 import type { SortierZeile } from './spaltenSortierung.js';
 
 export interface ZeitZelle {
@@ -30,6 +31,8 @@ export interface RohSpalte {
   nurSchneller?: boolean;
   /** Die Fahrten des Feeds hinter der Spalte, je mit ihren Tagen. */
   fahrten?: RohFahrt[];
+  /** Vermutete Flügelungen (`markiereFluegel`): gemeinsame Läufe mit anderen Fahrten. */
+  fluegel?: RohFluegel[];
 }
 
 export interface RohFahrt {

@@ -155,6 +155,10 @@ export interface Kopf {
   gegenrichtungId: string;
   ganzeRoute: boolean;
   ring: boolean;
+  takt: boolean;
+  fluegel: boolean;
+  /** null = nach Verkehrsmittel (nur Eisenbahn). */
+  zugnummern: boolean | null;
 }
 
 export function kopf(v: Roh): Kopf {
@@ -171,6 +175,9 @@ export function kopf(v: Roh): Kopf {
     gegenrichtungId: text(k.gegenrichtungId),
     ganzeRoute: t.includeFullRoute === true,
     ring: k.ring === true,
+    takt: k.takt === true,
+    fluegel: k.fluegel === true,
+    zugnummern: typeof k.zugnummern === 'boolean' ? k.zugnummern : null,
   };
 }
 
@@ -698,6 +705,30 @@ export function setzeFilter(v: Roh, f: Linienwahl['filter']): Roh {
 
 export function setzeGanzeRoute(v: Roh, an: boolean): Roh {
   return mitTimetable(v, { includeFullRoute: an });
+}
+
+/** Taktverkehr zusammenfassen, siehe `KursbuchZusatz.takt`. */
+export function setzeTakt(v: Roh, an: boolean): Roh {
+  const k: Record<string, unknown> = { ...kursbuch(v) };
+  if (an) k.takt = true;
+  else delete k.takt;
+  return { ...v, kursbuch: k };
+}
+
+/** Flügelungen vermuten, siehe `KursbuchZusatz.fluegel`. */
+export function setzeFluegel(v: Roh, an: boolean): Roh {
+  const k: Record<string, unknown> = { ...kursbuch(v) };
+  if (an) k.fluegel = true;
+  else delete k.fluegel;
+  return { ...v, kursbuch: k };
+}
+
+/** Zeile „Zugnummer“, siehe `KursbuchZusatz.zugnummern`; null überlässt es dem Verkehrsmittel. */
+export function setzeZugnummern(v: Roh, an: boolean | null): Roh {
+  const k: Record<string, unknown> = { ...kursbuch(v) };
+  if (an === null) delete k.zugnummern;
+  else k.zugnummern = an;
+  return { ...v, kursbuch: k };
 }
 
 /** Ringlinie, siehe `KursbuchZusatz.ring`. */

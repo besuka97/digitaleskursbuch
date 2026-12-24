@@ -109,3 +109,38 @@ test('Fortlaufend: Solange der Rollbalken gehalten wird, bleibt die Tabelle, wie
   rerender(<Fahrplantabelle tabelle={mitTagen('2027-01-05')} laufend={{ ...laufend(null), sprung: '2', start: { datum: '2027-01-05', zeit: null } }} startZeit={null} schrift={1} />);
   expect(tage(container)).toEqual(['2027-01-05']);
 });
+
+test('Taktverkehr: Die Tabelle fasst zusammen, wenn die Vorlage es wünscht; ein Klick auf den Takt oder die Wahl „alle Fahrten“ zeigt jede Fahrt', () => {
+  Element.prototype.scrollTo = () => {};
+  const tabelle = (takt: boolean) =>
+    ({
+      takt,
+      linien: [{ name: '1', farbe: null, textfarbe: null, verkehrsmittel: 'bus', vorlageId: null, unternehmen: '' }],
+      zeilen: ['A', 'B'].map((name) => ({ name, art: 'beide', einrueckung: 0, trennlinie: false })),
+      spalten: [0, 10, 20, 30, 40, 50].map((m) => ({
+        linie: '1', linieNr: 0, zugnummer: null, von: null, nach: null, durchVon: null, durchNach: null, fussnote: null, hinweis: null, fahrten: [],
+        zellen: [28800 + m * 60, 29100 + m * 60],
+      })),
+      fussnoten: [],
+      hinweise: [],
+    }) as unknown as Tabelle;
+  // Spalten mit Fahrt tragen im Kopf die Abfahrt.
+  const fahrten = () => screen.getAllByRole('columnheader', { name: /^Fahrt um/ }).length;
+  const takt = () => screen.queryByRole('button', { name: /alle 10 Min\./ });
+
+  const { rerender } = render(<Fahrplantabelle tabelle={tabelle(false)} startZeit={null} schrift={1} />);
+  expect(fahrten()).toBe(6);
+  expect(takt()).toBeNull();
+
+  // Auch mit eingeschalteten Überholungen.
+  rerender(<Fahrplantabelle tabelle={tabelle(true)} startZeit={null} schrift={1} ueberholungen />);
+  expect(fahrten()).toBe(2);
+  fireEvent.click(takt()!);
+  expect(fahrten()).toBe(6);
+
+  // Die Wahl des Lesers geht vor.
+  cleanup();
+  render(<Fahrplantabelle tabelle={tabelle(true)} startZeit={null} schrift={1} alleFahrten />);
+  expect(fahrten()).toBe(6);
+  expect(takt()).toBeNull();
+});

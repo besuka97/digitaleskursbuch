@@ -34,6 +34,7 @@ import { sortiereSpalten, type SortierZeile } from './spaltenSortierung.js';
 import { abweichendeTage, einzeltage, gleicheTage, bereichTage, fensterTage, presetTage, regelfahrten, sondertage, tagesgruppen, type TagesgruppeIntern, type Zeitfenster } from './tagesauswahl.js';
 import { ordneZu, teileRing, type HaltDerFahrt, type Platz } from './zuordnung.js';
 import { nurWoSchneller } from './schneller.js';
+import { markiereFluegel } from './fluegel.js';
 import { aufKalendertag, fasseZusammen, gegenzeiten, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
 
 /** Eine mitgeschickte Vorlage sähe mehr Fahrten an, als die offene Route erlaubt. */
@@ -130,6 +131,19 @@ const LAENGSTE_STANDZEIT_ZUG = 60 * 60;
 const KETTEN_TIEFE = 4;
 export const OHNE_HALTNAME = 'Halt ohne Namen';
 const BUCHSTABEN = 'abcdefghijklmnopqrstuvwxyz';
+/** Die Flügelungen einer Spalte, die an den gezeigten Tagen gelten: mit den Namen der Halte und je Zeile, ob sie im gemeinsamen Lauf liegt. */
+function fluegelAn(s: RohSpalte, tage: number[], zeilen: TabellenZeile[]): Pick<TabellenSpalte, 'fluegel' | 'zellenFluegel'> {
+  const liste: NonNullable<TabellenSpalte['fluegel']> = [];
+  const zellen = zeilen.map(() => false);
+  for (const f of s.fluegel ?? []) {
+    if (!tage.some((i) => f.tage[i])) continue;
+    for (let i = f.von; i <= f.bis; i++) zellen[i] = true;
+    const eintrag = { von: zeilen[f.von]!.name, bis: zeilen[f.bis]!.name, mit: f.mit };
+    if (!liste.some((x) => x.von === eintrag.von && x.bis === eintrag.bis && x.mit === eintrag.mit)) liste.push(eintrag);
+  }
+  return liste.length > 0 ? { fluegel: liste, zellenFluegel: zellen } : {};
+}
+
 function fussnotenZeichen(nr: number): string {
   // a … z, aa … zz, aaa … (ohne Obergrenze)
   let text = '';
@@ -738,7 +752,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       const steig = grundsteig ? steigVon(grundsteig) : steigJePlatz.get(sortierZeilen[i].platz);
       if (steig) z.steig = steig;
     });
-    return { eintrag, zeilen, sortierZeilen, platzAnzahl: plaetze.length, spalten: fasseZusammen(spalten.map(aufKalendertag), sortierZeilen), gueltig, schnellerToleranz: (datei.kursbuch?.schnellerToleranz ?? SCHNELLER_TOLERANZ_VORGABE) * 60 };
+    return { eintrag, zeilen, sortierZeilen, platzAnzahl: plaetze.length, spalten: datei.kursbuch?.fluegel ? markiereFluegel(fasseZusammen(spalten.map(aufKalendertag), sortierZeilen), sortierZeilen) : fasseZusammen(spalten.map(aufKalendertag), sortierZeilen), gueltig, schnellerToleranz: (datei.kursbuch?.schnellerToleranz ?? SCHNELLER_TOLERANZ_VORGABE) * 60 };
   }
 
   /** Woher eine Tabelle ihre Vorlage bezieht: aus dem Verzeichnis oder aus der Anfrage. */
@@ -788,7 +802,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       gruppen: freieGruppen,
       grundlage(betrieb = false) {
         // Die Fahrten hängen nur an Zeilen, Linienwahl und Routen. Wer am Titel tippt, rechnet sie nicht neu.
-        const wesentlich = JSON.stringify([{ ...datei.timetable, id: '', title: '', direction: '', identifier: '' }, datei.kursbuch?.routeIds ?? null, datei.kursbuch?.nurSchneller ?? null, datei.kursbuch?.schnellerToleranz ?? null, datei.kursbuch?.ring ?? null]);
+        const wesentlich = JSON.stringify([{ ...datei.timetable, id: '', title: '', direction: '', identifier: '' }, datei.kursbuch?.routeIds ?? null, datei.kursbuch?.nurSchneller ?? null, datei.kursbuch?.schnellerToleranz ?? null, datei.kursbuch?.ring ?? null, datei.kursbuch?.fluegel ?? null]);
         const schluessel = `${createHash('sha256').update(wesentlich).digest('hex')}|${verzeichnis.stand()}|${betrieb ? 'b' : ''}`;
         const eintrag = verzeichnis.eintragAus(kennung, datei);
         let g = freieGrundlagen.hole(schluessel);
@@ -1009,7 +1023,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         const zellen = sichtbareZellen(s, g.sortierZeilen);
         return {
           linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: s.zugnummer, von: s.von, nach: s.nach, durchVon: s.durchVon, durchNach: s.durchNach,
-          fussnote: zeichen, zellen, zellenGegenzeit: gegenzeiten(s, zellen),
+          fussnote: zeichen, zellen, zellenGegenzeit: gegenzeiten(s, zellen), ...fluegelAn(s, tage, g.zeilen),
           fahrten: (s.fahrten ?? []).filter((f) => tage.some((i) => f.tage[i])).map((f) => ({ id: f.id, tage: beschreibeRelativ(f.tage, tage, kontext) })),
           hinweis: s.hinweis ? zeichenFuer(s.hinweis) : null,
           zellenHinweise: s.zeiten.some((z) => z?.hinweis) ? s.zeiten.map((z) => (z?.hinweis ? zeichenFuer(z.hinweis) : null)) : undefined,
@@ -1039,6 +1053,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           s.zellenHinweise = s.zellenHinweise?.filter((_, i) => bedient[i]);
           s.zellenSteige = s.zellenSteige?.filter((_, i) => bedient[i]);
           s.zellenGegenzeit = s.zellenGegenzeit?.filter((_, i) => bedient[i]);
+          s.zellenFluegel = s.zellenFluegel?.filter((_, i) => bedient[i]);
         }
       }
       // Ein Hinweis steht nur an Zellen, die eine Zeit oder einen Halt zeigen.
@@ -1063,6 +1078,8 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         art: e.art,
         linien,
         ...(e.signete ? { signete: verzeichnis.signeteVon(e, linien)! } : {}),
+        ...(e.takt ? { takt: true } : {}),
+        zugnummern: e.zugnummern,
         gesamt: q.gespeichert && e.art === 'linie' ? verzeichnis.gesamtFuer(e.id) : [],
         regeln: { feiertage: regel.feiertageName, schulferien: regel.schulferienName },
         tage: {

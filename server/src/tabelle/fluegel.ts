@@ -1,0 +1,100 @@
+import type { SortierZeile } from './spaltenSortierung.js';
+import type { RohSpalte, ZeitZelle } from './zusammenfassen.js';
+
+/** Eine vermutete Flügelung einer Spalte: der gemeinsame Lauf mit einer anderen Fahrt. */
+export interface RohFluegel {
+  /** Erste und letzte gemeinsame Zeile. */
+  von: number;
+  bis: number;
+  /** Zugnummer der anderen Fahrt, falls sie eine hat. */
+  mit: string | null;
+  /** Ein Byte (0/1) je Tag ab Feed-Beginn: die Tage, an denen beide fahren. */
+  tage: Uint8Array;
+}
+
+const zeitenVon = (z: ZeitZelle): number[] => [z.an, z.ab].filter((t): t is number => t !== null);
+
+/**
+ * Die gemeinsamen Läufe zweier Fahrten derselben Linie: zusammenhängende Abschnitte über mindestens zwei Halte, auf
+ * denen beide an denselben Zeilen zu denselben Zeiten halten. Am ersten Halt eines Abschnitts zählt nur die Abfahrt,
+ * am letzten nur die Ankunft: Die Zugteile kommen dort getrennt an bzw. fahren getrennt weiter. Davor und danach
+ * dürfen beide dieselben Halte zu anderen Zeiten bedienen (ein Eilzug, der auf den anderen Zugteil wartet).
+ * Liefert je Abschnitt die erste und letzte Zeile.
+ */
+function gemeinsameLaeufe(a: RohSpalte, b: RohSpalte, zeilen: SortierZeile[]): { von: number; bis: number }[] {
+  if (a.linieSchluessel !== b.linieSchluessel || a.linie !== b.linie) return [];
+  const laeufe: { von: number; bis: number }[] = [];
+  /** Der Abschnitt, der gerade wächst: erste und letzte Zeile, erster und letzter Platz. */
+  let lauf: { von: number; bis: number; erster: number; letzter: number } | null = null;
+  const schliesse = () => {
+    if (lauf && lauf.erster !== lauf.letzter) laeufe.push({ von: lauf.von, bis: lauf.bis });
+    lauf = null;
+  };
+  for (let i = 0; i < a.zeiten.length; i++) {
+    const x = a.zeiten[i];
+    const y = b.zeiten[i];
+    if (!x && !y) continue;
+    if (!x || !y) {
+      schliesse();
+      continue;
+    }
+    const platz = zeilen[i]!.platz;
+    // Ankunfts- und Abfahrtszeile desselben Halts tragen dieselben Zeiten: Die zweite verlängert nur den Abschnitt.
+    if (lauf && lauf.letzter === platz) {
+      lauf.bis = i;
+      continue;
+    }
+    if (lauf && x.an === y.an) {
+      lauf.bis = i;
+      lauf.letzter = platz;
+      if (x.ab !== y.ab) schliesse();
+      continue;
+    }
+    schliesse();
+    if (x.ab === y.ab) lauf = { von: i, bis: i, erster: platz, letzter: platz };
+  }
+  schliesse();
+  return laeufe;
+}
+
+/**
+ * Vermutet Flügelungen (`kursbuch.fluegel`): Zwei Fahrten mit einem gemeinsamen Lauf (`gemeinsameLaeufe`), die an
+ * mindestens einem Tag beide fahren, bekommen den Vermerk `fluegel`. Die Spalten selbst bleiben, wie sie sind.
+ */
+export function markiereFluegel(spalten: RohSpalte[], zeilen: SortierZeile[]): RohSpalte[] {
+  // Wer zur selben Zeit an derselben Zeile steht, kommt als Partner in Frage.
+  const jeZeit = new Map<string, number[]>();
+  spalten.forEach((s, nr) => {
+    s.zeiten.forEach((z, i) => {
+      if (!z) return;
+      for (const t of new Set(zeitenVon(z))) {
+        const k = `${i}|${t}`;
+        const liste = jeZeit.get(k);
+        if (liste) liste.push(nr);
+        else jeZeit.set(k, [nr]);
+      }
+    });
+  });
+  const vermerke = new Map<number, RohFluegel[]>();
+  const merke = (nr: number, f: RohFluegel) => {
+    const liste = vermerke.get(nr);
+    if (liste) liste.push(f);
+    else vermerke.set(nr, [f]);
+  };
+  spalten.forEach((s, nr) => {
+    const partner = new Set<number>();
+    s.zeiten.forEach((z, i) => {
+      if (z) for (const t of zeitenVon(z)) for (const p of jeZeit.get(`${i}|${t}`) ?? []) if (p > nr) partner.add(p);
+    });
+    for (const p of partner) {
+      const anderer = spalten[p]!;
+      const tage = s.tage.map((t, i) => (t && anderer.tage[i] ? 1 : 0));
+      if (!tage.includes(1)) continue;
+      for (const lauf of gemeinsameLaeufe(s, anderer, zeilen)) {
+        merke(nr, { ...lauf, mit: anderer.zugnummer, tage });
+        merke(p, { ...lauf, mit: s.zugnummer, tage });
+      }
+    }
+  });
+  return spalten.map((s, nr) => (vermerke.has(nr) ? { ...s, fluegel: vermerke.get(nr) } : s));
+}

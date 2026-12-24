@@ -167,7 +167,7 @@ test('fuegeZusammen: Eine Fahrt kurz nach Mitternacht wandert vor die noch laufe
   const h = 3600;
   // Vortag: eine Fahrt um 23 Uhr, eine über Mitternacht (B um 0:50). Neuer Tag: B um 0:30 (früher), dann eine um 6 Uhr.
   const gestern = tab([spalte([23 * h, 23 * h + 600]), spalte([23 * h + 50 * 60, 24 * h + 50 * 60])]);
-  const heute = tab([spalte([null, 30 * 60], { zugnummer: 'früh' }), spalte([6 * h, 6 * h + 600])]);
+  const heute = tab([spalte([null, 30 * 60], { zugnummer: 'früh', zellenGegenzeit: [null, 20 * 60] }), spalte([6 * h, 6 * h + 600])]);
   const t = fuegeZusammen([
     { datum: '2026-12-22', tabelle: gestern },
     { datum: '2026-12-23', tabelle: heute },
@@ -179,6 +179,8 @@ test('fuegeZusammen: Eine Fahrt kurz nach Mitternacht wandert vor die noch laufe
     ['2026-12-23', null, 6 * h + 600],
   ]);
   expect(t.spalten[1]!.folgetag).toBe('2026-12-23');
+  // Die nicht gezeigte Ankunft wandert mit: Sonst läge sie im Bildfahrplan einen Tag vor der Abfahrt.
+  expect(t.spalten[1]!.zellenGegenzeit).toEqual([null, 24 * h + 20 * 60]);
   // Liegt ein Tag dazwischen, bleibt jede Spalte in ihrem Tag.
   const mitLuecke = fuegeZusammen([
     { datum: '2026-12-22', tabelle: gestern },

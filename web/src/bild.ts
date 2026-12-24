@@ -113,8 +113,8 @@ export function fahrtlinien(tabelle: Tabelle, zuHalt: number[] | ((spalte: Tabel
     if (s.leer) continue;
     // Eine Folgetag-Spalte steht im Block des Tages davor; ihre Zeiten zählen dort schon ab 24 Uhr.
     const versatz = bezug !== null && s.datum ? tageZwischen(bezug, s.datum) * TAG : 0;
-    const punkte: Punkt[] = [];
     const zu = typeof zuHalt === 'function' ? zuHalt(spalte) : zuHalt;
+    const punkte: Punkt[] = [];
     // Zeiten je Halt: Zellen desselben Halts (Ankunfts- und Abfahrtszeile) samt der Zeit, die die Tabelle nicht zeigt.
     // So hat ein Halt mit Aufenthalt zwei Punkte, auch wenn nur seine Abfahrt in der Tabelle steht.
     let halt = -1;

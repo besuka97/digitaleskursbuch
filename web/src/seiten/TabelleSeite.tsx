@@ -135,13 +135,11 @@ function useBildStufe(schluessel: string): [number, (stufe: number) => void] {
 
 const prozent = (faktor: number) => `${Math.round(faktor * 100)} %`;
 
-const UEBERHOLUNGEN_SCHLUESSEL = 'kursbuch.ueberholungen';
-
-/** Überholungen in der Tabelle zeigen (Spalten tauschen an der Überholstelle); die Wahl bleibt auf dem Gerät. */
-function useUeberholungen(): [boolean, (wert: boolean) => void] {
+/** Ein Schalter, dessen Stellung auf dem Gerät bleibt. */
+function useSchalter(schluessel: string): [boolean, (wert: boolean) => void] {
   const [wert, setWert] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(UEBERHOLUNGEN_SCHLUESSEL) === '1';
+      return localStorage.getItem(schluessel) === '1';
     } catch {
       return false;
     }
@@ -149,13 +147,18 @@ function useUeberholungen(): [boolean, (wert: boolean) => void] {
   const setze = (neu: boolean) => {
     setWert(neu);
     try {
-      localStorage.setItem(UEBERHOLUNGEN_SCHLUESSEL, neu ? '1' : '0');
+      localStorage.setItem(schluessel, neu ? '1' : '0');
     } catch {
       // ohne Speicher gilt die Wahl nur für diese Ansicht
     }
   };
   return [wert, setze];
 }
+
+/** Überholungen in der Tabelle zeigen (Spalten tauschen an der Überholstelle). */
+const useUeberholungen = () => useSchalter('kursbuch.ueberholungen');
+/** Auch dort jede Fahrt einzeln zeigen, wo die Vorlage Taktverkehr zusammenfasst. */
+const useAlleFahrten = () => useSchalter('kursbuch.alleFahrten');
 
 const ZEITACHSE_SCHLUESSEL = 'kursbuch.zeitachse';
 
@@ -243,6 +246,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
       return o[richtung] ? { ...o, [richtung]: false } : { hin: false, gegen: false, [richtung]: true, [andere]: false };
     });
   const [ueberholungen, setUeberholungen] = useUeberholungen();
+  const [alleFahrten, setAlleFahrten] = useAlleFahrten();
   const [zeitStufe, setZeitStufe] = useBildStufe('kursbuch.bild.zeit');
   const [streckenStufe, setStreckenStufe] = useBildStufe('kursbuch.bild.strecke');
   // Gilt für alle Tabellen, bis der Tab geschlossen wird; steht deshalb nicht in der Adresse.
@@ -536,9 +540,10 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   const fuerAlle = tabelle.hinweise.filter((h) => h.zeichen === null);
   const einzelneLinien = tabelle.linien.filter((l) => l.vorlageId !== null);
   // Im Bildfahrplan erklärt der Fuß die Linien; Fußnoten und Hinweiszeichen stehen dort an keiner Fahrt.
+  const mitFluegel = !bild && gezeigteTabelle.spalten.some((s) => s.fluegel);
   const anmerkungen = bild
     ? 1 + (istGesamt ? tabelle.linien.length : 0)
-    : tabelle.fussnoten.length + tabelle.hinweise.length + hinweise.liste.length + (tabelle.sondertage.length > 0 ? 1 : 0) + (istGesamt ? tabelle.linien.length : 0);
+    : tabelle.fussnoten.length + tabelle.hinweise.length + hinweise.liste.length + (tabelle.sondertage.length > 0 ? 1 : 0) + (istGesamt ? tabelle.linien.length : 0) + (mitFluegel ? 1 : 0);
 
   return (
     <div className={stil.seite}>
@@ -625,6 +630,8 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
             onVergangen={setzeVergangen}
             ueberholungen={ueberholungen}
             onUeberholungen={bild ? undefined : setUeberholungen}
+            alleFahrten={alleFahrten}
+            onAlleFahrten={tabelle.takt && !bild ? setAlleFahrten : undefined}
           >
             {tabelle.geschwister.length > 2 && (
               <label className={stil.weitere}>
@@ -818,6 +825,8 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
             wahl={wahl}
             onWahl={setzeWahl}
             ueberholungen={ueberholungen}
+            alleFahrten={alleFahrten}
+            onAlleFahrten={() => setAlleFahrten(true)}
             tafelDatum={istFortlaufend ? tagLinks : /^\d{4}-\d{2}-\d{2}$/.test(gezeigt) ? gezeigt : null}
           />
         )}
@@ -845,8 +854,17 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
               {fuerAlle.map((h, i) => (
                 <p key={i}>Alle Fahrten: {h.text}</p>
               ))}
-              {!bild && (tabelle.fussnoten.length > 0 || hinweise.liste.length > 0 || tabelle.hinweise.length > fuerAlle.length) && (
+              {!bild && (mitFluegel || tabelle.fussnoten.length > 0 || hinweise.liste.length > 0 || tabelle.hinweise.length > fuerAlle.length) && (
                 <dl className={stil.legende}>
+                  {mitFluegel && (
+                    <div>
+                      <dt>
+                        <span aria-hidden="true" style={{ display: 'inline-block', width: '1em', height: '0.8em', boxShadow: 'inset 0 0 0 0.125rem var(--tinte)' }} />
+                        <span className={stil.unsichtbar}>Rahmen</span>
+                      </dt>
+                      <dd>Flügelzug: Die eingerahmten Fahrten sind auf diesem Abschnitt ein Zug (vermutet aus gleichen Fahrzeiten)</dd>
+                    </div>
+                  )}
                   {tabelle.hinweise
                     .filter((h) => h.zeichen !== null)
                     .map((h) => (

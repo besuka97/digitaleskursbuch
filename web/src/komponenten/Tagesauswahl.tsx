@@ -73,6 +73,9 @@ interface Props {
   /** Überholungen in der Tabelle zeigen; ohne `onUeberholungen` entfällt der Schalter (Bildfahrplan). */
   ueberholungen?: boolean;
   onUeberholungen?: (wert: boolean) => void;
+  /** Taktverkehr nicht zusammenfassen; ohne `onAlleFahrten` entfällt der Schalter (die Tabelle fasst nichts zusammen). */
+  alleFahrten?: boolean;
+  onAlleFahrten?: (wert: boolean) => void;
   /** Weiterer Inhalt am Ende der erweiterten Einstellungen. */
   erweitert?: ReactNode;
   /** Weitere Bedienelemente am Ende der Knopfzeile. */
@@ -95,6 +98,8 @@ export function Tagesauswahl({
   onVergangen,
   ueberholungen = false,
   onUeberholungen,
+  alleFahrten = false,
+  onAlleFahrten,
   children,
 }: Props) {
   // Die fortlaufende Ansicht liest nur der Browser; sie ist keine der Auswahlen des Servers.
@@ -358,6 +363,18 @@ export function Tagesauswahl({
               </span>
             </span>
           </label>
+          {onAlleFahrten && (
+            <label className={`${stil.gruppe} ${stil.schalter}`}>
+              <input type="checkbox" checked={alleFahrten} onChange={(e) => onAlleFahrten(e.target.checked)} />
+              <span>
+                <span className={stil.gruppenText}>Alle Fahrten einzeln zeigen</span>
+                <span className={stil.gruppenInfo}>
+                  Diese Tabelle fasst Fahrten in gleichem Abstand zu „alle 10 Min.“ zusammen; so steht wieder jede in
+                  ihrer Spalte
+                </span>
+              </span>
+            </label>
+          )}
           {onUeberholungen && (
             <label className={`${stil.gruppe} ${stil.schalter}`}>
               <input

@@ -69,6 +69,9 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
     bearbeitet: wahr('bearbeitet'),
     ring: wahr('ring'),
     signete: signete(),
+    takt: wahr('takt'),
+    zugnummern: wahr('zugnummern'),
+    fluegel: wahr('fluegel'),
   };
 }
 

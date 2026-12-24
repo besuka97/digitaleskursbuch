@@ -171,6 +171,7 @@ export function mitUeberholungen<T extends Tabelle>(tabelle: T): MitUeberholunge
       zellen: kopf.zellen.map((_, z) => quelle(z).zellen[z]!),
       ...(beteiligt.some((s) => s.zellenHinweise) ? { zellenHinweise: kopf.zellen.map((_, z) => quelle(z).zellenHinweise?.[z] ?? null) } : {}),
       ...(beteiligt.some((s) => s.zellenSteige) ? { zellenSteige: kopf.zellen.map((_, z) => quelle(z).zellenSteige?.[z] ?? null) } : {}),
+      ...(beteiligt.some((s) => s.zellenFluegel) ? { zellenFluegel: kopf.zellen.map((_, z) => quelle(z).zellenFluegel?.[z] ?? false) } : {}),
       ...(beteiligt.some((s) => s.zellenGegenzeit) ? { zellenGegenzeit: kopf.zellen.map((_, z) => quelle(z).zellenGegenzeit?.[z] ?? null) } : {}),
     };
   });
