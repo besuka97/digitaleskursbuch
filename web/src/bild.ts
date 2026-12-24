@@ -101,7 +101,8 @@ export function tageZwischen(von: string, bis: string): number {
 }
 
 /**
- * Je Spalte ein Linienzug durch ihre Zellen mit Zeit; Durchfahrten und Halte ohne Zeit haben keinen Punkt.
+ * Je Spalte ein Linienzug durch ihre Zellen mit Zeit, je Halt mit Ankunft und Abfahrt, wo sie sich unterscheiden;
+ * Durchfahrten und Halte ohne Zeit haben keinen Punkt.
  * `zuHalt`: je Zeile der Halt der Achse oder -1, für alle Spalten gleich oder je Spalte (`gegenJeFahrt`). `bezug`: der erste Tag der Zeitachse; null bei einzelner Auswahl,
  * dann zählt jede Spalte als Tag 0. Fahrten, die weniger als zwei Halte der Achse berühren, entfallen.
  */
@@ -114,10 +115,24 @@ export function fahrtlinien(tabelle: Tabelle, zuHalt: number[] | ((spalte: Tabel
     const versatz = bezug !== null && s.datum ? tageZwischen(bezug, s.datum) * TAG : 0;
     const punkte: Punkt[] = [];
     const zu = typeof zuHalt === 'function' ? zuHalt(spalte) : zuHalt;
+    // Zeiten je Halt: Zellen desselben Halts (Ankunfts- und Abfahrtszeile) samt der Zeit, die die Tabelle nicht zeigt.
+    // So hat ein Halt mit Aufenthalt zwei Punkte, auch wenn nur seine Abfahrt in der Tabelle steht.
+    let halt = -1;
+    let zeiten: number[] = [];
+    const schliesse = () => {
+      for (const zeit of [...new Set(zeiten)].sort((a, b) => a - b)) punkte.push({ halt, zeit: versatz + zeit });
+      zeiten = [];
+    };
     spalte.zellen.forEach((z, zi) => {
-      const halt = zu[zi] ?? -1;
-      if (typeof z === 'number' && halt >= 0) punkte.push({ halt, zeit: versatz + z });
+      const h = zu[zi] ?? -1;
+      if (typeof z !== 'number' || h < 0) return;
+      if (h !== halt) schliesse();
+      halt = h;
+      zeiten.push(z);
+      const gegen = spalte.zellenGegenzeit?.[zi];
+      if (typeof gegen === 'number') zeiten.push(gegen);
     });
+    schliesse();
     if (new Set(punkte.map((p) => p.halt)).size < 2) continue;
     linien.push({ spalte, richtung, linie: tabelle.linien[spalte.linieNr]!, punkte, gestrichelt: spalte.fussnote !== null });
   }

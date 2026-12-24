@@ -82,3 +82,18 @@ test('Abstände: Median der Fahrzeiten beider Richtungen; ohne Fahrt der Median 
   const mehr = halteAus(zeilen('A', 'N', 'B', 'C', 'D'));
   expect(abstaende(mehr, [], erst.fest).werte).toEqual([240, 240, 300, 240]);
 });
+
+test('Fahrtlinien: Steht nur die Abfahrt in der Tabelle, hat der Halt mit Aufenthalt trotzdem Ankunft und Abfahrt', () => {
+  // B nennt nur die Abfahrt (Ankunft 20 Minuten früher), C hat eigene Zeilen für Ankunft und Abfahrt.
+  const z = [zeile('A'), zeile('B'), zeile('C', 'an'), zeile('C', 'ab'), zeile('D')];
+  const t = tabelle(z, [spalte([3600, 6000, 7200, 7500, 9000], { zellenGegenzeit: [null, 4800, 7500, 7200, null] })]);
+  const [l] = fahrtlinien(t, zeilenZuHalt(halteAus(z), z.length), 'hin', null);
+  expect(l!.punkte).toEqual([
+    { halt: 0, zeit: 3600 },
+    { halt: 1, zeit: 4800 },
+    { halt: 1, zeit: 6000 },
+    { halt: 2, zeit: 7200 },
+    { halt: 2, zeit: 7500 },
+    { halt: 3, zeit: 9000 },
+  ]);
+});

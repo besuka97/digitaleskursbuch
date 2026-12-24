@@ -412,6 +412,11 @@ export interface TabellenSpalte {
   /** Je Zelle der Steig, wenn die Fahrt dort nicht am Regelhalt der Zeile hält (anderer Steig, andere Station); fehlt, wenn nie. */
   zellenSteige?: (string | null)[];
   /**
+   * Je Zelle mit Zeit die andere Zeit desselben Halts, wenn sie abweicht: die Ankunft neben der gezeigten Abfahrt
+   * oder umgekehrt. Für den Bildfahrplan, der so die Standzeit zeichnet; fehlt, wenn es keine gibt.
+   */
+  zellenGegenzeit?: (number | null)[];
+  /**
    * Die Fahrten des Feeds hinter dieser Spalte, soweit sie an den gewählten Tagen fahren. Meist eine; mehrere, wenn
    * Fahrten in der Tabelle gleich aussehen, außerhalb davon aber verschieden sind (anderer Laufweg, anderes Unternehmen).
    */

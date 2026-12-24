@@ -224,6 +224,7 @@ export function nurZeilen<T extends Tabelle>(tabelle: T, behalten: Set<number>):
     zellen: nur(s.zellen),
     ...(s.zellenHinweise ? { zellenHinweise: nur(s.zellenHinweise) } : {}),
     ...(s.zellenSteige ? { zellenSteige: nur(s.zellenSteige) } : {}),
+    ...(s.zellenGegenzeit ? { zellenGegenzeit: nur(s.zellenGegenzeit) } : {}),
   }));
   return { ...tabelle, zeilen, spalten };
 }

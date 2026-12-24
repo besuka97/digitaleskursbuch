@@ -86,6 +86,20 @@ export function sichtbareZellen(s: RohSpalte, zeilen: SortierZeile[]): Zelle[] {
 }
 
 /**
+ * Je sichtbarer Zeit die andere Zeit desselben Halts (Ankunft neben Abfahrt oder umgekehrt), wenn sie abweicht;
+ * undefined, wenn die Spalte keine solche hat.
+ */
+export function gegenzeiten(s: RohSpalte, zellen: Zelle[]): (number | null)[] | undefined {
+  const gegen = zellen.map((z, i) => {
+    const t = s.zeiten[i];
+    if (typeof z !== 'number' || !t) return null;
+    const andere = z === t.ab ? t.an : t.ab;
+    return andere !== null && andere !== undefined && andere !== z ? andere : null;
+  });
+  return gegen.some((g) => g !== null) ? gegen : undefined;
+}
+
+/**
  * Fahrten mit gleicher Linie, gleichem Start/Ziel und gleichen sichtbaren Zeiten werden eine Spalte; die Tage
  * werden vereinigt. Verglichen wird, was die Tabelle zeigt: Weicht nur eine Zeit ab, die in keiner Zeile steht
  * (etwa die Ankunft an einem Halt, der nur die Abfahrt nennt), sähen zwei Spalten sonst gleich aus.

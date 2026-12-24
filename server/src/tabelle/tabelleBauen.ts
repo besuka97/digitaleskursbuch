@@ -34,7 +34,7 @@ import { sortiereSpalten, type SortierZeile } from './spaltenSortierung.js';
 import { abweichendeTage, einzeltage, gleicheTage, bereichTage, fensterTage, presetTage, regelfahrten, sondertage, tagesgruppen, type TagesgruppeIntern, type Zeitfenster } from './tagesauswahl.js';
 import { ordneZu, teileRing, type HaltDerFahrt, type Platz } from './zuordnung.js';
 import { nurWoSchneller } from './schneller.js';
-import { aufKalendertag, fasseZusammen, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
+import { aufKalendertag, fasseZusammen, gegenzeiten, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
 
 /** Eine mitgeschickte Vorlage sähe mehr Fahrten an, als die offene Route erlaubt. */
 export class ZuVieleFahrten extends Error {
@@ -1006,9 +1006,10 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
             fussnoten.push({ zeichen, text });
           }
         }
+        const zellen = sichtbareZellen(s, g.sortierZeilen);
         return {
           linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: s.zugnummer, von: s.von, nach: s.nach, durchVon: s.durchVon, durchNach: s.durchNach,
-          fussnote: zeichen, zellen: sichtbareZellen(s, g.sortierZeilen),
+          fussnote: zeichen, zellen, zellenGegenzeit: gegenzeiten(s, zellen),
           fahrten: (s.fahrten ?? []).filter((f) => tage.some((i) => f.tage[i])).map((f) => ({ id: f.id, tage: beschreibeRelativ(f.tage, tage, kontext) })),
           hinweis: s.hinweis ? zeichenFuer(s.hinweis) : null,
           zellenHinweise: s.zeiten.some((z) => z?.hinweis) ? s.zeiten.map((z) => (z?.hinweis ? zeichenFuer(z.hinweis) : null)) : undefined,
@@ -1037,6 +1038,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           s.zellen = s.zellen.filter((_, i) => bedient[i]);
           s.zellenHinweise = s.zellenHinweise?.filter((_, i) => bedient[i]);
           s.zellenSteige = s.zellenSteige?.filter((_, i) => bedient[i]);
+          s.zellenGegenzeit = s.zellenGegenzeit?.filter((_, i) => bedient[i]);
         }
       }
       // Ein Hinweis steht nur an Zellen, die eine Zeit oder einen Halt zeigen.
