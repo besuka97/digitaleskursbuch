@@ -13,7 +13,16 @@ liest den Ordner beim Start und nach jeder Änderung neu.
   Vorlage im Editor anlegen und unter „JSON“ ansehen.
 - **Zusatzblock `kursbuch`:** `verkehrsmittel`, `unternehmen`, `linienFarbe`,
   `linienTextfarbe`, `routeIds`, `gegenrichtungId`, `linie`, `bearbeitet`,
-  `nurSchneller`, `schnellerToleranz`, `ring`.
+  `nurSchneller`, `schnellerToleranz`, `ring`, `anschluesse`.
+- **Anschlussleisten (`anschluesse`):** eine Liste, höchstens 8 Einträge, je
+  mit `id`, `bezug` (die `rowId` einer Stationszeile), `richtung` (`von` =
+  Zubringer, `nach` = Abbringer), dem eigenen Linienfilter
+  (`lineFilterMode`, `linePrimaryText`, `lineHardExcludeText`,
+  `includedRouteTypes`, wahlweise `routeIds`), `halte` (höchstens 12, je
+  `{ "stopRef": …, "label": … }`), wahlweise `umstieg` (Anschluss an anderer
+  Station, `{ "stopRef": … }`) und `uebergang` (Minuten, 0 bis 30, ohne
+  Angabe 3). Die Leiste steht in der Tabelle unmittelbar über bzw. unter
+  ihrer Bezugsstation ([Auswahlregel](funktionsweise.md#anschlussleisten)).
 - **Ringlinie (`ring: true`):** Die Zeilen nennen genau eine Runde, vom ersten
   Halt bis wieder zu ihm (derselbe Halt steht oben und unten). Eine Fahrt, die
   über das Ende hinaus weiterfährt, steht je Runde in einer eigenen Spalte; der

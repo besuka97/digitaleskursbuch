@@ -194,6 +194,39 @@ berühren, fallen heraus. Eine zweite Gruppe B an den Halten eines Asts holt
 zusätzlich die Fahrten, die diesen Ast ganz befahren. Zur Wahl steht immer ein
 Buchstabe mehr, als schon verwendet ist.
 
+## Anschlüsse
+
+Eine Anschlussleiste zeigt an einer Station der Tabelle, womit man dort
+ankommt oder weiterfährt: je Spalte die Zeiten der Anschlussfahrt an einigen
+weiteren Stationen, darüber ihr Liniensignet. In der Tabelle steht die Leiste
+kursiv und hinterlegt unmittelbar an der Station – der Zubringer über ihr,
+der Abbringer unter ihr.
+
+„Anschluss hinzufügen“ legt eine Leiste an der letzten Station an. Je Leiste:
+
+- **Bezugsstation:** die Station der Tabelle, an der umgestiegen wird. Wird
+  ihre Zeile gelöscht, bleibt die Leiste mit dem Hinweis „Ohne
+  Bezugsstation“ stehen, bis eine andere gewählt ist; die Tabelle zeigt sie
+  so lange nicht.
+- **Richtung:** Zubringer (kommt hier an) oder Abbringer (fährt hier ab).
+- **Übergangszeit:** So viele Minuten müssen mindestens zwischen Ankunft und
+  Abfahrt liegen (0 bis 30, Vorgabe 3).
+- **Anschluss an anderer Station:** wenn der Anschluss nicht an der
+  Bezugsstation selbst fährt, sondern einen Fußweg entfernt (Ankunft
+  Durlach Bahnhof, Anschluss ab Auer Straße). Die Station steht dann als
+  eigene Zeile in der Leiste, neben der Bezugsstation. Die Übergangszeit
+  muss den Weg einschließen.
+- **Linien des Anschlusses:** ein eigener Filter je Leiste, unabhängig von
+  den Linien der Tabelle – bestimmte Linien aus der Suche oder Liniennamen
+  mit „nur diese“ oder „alle außer diesen“, Ausschlüssen und Verkehrsmitteln.
+- **Halte der Leiste:** die Stationen, die die Leiste zeigt, in Fahrtrichtung
+  des Anschlusses; höchstens 12. Ohne Halt zeigt die Tabelle die Leiste
+  nicht.
+
+Die Pfeile neben dem Titel ordnen Leisten, die an derselben Stelle stehen.
+Eine Tabelle kann höchstens 8 Leisten haben. Welche Fahrt als Anschluss
+gilt, steht unter [Funktionsweise](funktionsweise.md#anschlussleisten).
+
 ## Grenzen
 
 Eine Vorlage darf höchstens 256 KiB groß sein und 400 Zeilen in 40

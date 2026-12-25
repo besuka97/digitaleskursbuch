@@ -35,6 +35,31 @@ und Ziel außerhalb der Tabelle und für Durchbindungen (gleicher Umlauf; im
 Fern- und Regionalverkehr und bei der S-Bahn auch gleiche Zugnummer am selben
 Bahnhof).
 
+## Anschlussleisten
+
+Je Leiste sucht der Server die Fahrten, die ihr Linienfilter zulässt, an der
+Anschlussstation halten (der Bezugsstation oder der abweichend gewählten
+Station) und danach (Abbringer) bzw. davor (Zubringer) mindestens einen Halt
+der Leiste bedienen. Je Spalte der Tabelle gilt dann:
+
+- **Abbringer:** die früheste Abfahrt ab der Ankunft der Spalte an der
+  Bezugsstation plus Übergangszeit, höchstens 60 Minuten danach.
+- **Zubringer:** die späteste Ankunft bis zur Abfahrt der Spalte minus
+  Übergangszeit, höchstens 60 Minuten davor.
+- Die Anschlussfahrt muss an **allen** gezeigten Tagen der Spalte fahren.
+  Fortlaufend steht jede Spalte für einen Tag; dort fällt deshalb kein
+  Anschluss wegen abweichender Verkehrstage weg. In der Tabelle einer
+  Tagesart (Mo–Fr) bleibt die Leiste leer, wenn der Anschluss nur an
+  einigen dieser Tage besteht.
+- Ein- und Ausstiegsverbote gelten auf beiden Seiten. Die Fahrt der Spalte
+  selbst ist nie ihr eigener Anschluss.
+- Hält die Spalte nicht an der Bezugsstation, bleibt die Leiste dort leer.
+
+Anschlüsse über Mitternacht werden gefunden. Eine Spalte, die Fahrten im
+Takt zusammenfasst („alle 10 Min.“), zeigt keine Anschlüsse; die erste und
+die letzte Fahrt des Takts zeigen sie. Der Bildfahrplan zeichnet keine
+Anschlüsse. Unter „Erweitert“ lassen sich die Leisten ausblenden.
+
 ## Bildfahrplan
 
 Auf der Tabellenseite schaltet der Knopf neben der Gegenrichtung zum Bildfahrplan um (`ansicht=bild` in der Adresse).

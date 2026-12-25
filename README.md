@@ -10,13 +10,22 @@ GTFS-Feeds und aus Vorlagen. Eine Vorlage legt fest, welche Halte als Zeilen
 erscheinen und welche Linien in die Tabelle gehören; die Zeiten kommen bei
 jedem Aufruf aus den Fahrplandaten.
 
+Die Hauptansicht ist die **fortlaufende Tabelle**: Sie beginnt bei der
+aktuellen Uhrzeit und läuft Tag für Tag weiter, über Mitternacht und über den
+Wechsel von Werktag zu Wochenende hinweg. Man blättert nicht zwischen
+Fahrplänen, sondern scrollt durch die Zeit; weitere Tage lädt die Seite nach.
+Jede Spalte ist eine Fahrt an genau ihrem Tag, ohne Fußnoten zu Verkehrstagen.
+
 Was die Seite kann:
 
 - **Tabellen** je Linie und Richtung, dazu Gesamttabellen für Linienfamilien
-  und Strecken. Verkehrstage nach Wahl: Mo–Fr, Sa, So + Feiertag, ein Datum,
-  ein Zeitraum, Tagesgruppen oder fortlaufend über die Tagesgrenze.
+  und Strecken, in der Regel fortlaufend. Wer den Fahrplan einer Tagesart
+  sucht, wählt stattdessen Mo–Fr, Sa, So + Feiertag, ein Datum, einen
+  Zeitraum oder Tagesgruppen.
+- **Anschlussleisten:** Zubringer und Abbringer anderer Linien stehen kursiv
+  unmittelbar an ihrer Station, auch mit Fußweg zu einer Nachbarstation.
 - **Bildfahrplan** zu jeder Tabelle: jede Fahrt als Linie über Zeit und
-  Strecke, mit Gegenrichtung.
+  Strecke, mit Gegenrichtung, ebenfalls fortlaufend.
 - **Abfahrtstafel** je Station, als Liste nach Zeit oder Richtung oder als
   Belegung der Steige im Bild.
 - **Zugdetails** zu jeder Fahrt und ein **Reiseplan**, der Einstieg und
