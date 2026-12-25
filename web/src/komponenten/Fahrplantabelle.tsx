@@ -318,7 +318,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
         const linien = istLaufend ? grenzen(l.zeile, si).replace(` ${stil.tagesgrenze}`, '') : linieVor(si);
         const a = s.leisten?.[li] ?? null;
         return (
-          <td key={sk(si)} className={`${klasse}${linien}`}>
+          <td key={sk(si)} className={`${klasse}${linien}${a?.selbst ? ` ${stil.anschlussSelbst}` : ''}`}>
             {a && inhalt(si, a)}
           </td>
         );

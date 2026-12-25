@@ -502,6 +502,8 @@ export interface SpaltenAnschluss {
   fahrt: string;
   /** Je Zeile der Leiste die Zeit in der Zählung der Spalte. */
   zellen: Zelle[];
+  /** Die Spalte fährt die Leiste selbst ab (dieselbe Fahrt oder ihre Durchbindung): kein Umstieg, in der Tabelle wie eigene Halte gesetzt. */
+  selbst?: true;
 }
 
 export interface TabellenSpalte {
