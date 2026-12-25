@@ -30,7 +30,8 @@
 5. Fährt eine Spalte nicht an allen gewählten Tagen, bekommt sie eine Fußnote.
 6. Zeilen ohne Halt werden ausgeblendet.
 
-Zusatzzeilen bei Bedarf: Zugnummer sowie „kommt von / weiter nach“ für Start
+Zusatzzeilen bei Bedarf: Gattung (nach den Regeln aus `gattungen.json`,
+ohne eigene Angabe der Vorlage nur in Tabellen mit Fernverkehr), Zugnummer sowie „kommt von / weiter nach“ für Start
 und Ziel außerhalb der Tabelle und für Durchbindungen (gleicher Umlauf; im
 Fern- und Regionalverkehr und bei der S-Bahn auch gleiche Zugnummer am selben
 Bahnhof).

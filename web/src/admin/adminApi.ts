@@ -1,4 +1,4 @@
-import type { AdminDaten, EigeneLinienfarbe, Quellenangaben, VerkehrsmittelErgebnis, VerkehrsmittelVorgabe, AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, ErzeugeAuftrag, ErzeugeErgebnis, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
+import type { AdminDaten, EigeneLinienfarbe, GattungsRegel, Quellenangaben, VerkehrsmittelErgebnis, VerkehrsmittelVorgabe, AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, ErzeugeAuftrag, ErzeugeErgebnis, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
 import { ApiFehler, hole, rufe } from '../api';
 
 const abmeldeHoerer = new Set<() => void>();
@@ -116,6 +116,10 @@ const ersetze = (koerper: unknown): RequestInit => ({ ...senden(koerper), method
 
 export function speichereVerkehrsmittel(korrekturen: VerkehrsmittelVorgabe[]): Promise<VerkehrsmittelErgebnis> {
   return geschuetzt(hole<VerkehrsmittelErgebnis>('/api/admin/daten/verkehrsmittel', ersetze({ korrekturen })));
+}
+
+export async function speichereGattungen(regeln: GattungsRegel[]): Promise<GattungsRegel[]> {
+  return (await geschuetzt(hole<{ regeln: GattungsRegel[] }>('/api/admin/daten/gattungen', ersetze({ regeln })))).regeln;
 }
 
 export async function speichereLinienfarben(linien: EigeneLinienfarbe[]): Promise<EigeneLinienfarbe[]> {

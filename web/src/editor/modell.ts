@@ -159,6 +159,8 @@ export interface Kopf {
   fluegel: boolean;
   /** null = nach Verkehrsmittel (nur Eisenbahn). */
   zugnummern: boolean | null;
+  /** null = nur in Tabellen mit Fernverkehr. */
+  gattungen: boolean | null;
 }
 
 export function kopf(v: Roh): Kopf {
@@ -178,6 +180,7 @@ export function kopf(v: Roh): Kopf {
     takt: k.takt === true,
     fluegel: k.fluegel === true,
     zugnummern: typeof k.zugnummern === 'boolean' ? k.zugnummern : null,
+    gattungen: typeof k.gattungen === 'boolean' ? k.gattungen : null,
   };
 }
 
@@ -744,6 +747,14 @@ export function setzeZugnummern(v: Roh, an: boolean | null): Roh {
   const k: Record<string, unknown> = { ...kursbuch(v) };
   if (an === null) delete k.zugnummern;
   else k.zugnummern = an;
+  return { ...v, kursbuch: k };
+}
+
+/** Zeile „Gattung“, siehe `KursbuchZusatz.gattungen`; null zeigt sie nur in Tabellen mit Fernverkehr. */
+export function setzeGattungen(v: Roh, an: boolean | null): Roh {
+  const k: Record<string, unknown> = { ...kursbuch(v) };
+  if (an === null) delete k.gattungen;
+  else k.gattungen = an;
   return { ...v, kursbuch: k };
 }
 

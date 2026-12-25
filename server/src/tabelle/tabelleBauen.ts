@@ -20,7 +20,8 @@ import {
 } from '@kursbuch/shared';
 import { feedMeta, type Db } from '../gtfs/db.js';
 import { verkehrsmittelVon } from '../gtfs/verkehrsmittel.js';
-import { ANSCHLUSS_UEBERGANG_VORGABE, type TabellenLeiste, type VerkehrsmittelId } from '@kursbuch/shared';
+import { ANSCHLUSS_UEBERGANG_VORGABE, GATTUNGS_VORGABEN, type TabellenLeiste, type VerkehrsmittelId } from '@kursbuch/shared';
+import { gattungsFinder, type GattungsFinder } from '../gattungen.js';
 import { datumAusIndex, tagIndex, zeitraumLaenge } from '../kalender/datum.js';
 import type { FeiertagsGebiet } from '../kalender/feiertage.js';
 import { fahrgastTeil } from '../gtfs/ableitungen.js';
@@ -91,6 +92,8 @@ export interface TabellenDienstOptionen {
   /** Regeln je Linie; fehlen sie, gilt für alle Tabellen das feste Regime aus `feiertagsGebiet` und `schulferien`. */
   regeln?: Kalenderregeln;
   cacheGroesse?: number;
+  /** Zuggattung je Fahrt; ohne Angabe gelten die Vorgaben (`GATTUNGS_VORGABEN`). */
+  gattungen?: GattungsFinder;
 }
 
 /** Kleiner Zwischenspeicher: zuletzt genutzte Einträge bleiben. */
@@ -253,6 +256,24 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
   const mitVerbot = db.prepare("SELECT 1 FROM pragma_table_info('stop_times') WHERE name = 'verbot'").get() !== undefined;
   const sqlHaltezeiten = db.prepare(`SELECT stop_id, an, ab, ${mitVerbot ? 'verbot' : '0 AS verbot'}, ${mitHinweisen ? 'hinweis' : 'NULL AS hinweis'} FROM stop_times WHERE trip_id = ? ORDER BY seq`);
   const sqlDienst = db.prepare('SELECT bitmaske FROM dienste WHERE service_id = ?').pluck();
+
+  const gattungsRegel = o.gattungen ?? gattungsFinder(GATTUNGS_VORGABEN);
+  const sqlRouteUnternehmen = db.prepare("SELECT coalesce(a.name, '') FROM routes r LEFT JOIN agency a ON a.agency_id = r.agency_id WHERE r.route_id = ?").pluck();
+  const sqlZiel = db.prepare('SELECT headsign FROM trips WHERE trip_id = ?').pluck();
+  const routenMerkmale = new Map<string, { unternehmen: string; verkehrsmittel: VerkehrsmittelId }>();
+  /** Zuggattung der Fahrt nach den Regeln der Verwaltung; sie hängt an der Route der Fahrt, an ihrer Zugnummer und ihrem Ziel. */
+  const gattungDer = (tripId: string, r: RouteZeile, zugnummer: string | null): string | null => {
+    let m = routenMerkmale.get(r.route_id);
+    if (!m) {
+      const ausLinie = r.linie_id !== null ? (sqlLinie?.get(r.linie_id) as { verkehrsmittel: VerkehrsmittelId } | undefined)?.verkehrsmittel : undefined;
+      m = { unternehmen: String(sqlRouteUnternehmen.get(r.route_id) ?? ''), verkehrsmittel: ausLinie ?? verkehrsmittelVon(r.route_type, r.short_name ?? '') };
+      routenMerkmale.set(r.route_id, m);
+    }
+    return gattungsRegel({
+      routeId: r.route_id, ...m, typ: r.route_type, linie: r.short_name ?? '', langname: r.long_name ?? '', zugnummer: zugnummer || null,
+      ziel: () => String(sqlZiel.get(tripId) ?? ''),
+    });
+  };
 
   interface RouteZeile { route_id: string; short_name: string | null; long_name: string | null; route_type: number; linie_id: number | null }
 
@@ -773,6 +794,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
             linie,
             linieSchluessel: massgeblich.linie_id !== null ? String(massgeblich.linie_id) : `n:${linie}`,
             zugnummer: zugnummer || null,
+            gattung: gattungDer(eigene, massgeblich, zugnummer),
             durchVon: durchbindung(vorGlieder, linie, -1, sichtbar, ganzeRoute && mitKette && anfang(erster) === 0),
             durchNach: durchbindung(nachGlieder, linie, 1, sichtbar, ganzeRoute && mitKette && ende(letzter) === halte.length - 1),
             von: anfang(erster) > 0 ? bahnhofName(halte[0].bahnhofId) : null,
@@ -1160,7 +1182,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         }
         const zellen = sichtbareZellen(s, g.sortierZeilen);
         return {
-          linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: s.zugnummer, von: s.von, nach: s.nach, durchVon: s.durchVon, durchNach: s.durchNach,
+          linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: s.zugnummer, ...(s.gattung ? { gattung: s.gattung } : {}), von: s.von, nach: s.nach, durchVon: s.durchVon, durchNach: s.durchNach,
           fussnote: zeichen, zellen, zellenGegenzeit: gegenzeiten(s, zellen), ...fluegelAn(s, tage, g.zeilen),
           fahrten: (s.fahrten ?? []).filter((f) => tage.some((i) => f.tage[i])).map((f) => ({ id: f.id, tage: beschreibeRelativ(f.tage, tage, kontext) })),
           hinweis: s.hinweis ? zeichenFuer(s.hinweis) : null,
@@ -1239,6 +1261,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         ...(e.signete ? { signete: verzeichnis.signeteVon(e, linien)! } : {}),
         ...(e.takt ? { takt: true } : {}),
         zugnummern: e.zugnummern,
+        gattungen: e.gattungen ?? linien.some((l) => l.verkehrsmittel === 'fernverkehr' && !l.nurAnschluss),
         gesamt: q.gespeichert && e.art === 'linie' ? verzeichnis.gesamtFuer(e.id) : [],
         regeln: { feiertage: regel.feiertageName, schulferien: regel.schulferienName },
         tage: {
@@ -1295,8 +1318,10 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
     };
     const alle = zaehle(tage).anzahl;
     const glied = (g: KettenGlied): FahrtGlied => {
-      const zeile = sqlFahrt.get(g.fahrt.trip_id) as { zugnummer: string | null; short_name: string | null; long_name: string | null } | undefined;
-      return { id: g.fahrt.trip_id, linie: zeile?.short_name || zeile?.long_name || '', zugnummer: zeile?.zugnummer || null, halte: detailHalte(g.halte) };
+      const zeile = sqlFahrt.get(g.fahrt.trip_id) as { route_id: string; zugnummer: string | null; short_name: string | null; long_name: string | null } | undefined;
+      const r = zeile ? (sqlRoute.get(zeile.route_id) as RouteZeile | undefined) : undefined;
+      const gattung = r ? gattungDer(g.fahrt.trip_id, r, zeile!.zugnummer) : null;
+      return { id: g.fahrt.trip_id, linie: zeile?.short_name || zeile?.long_name || '', zugnummer: zeile?.zugnummer || null, ...(gattung ? { gattung } : {}), halte: detailHalte(g.halte) };
     };
     const besucht = new Set([id]);
     const ergebnis: FahrtKette[] = [];
@@ -1356,10 +1381,13 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       const f = sqlFahrt.get(id) as { route_id: string; zugnummer: string | null; short_name: string | null; long_name: string | null; unternehmen: string } | undefined;
       if (!f) return null;
       const gueltigkeit = gueltigkeitDer(id, f.route_id, f.unternehmen);
+      const route = sqlRoute.get(f.route_id) as RouteZeile | undefined;
+      const gattung = route ? gattungDer(id, route, f.zugnummer) : null;
       return {
         id,
         linie: f.short_name || f.long_name || '',
         zugnummer: f.zugnummer || null,
+        ...(gattung ? { gattung } : {}),
         unternehmen: f.unternehmen,
         ...(gueltigkeit ? { gueltigkeit } : {}),
         halte: detailHalte(halteDer(id)),

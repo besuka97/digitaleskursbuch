@@ -31,6 +31,16 @@ export function datenRouten(admin: FastifyInstance, dienst: DatenDienst, melde: 
     }
   });
 
+  admin.put('/daten/gattungen', async (anfrage, antwort) => {
+    try {
+      const regeln = dienst.setzeGattungen(anfrage.body);
+      melde(`Gattungsregeln gespeichert: ${regeln.length}`);
+      return { regeln };
+    } catch (fehler) {
+      return lehneAb(antwort, fehler);
+    }
+  });
+
   admin.put('/daten/verkehrsmittel', async (anfrage, antwort) => {
     try {
       const ergebnis = dienst.setzeVerkehrsmittel(anfrage.body);

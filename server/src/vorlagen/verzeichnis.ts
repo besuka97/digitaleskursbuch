@@ -65,6 +65,8 @@ export interface VorlagenEintrag {
   takt: boolean;
   /** Zeile „Zugnummer“ zeigen: nach der Vorlage, sonst nur bei der Eisenbahn. */
   zugnummern: boolean;
+  /** Zeile „Gattung“ zeigen: nach der Vorlage; null überlässt es der Tabelle (nur mit Fernverkehr). */
+  gattungen: boolean | null;
 }
 
 export interface GesamtFilter {
@@ -507,6 +509,7 @@ export function oeffneVerzeichnis(
       signete: k.signete ?? null,
       takt: k.takt === true,
       zugnummern: k.zugnummern ?? zugnummernUeblich(verkehrsmittel),
+      gattungen: k.gattungen ?? null,
       suchtext: [t.identifier, t.title, unternehmen, ...halte].join(' ').toLowerCase(),
       routen: k.routeIds ?? [],
     };

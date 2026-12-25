@@ -173,6 +173,8 @@ export interface KursbuchZusatz {
   takt?: boolean;
   /** Zeile „Zugnummer“ zeigen. Ohne Angabe nur bei der Eisenbahn (`zugnummernUeblich`). */
   zugnummern?: boolean;
+  /** Zeile „Gattung“ zeigen (ICE, IC, RE …, nach den Gattungsregeln der Verwaltung). Ohne Angabe nur in Tabellen mit Fernverkehr. */
+  gattungen?: boolean;
   /**
    * Flügelungen vermuten: Zwei Fahrten derselben Linie, die auf gemeinsamen Halten dieselben Zeiten haben oder von
    * denen eine am Trennbahnhof zur selben Minute beginnt oder endet, sind in der Tabelle als Flügelzug markiert.
@@ -506,6 +508,8 @@ export interface TabellenSpalte {
   linieNr: number;
   /** Zugnummer (trip_short_name), falls der Feed eine nennt. */
   zugnummer: string | null;
+  /** Zuggattung nach den Gattungsregeln (ICE, RE …); fehlt, wenn keine Regel greift. */
+  gattung?: string | null;
   /** Start der Fahrt, wenn sie vor der ersten Zeile der Tabelle beginnt. */
   von: string | null;
   /** Ziel der Fahrt, wenn sie über die letzte Zeile der Tabelle hinausgeht. */
@@ -553,6 +557,8 @@ export interface FahrtDetail {
   id: string;
   linie: string;
   zugnummer: string | null;
+  /** Zuggattung nach den Gattungsregeln. */
+  gattung?: string | null;
   /** Unternehmen der Route dieser Fahrt; kann von dem der Linie abweichen. */
   unternehmen: string;
   /** Verkehrstage genau dieser Fahrt im ganzen Fahrplanzeitraum; fehlt, wenn der Fahrplan sie an keinem Tag führt. */
@@ -579,6 +585,7 @@ export interface FahrtGlied {
   id: string;
   linie: string;
   zugnummer: string | null;
+  gattung?: string | null;
   halte: FahrtHalt[];
 }
 
@@ -637,6 +644,8 @@ export interface Tabelle {
   takt?: boolean;
   /** false: Die Zeile „Zugnummer“ entfällt (`kursbuch.zugnummern`, sonst nach Verkehrsmittel). Die Spalten nennen die Nummern trotzdem. */
   zugnummern?: boolean;
+  /** true: Die Zeile „Gattung“ steht (`kursbuch.gattungen`, sonst nur mit Fernverkehr in der Tabelle). Die Spalten nennen die Gattung in jedem Fall. */
+  gattungen?: boolean;
   /** Bei einer Linientabelle: Gesamttabellen gleicher Richtung, an denen die Linie beteiligt ist. */
   gesamt: GesamtKurz[];
   /** Namen der geltenden Feiertags- und Schulferienregel; `schulferien` ist null, wenn keine hinterlegt sind. */
@@ -785,6 +794,48 @@ export interface VerkehrsmittelVorgabe {
   verkehrsmittel: VerkehrsmittelId;
 }
 
+/** Worauf das Muster einer Gattungsregel angewandt wird: Linienname kurz, lang, Fahrtziel (trip_headsign) oder Zugnummer. */
+export type GattungsFeld = 'linie' | 'langname' | 'ziel' | 'zugnummer';
+export const GATTUNGS_FELDER: { id: GattungsFeld; name: string }[] = [
+  { id: 'linie', name: 'Linienname' },
+  { id: 'langname', name: 'langer Linienname' },
+  { id: 'ziel', name: 'Fahrtziel' },
+  { id: 'zugnummer', name: 'Zugnummer' },
+];
+
+/**
+ * Eine Zeile aus `gattungen.json`: Welche Fahrten welche Zuggattung tragen. Alle Bedingungen sind freiwillig und
+ * müssen gemeinsam zutreffen; von oben nach unten gilt die erste passende Regel.
+ */
+export interface GattungsRegel {
+  /** Kennung des Feeds (Anfang der Routenkennung vor dem Doppelpunkt). */
+  feed?: string;
+  unternehmen?: string;
+  verkehrsmittel?: VerkehrsmittelId;
+  /** route_type des Feeds, einer davon. */
+  typ?: number[];
+  /** Zugnummern, einzeln („85012“) oder als Bereich („85100-85199“); führende Nullen zählen nicht. */
+  zugnummern?: string[];
+  /** Regulärer Ausdruck, der im `feld` (ohne Angabe: Linienname) vorkommen muss. */
+  muster?: string;
+  feld?: GattungsFeld;
+  /** Die Gattung; `$1` … `$9` stehen für die Klammern des Musters. Leer: Diese Fahrten tragen keine Gattung. */
+  gattung: string;
+}
+
+/** Gelten, solange es keine `gattungen.json` gibt. */
+export const GATTUNGS_VORGABEN: GattungsRegel[] = [
+  // Fernverkehr: Nennt der Linienname die Gattung („NJ“, „ICE 28“), gilt sie; sonst (DB: „42“) der Typ des Feeds.
+  { verkehrsmittel: 'fernverkehr', feld: 'linie', muster: '^([A-Za-z]+)', gattung: '$1' },
+  { typ: [101], gattung: 'ICE' },
+  { typ: [102], gattung: 'IC' },
+  { typ: [103], gattung: 'IR' },
+  // Tokio: Die Gattung steht in Klammern vor dem Fahrtziel, „(特急 Limited Express) 新宿 Shinjuku“.
+  { feed: 'jp-tokyo-rail', feld: 'ziel', muster: '^\\((?:\\S+ )?([^)]+)\\)', gattung: '$1' },
+  { verkehrsmittel: 'regionalverkehr', feld: 'linie', muster: '^([A-Za-z]+)\\s*\\d', gattung: '$1' },
+  { verkehrsmittel: 'sbahn', feld: 'linie', muster: '^([A-Za-z]+)\\s*\\d', gattung: '$1' },
+];
+
 /** Eine Zeile aus `linienfarben.json`: Sie geht der Farbe aus Feed und Sammlung vor. */
 export interface EigeneLinienfarbe {
   unternehmen: string;
@@ -811,6 +862,10 @@ export interface AdminDaten {
   verkehrsmittel: VerkehrsmittelVorgabe[];
   quellen: Quellenangaben;
   linienfarben: EigeneLinienfarbe[];
+  /** Die geltenden Gattungsregeln: aus `gattungen.json`, sonst die Vorgaben. */
+  gattungen: GattungsRegel[];
+  /** Kennungen der Feeds im Bestand, als Vorschläge. */
+  feeds: string[];
   /** Namen der Unternehmen im Bestand, als Vorschläge. */
   unternehmen: string[];
 }

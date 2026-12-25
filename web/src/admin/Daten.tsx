@@ -1,12 +1,12 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import {
-  SIGNET_FORMEN, VERKEHRSMITTEL,
-  type AdminDaten, type Datenquelle, type EigeneLinienfarbe, type SignetForm, type VerkehrsmittelId, type VerkehrsmittelVorgabe,
+  GATTUNGS_FELDER, GATTUNGS_VORGABEN, SIGNET_FORMEN, VERKEHRSMITTEL,
+  type AdminDaten, type Datenquelle, type EigeneLinienfarbe, type GattungsFeld, type GattungsRegel, type SignetForm, type VerkehrsmittelId, type VerkehrsmittelVorgabe,
 } from '@kursbuch/shared';
 import type { ApiFehler } from '../api';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
-import { ladeDaten, speichereLinienfarben, speichereQuellen, speichereVerkehrsmittel } from './adminApi';
+import { ladeDaten, speichereGattungen, speichereLinienfarben, speichereQuellen, speichereVerkehrsmittel } from './adminApi';
 import stil from './Admin.module.css';
 
 /** Ein Abschnitt mit eigener Schaltfläche zum Speichern, eigener Meldung und eigenem Fehler. */
@@ -113,6 +113,114 @@ function Verkehrsmittel(p: { anfang: VerkehrsmittelVorgabe[]; vorschlaege: strin
       </table>
       <button type="button" className={stil.textknopf} onClick={() => setZeilen([...zeilen, { unternehmen: '', verkehrsmittel: 'bus' }])}>
         Vorgabe hinzufügen
+      </button>
+    </Abschnitt>
+  );
+}
+
+/** Eine Gattungsregel, wie sie in den Feldern steht: Listen als Text. */
+interface GattungsZeile {
+  feed: string; unternehmen: string; verkehrsmittel: VerkehrsmittelId | ''; typ: string; zugnummern: string; feld: GattungsFeld; muster: string; gattung: string;
+}
+const alsZeile = (r: GattungsRegel): GattungsZeile => ({
+  feed: r.feed ?? '', unternehmen: r.unternehmen ?? '', verkehrsmittel: r.verkehrsmittel ?? '', typ: (r.typ ?? []).join(', '),
+  zugnummern: (r.zugnummern ?? []).join(', '), feld: r.feld ?? 'linie', muster: r.muster ?? '', gattung: r.gattung,
+});
+const teile = (text: string) => text.split(/[,;\s]+/).filter((t) => t !== '');
+const alsRegel = (z: GattungsZeile): GattungsRegel => ({
+  ...(z.feed.trim() ? { feed: z.feed.trim() } : {}),
+  ...(z.unternehmen.trim() ? { unternehmen: z.unternehmen.trim() } : {}),
+  ...(z.verkehrsmittel ? { verkehrsmittel: z.verkehrsmittel } : {}),
+  // Was keine Zahl ist, geht unverändert an den Server: Er meldet die Zeile.
+  ...(teile(z.typ).length > 0 ? { typ: teile(z.typ).map((t) => (/^\d+$/.test(t) ? Number(t) : (t as unknown as number))) } : {}),
+  // Bereiche dürfen Leerzeichen um den Strich haben.
+  ...(teile(z.zugnummern.replace(/\s*-\s*/g, '-')).length > 0 ? { zugnummern: teile(z.zugnummern.replace(/\s*-\s*/g, '-')) } : {}),
+  ...(z.muster.trim() ? { muster: z.muster.trim(), feld: z.feld } : {}),
+  gattung: z.gattung.trim(),
+});
+const LEERE_REGEL: GattungsZeile = { feed: '', unternehmen: '', verkehrsmittel: '', typ: '', zugnummern: '', feld: 'linie', muster: '', gattung: '' };
+
+function Gattungen(p: { anfang: GattungsRegel[]; vorschlaege: string; feeds: string[] }) {
+  const feedListe = useId();
+  const [zeilen, setZeilen] = useState(() => p.anfang.map(alsZeile));
+  const tausche = (i: number, j: number) => setZeilen(zeilen.map((z, k) => (k === i ? zeilen[j]! : k === j ? zeilen[i]! : z)));
+  const feld = (i: number, name: string, was: 'feed' | 'unternehmen' | 'typ' | 'zugnummern' | 'muster' | 'gattung', groesse: number, mehr: { list?: string; placeholder?: string } = {}) => (
+    <input aria-label={`${name}, Regel ${i + 1}`} size={groesse} value={zeilen[i]![was]} onChange={(e) => setZeilen(mit(zeilen, i, { [was]: e.target.value }))} {...mehr} />
+  );
+  return (
+    <Abschnitt
+      titel="Zuggattungen"
+      erklaerung="Welche Fahrten welche Gattung tragen (ICE, IC, RE, Eilzug …). Die Regeln gelten von oben nach unten, die erste passende entscheidet; leere Bedingungen gelten für alle Fahrten. Das Muster ist ein regulärer Ausdruck auf Linienname, Fahrtziel oder Zugnummer; in der Gattung steht $1 für seine erste Klammer. Eine Regel ohne Gattung nimmt Fahrten aus. Wirkt sofort, ohne Import."
+      onSpeichern={async () => {
+        setZeilen((await speichereGattungen(zeilen.map(alsRegel))).map(alsZeile));
+        return 'Gespeichert.';
+      }}
+    >
+      <datalist id={feedListe}>
+        {p.feeds.map((f) => (
+          <option key={f} value={f} />
+        ))}
+      </datalist>
+      <table className={stil.daten}>
+        <thead>
+          <tr>
+            <th>Gattung</th>
+            <th>Feed</th>
+            <th>Unternehmen</th>
+            <th>Verkehrsmittel</th>
+            <th title="route_type des Feeds, mehrere mit Komma">Typ im Feed</th>
+            <th title="Einzelne Nummern oder Bereiche wie 85100-85199, mit Komma getrennt">Zugnummern</th>
+            <th>Muster in</th>
+            <th>Muster</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {zeilen.map((z, i) => (
+            <tr key={i}>
+              <td>{feld(i, 'Gattung', 'gattung', 5, { placeholder: 'keine' })}</td>
+              <td>{feld(i, 'Feed', 'feed', 9, { list: feedListe, placeholder: 'alle' })}</td>
+              <td>{feld(i, 'Unternehmen', 'unternehmen', 14, { list: p.vorschlaege, placeholder: 'alle' })}</td>
+              <td>
+                <select aria-label={`Verkehrsmittel, Regel ${i + 1}`} value={z.verkehrsmittel} onChange={(e) => setZeilen(mit(zeilen, i, { verkehrsmittel: e.target.value as VerkehrsmittelId | '' }))}>
+                  <option value="">alle</option>
+                  {VERKEHRSMITTEL.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td>{feld(i, 'Typ im Feed', 'typ', 5, { placeholder: 'alle' })}</td>
+              <td>{feld(i, 'Zugnummern', 'zugnummern', 11, { placeholder: 'alle' })}</td>
+              <td>
+                <select aria-label={`Muster in, Regel ${i + 1}`} value={z.feld} onChange={(e) => setZeilen(mit(zeilen, i, { feld: e.target.value as GattungsFeld }))}>
+                  {GATTUNGS_FELDER.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td>{feld(i, 'Muster', 'muster', 15, { placeholder: 'ohne' })}</td>
+              <td>
+                <button type="button" className={stil.textknopf} aria-label={`Regel ${i + 1} nach oben`} title="Nach oben" disabled={i === 0} onClick={() => tausche(i, i - 1)}>
+                  ↑
+                </button>{' '}
+                <button type="button" className={stil.textknopf} aria-label={`Regel ${i + 1} nach unten`} title="Nach unten" disabled={i === zeilen.length - 1} onClick={() => tausche(i, i + 1)}>
+                  ↓
+                </button>{' '}
+                <Entfernen was={`Regel ${i + 1}`} onClick={() => setZeilen(ohne(zeilen, i))} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button type="button" className={stil.textknopf} onClick={() => setZeilen([...zeilen, LEERE_REGEL])}>
+        Regel hinzufügen
+      </button>{' '}
+      <button type="button" className={stil.textknopf} onClick={() => setZeilen(GATTUNGS_VORGABEN.map(alsZeile))}>
+        Vorgaben einsetzen
       </button>
     </Abschnitt>
   );
@@ -296,6 +404,7 @@ export function Daten() {
           </datalist>
           <Linienfarben anfang={daten.linienfarben} vorschlaege={vorschlaege} />
           <Verkehrsmittel anfang={daten.verkehrsmittel} vorschlaege={vorschlaege} />
+          <Gattungen anfang={daten.gattungen} vorschlaege={vorschlaege} feeds={daten.feeds} />
           <Quellen anfang={daten.quellen} />
         </div>
       )}

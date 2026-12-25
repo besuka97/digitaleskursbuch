@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
-import type { LinienSeite } from '@kursbuch/shared';
+import type { LinienSeite, Tabelle } from '@kursbuch/shared';
 import { ADMIN_TEST_PASSWORT } from '../../../server/src/testdaten/adminApp';
 import { minifeedBetrieb } from '../../../server/src/testdaten/betriebApp';
 import { meldeAn, oeffne } from './testhilfe';
@@ -52,4 +52,24 @@ test('eine neue Vorgabe stellt die Linie um; eine unvollständige Zeile meldet d
   await within(bereich).findByRole('status', {}, lang);
   expect((await linie('1')).verkehrsmittel).toBe('ubahn');
   expect((await linie('21')).verkehrsmittel).toBe('bus');
+});
+
+test('eine neue Gattungsregel, nach oben geschoben, gilt nach dem Speichern für Fahrgäste', async () => {
+  const { nutzer, linie } = await oeffneDaten();
+  const bereich = await screen.findByRole('region', { name: 'Zuggattungen' }, lang);
+  const vorher = within(bereich).getAllByRole('row').length - 1;
+  await nutzer.click(within(bereich).getByRole('button', { name: 'Regel hinzufügen' }));
+  const neu = vorher + 1;
+  await nutzer.selectOptions(within(bereich).getByLabelText(`Verkehrsmittel, Regel ${neu}`), 'tram');
+  await nutzer.type(within(bereich).getByLabelText(`Typ im Feed, Regel ${neu}`), '0, 900');
+  await nutzer.type(within(bereich).getByLabelText(`Gattung, Regel ${neu}`), 'Tram');
+  // Ganz nach oben: Die erste passende Regel entscheidet.
+  for (let i = neu; i > 1; i--) await nutzer.click(within(bereich).getByRole('button', { name: `Regel ${i} nach oben` }));
+  expect((within(bereich).getByLabelText('Gattung, Regel 1') as HTMLInputElement).value).toBe('Tram');
+  await nutzer.click(within(bereich).getByRole('button', { name: 'Speichern' }));
+  await within(bereich).findByRole('status', {}, lang);
+
+  const id = (await linie('1')).vorlagen[0]!.id;
+  const tabelle = (await betrieb!.app.inject(`/api/tabelle/${id}?tage=mo-fr`)).json() as Tabelle;
+  expect(new Set(tabelle.spalten.map((s) => s.gattung))).toEqual(new Set(['Tram']));
 });

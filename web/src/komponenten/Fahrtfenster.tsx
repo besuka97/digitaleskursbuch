@@ -40,6 +40,7 @@ function Angaben({ fahrt }: { fahrt: FahrtDetail }) {
   const start = erster ? (erster.ab ?? erster.an) : null;
   const ende = letzter ? (letzter.an ?? letzter.ab) : null;
   const zeilen: [string, string][] = [['Unternehmen', fahrt.unternehmen || 'nicht genannt']];
+  if (fahrt.gattung) zeilen.push(['Gattung', fahrt.gattung]);
   if (fahrt.zugnummer) zeilen.push(['Zugnummer', fahrt.zugnummer]);
   if (fahrt.gueltigkeit) zeilen.push(['Verkehrt', gueltigkeitText(fahrt.gueltigkeit)]);
   if (erster && letzter && fahrt.halte.length > 1) {

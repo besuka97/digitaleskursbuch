@@ -21,6 +21,8 @@ import { erzeugbareKennungen, erzeugeNachAuftrag, erzeugeVorlagen } from './vorl
 import { oeffneVerzeichnis } from './vorlagen/verzeichnis.js';
 import { leseLinienfarben } from './linienfarben.js';
 import { erstelleDatenDienst } from './admin/daten.js';
+import { GATTUNGS_VORGABEN } from '@kursbuch/shared';
+import { gattungsFinder, leseGattungen } from './gattungen.js';
 import { leseQuellen } from './quellen.js';
 
 /**
@@ -99,7 +101,14 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
       ordner: o.regelnAus ? null : regelOrdner, feiertagsGebiet: o.feiertagsGebiet, schulferien, feedVon: meta.von, feedBis: meta.bis, protokoll: melde,
     });
     regeln.stand();
-    const dienst = erstelleTabellenDienst({ db, verzeichnis, feiertagsGebiet: o.feiertagsGebiet, heute, protokoll: melde, schulferien, regeln });
+    // Eine von Hand verdorbene Regeldatei soll den Server nicht anhalten: Dann gelten die Vorgaben.
+    let gattungen = GATTUNGS_VORGABEN;
+    try {
+      gattungen = leseGattungen(o.daten);
+    } catch (fehler) {
+      melde(`Gattungsregeln nicht lesbar, es gelten die Vorgaben: ${fehler instanceof Error ? fehler.message : fehler}`);
+    }
+    const dienst = erstelleTabellenDienst({ db, verzeichnis, feiertagsGebiet: o.feiertagsGebiet, heute, protokoll: melde, schulferien, regeln, gattungen: gattungsFinder(gattungen) });
     return { db, verzeichnis, regeln, dienst, auskunft: erstelleAuskunft(db, verzeichnis) };
   };
 

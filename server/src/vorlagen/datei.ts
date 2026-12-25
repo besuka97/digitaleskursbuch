@@ -128,6 +128,7 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
     signete: signete(),
     takt: wahr('takt'),
     zugnummern: wahr('zugnummern'),
+    gattungen: wahr('gattungen'),
     fluegel: wahr('fluegel'),
     anschluesse: anschluesse(),
   };

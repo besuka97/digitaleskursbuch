@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import type { AdminDaten, LinienSeite, Quellenangaben, VerkehrsmittelErgebnis } from '@kursbuch/shared';
+import type { AdminDaten, LinienSeite, Quellenangaben, Tabelle, VerkehrsmittelErgebnis } from '@kursbuch/shared';
 import { ADMIN_TEST_PASSWORT } from '../testdaten/adminApp.js';
 import { minifeedBetrieb } from '../testdaten/betriebApp.js';
 
@@ -14,7 +14,7 @@ async function server() {
   const { app, daten } = betrieb;
   const r = await app.inject({ method: 'POST', url: '/api/admin/anmeldung', payload: { passwort: ADMIN_TEST_PASSWORT } });
   const cookie = String(r.headers['set-cookie']).split(';')[0]!;
-  const setze = (was: 'quellen' | 'linienfarben' | 'verkehrsmittel', koerper: object) =>
+  const setze = (was: 'quellen' | 'linienfarben' | 'verkehrsmittel' | 'gattungen', koerper: object) =>
     app.inject({ method: 'PUT', url: `/api/admin/daten/${was}`, headers: { cookie }, payload: koerper });
   const lies = async () => (await app.inject({ url: '/api/admin/daten', headers: { cookie } })).json() as AdminDaten;
   const linie = async (unternehmen: string, name: string) =>
@@ -79,4 +79,28 @@ test('Quellen erscheinen nach dem Speichern auf der öffentlichen Seite; eine Qu
 test('ohne Anmeldung lässt sich nichts ändern', async () => {
   const { app } = await server();
   expect((await app.inject({ method: 'PUT', url: '/api/admin/daten/quellen', payload: { quellen: [], hinweise: [] } })).statusCode).toBe(401);
+});
+
+test('Gattungsregeln wirken nach dem Speichern sofort je Fahrt; ein unbrauchbares Muster wird abgelehnt', async () => {
+  const { app, daten, setze, lies, linie } = await server();
+  const id = (await linie('Verkehrsbetriebe A', '1'))!.vorlagen[0]!.id;
+  const gattungen = async () => {
+    const t = (await app.inject(`/api/tabelle/${id}?tage=mo-fr`)).json() as Tabelle;
+    return { zeile: t.gattungen, jeSpalte: t.spalten.map((s) => s.gattung ?? null) };
+  };
+  // Die Vorgaben kennen für eine Straßenbahn keine Gattung.
+  expect(await gattungen()).toEqual({ zeile: false, jeSpalte: [null, null, null, null, null] });
+  expect((await lies()).gattungen.length).toBeGreaterThan(0);
+
+  // Die Gattung hängt an der Fahrt: Nur der Kurzläufer zum Kronenplatz passt auf die erste Regel.
+  const regeln = [
+    { unternehmen: 'Verkehrsbetriebe A', feld: 'ziel', muster: '^(Kr)onen', gattung: '$1' },
+    { verkehrsmittel: 'tram', gattung: 'Tram' },
+  ];
+  expect((await setze('gattungen', { regeln })).statusCode).toBe(200);
+  expect((await gattungen()).jeSpalte).toEqual(['Tram', 'Tram', 'Tram', 'Kr', 'Tram']);
+  expect((await lies()).gattungen).toEqual(regeln);
+
+  expect((await setze('gattungen', { regeln: [{ muster: '([a-z', gattung: 'X' }] })).statusCode).toBe(400);
+  expect(JSON.parse(readFileSync(join(daten, 'gattungen.json'), 'utf8')).regeln).toHaveLength(2);
 });

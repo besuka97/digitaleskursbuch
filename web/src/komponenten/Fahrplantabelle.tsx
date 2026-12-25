@@ -176,6 +176,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
   };
   const istLeer = (si: number) => (tabelle.spalten[si] as LaufendeSpalte).leer === true;
   const mitZugnummer = tabelle.zugnummern !== false && tabelle.spalten.some((s) => s.zugnummer !== null);
+  const mitGattung = tabelle.gattungen === true && tabelle.spalten.some((s) => s.gattung);
   const mitVon = hinweise.jeSpalte.some((h) => h.von.length > 0);
   const mitNach = hinweise.jeSpalte.some((h) => h.nach.length > 0);
   const hinweisText = useMemo(() => new Map(tabelle.hinweise.map((h) => [h.zeichen, h.text])), [tabelle]);
@@ -796,6 +797,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
             )}
           </thead>
           <tbody>
+            {mitGattung && zusatzZeile('Gattung', mitZugnummer || mitVon ? '' : stil.zusatzOben, (si) => tabelle.spalten[si].gattung ?? null)}
             {mitZugnummer && zusatzZeile('Zugnummer', mitVon ? '' : stil.zusatzOben, (si) => tabelle.spalten[si].zugnummer)}
             {mitVon && zusatzZeile('kommt von', stil.zusatzOben, (si) => laufMarken(hinweise.jeSpalte[si].von))}
             {tabelle.zeilen.map((z, zi) => (

@@ -50,7 +50,7 @@ function versatz(a: TabellenSpalte, b: TabellenSpalte, mitZugnummer: boolean): n
   const x = a as Partial<LaufendeSpalte>;
   const y = b as Partial<LaufendeSpalte>;
   if (x.leer || y.leer || x.datum !== y.datum || x.folgetag !== y.folgetag) return null;
-  if (a.linieNr !== b.linieNr || a.linie !== b.linie || (mitZugnummer && a.zugnummer !== b.zugnummer) || a.von !== b.von || a.nach !== b.nach) return null;
+  if (a.linieNr !== b.linieNr || a.linie !== b.linie || (mitZugnummer && a.zugnummer !== b.zugnummer) || (a.gattung ?? null) !== (b.gattung ?? null) || a.von !== b.von || a.nach !== b.nach) return null;
   if (a.fussnote !== b.fussnote || a.hinweis !== b.hinweis || !gleich(a.durchVon, b.durchVon) || !gleich(a.durchNach, b.durchNach)) return null;
   // Ein Flügelzug ist keine Fahrt wie die anderen; mit wem er fährt, darf sich unterscheiden.
   const fluegel = (s: TabellenSpalte) => s.fluegel?.map((f) => [f.von, f.bis]);

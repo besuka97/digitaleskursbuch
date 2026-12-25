@@ -5,7 +5,7 @@ import type { AblageEintrag } from './ablage';
 import { Auswahl, type Option } from './Auswahl';
 import { sucheLinien } from './editorApi';
 import type { EditorKontext } from './kontext';
-import { kopf, setzeFluegel, setzeGanzeRoute, setzeRing, setzeTakt, setzeZugnummern, setzeGegenrichtung, setzeKopf, setzeZuordnung } from './modell';
+import { kopf, setzeFluegel, setzeGanzeRoute, setzeRing, setzeTakt, setzeZugnummern, setzeGattungen, setzeGegenrichtung, setzeKopf, setzeZuordnung } from './modell';
 import stil from './Editor.module.css';
 
 const ARTEN: { art: VorlagenArt; name: string }[] = [
@@ -207,6 +207,17 @@ export function Kopfdaten({ k, onGegenrichtungErzeugen, darfErzeugen }: { k: Edi
           onChange={(e) => k.aendere(setzeZugnummern(k.vorlage, e.target.value === '' ? null : e.target.value === 'an'))}
         >
           <option value="">nach Verkehrsmittel (nur Eisenbahn)</option>
+          <option value="an">zeigen</option>
+          <option value="aus">nicht zeigen</option>
+        </select>
+      </label>
+      <label className={stil.feld} title="Die Gattung je Fahrt (ICE, IC, RE …) bestimmen die Gattungsregeln der Verwaltung.">
+        <span>Gattungen</span>
+        <select
+          value={d.gattungen === null ? '' : d.gattungen ? 'an' : 'aus'}
+          onChange={(e) => k.aendere(setzeGattungen(k.vorlage, e.target.value === '' ? null : e.target.value === 'an'))}
+        >
+          <option value="">nach Verkehrsmittel (nur mit Fernverkehr)</option>
           <option value="an">zeigen</option>
           <option value="aus">nicht zeigen</option>
         </select>

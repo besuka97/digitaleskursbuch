@@ -18,6 +18,46 @@ Die Feeds, die ein Import lädt. Die Verwaltung pflegt die Liste unter
 bei einer Datei nur die Herkunft. Das Land (`de`, `fr`, …) kommt ohne Angabe
 aus der Kennung, wenn sie mit dem Kürzel beginnt.
 
+## gattungen.json
+
+`gattungen.json` legt fest, welche Fahrt welche Zuggattung trägt (ICE, IC, RE,
+Eilzug …). Die Tabelle zeigt sie in der Zeile „Gattung“, die Einzelheiten
+einer Fahrt nennen sie ebenfalls.
+
+```json
+{ "regeln": [
+  { "unternehmen": "Albtal-Verkehrs-Gesellschaft mbH", "zugnummern": ["85012", "85100-85199"], "gattung": "E" },
+  { "verkehrsmittel": "fernverkehr", "feld": "linie", "muster": "^([A-Za-z]+)", "gattung": "$1" },
+  { "typ": [101], "gattung": "ICE" },
+  { "feed": "jp-tokyo-rail", "feld": "ziel", "muster": "^\\((?:\\S+ )?([^)]+)\\)", "gattung": "$1" }
+] }
+```
+
+Die Regeln gelten von oben nach unten; die erste, deren Bedingungen alle
+zutreffen, entscheidet. Jede Bedingung ist freiwillig:
+
+| Feld | Bedeutung |
+|---|---|
+| `feed` | Kennung des Feeds aus `feeds.json` |
+| `unternehmen` | Name aus dem Feed |
+| `verkehrsmittel` | Verkehrsmittel der Linie im Kursbuch |
+| `typ` | `route_type` des Feeds, einer aus der Liste |
+| `zugnummern` | einzelne Nummern oder Bereiche (`85100-85199`); führende Nullen zählen nicht |
+| `muster`, `feld` | regulärer Ausdruck, der im Feld vorkommen muss: `linie` (Linienname, Vorgabe), `langname`, `ziel` (Fahrtziel des Feeds), `zugnummer` |
+
+`gattung` ist der Text der Gattung; `$1` bis `$9` stehen für die Klammern des
+Musters. Eine Regel mit leerer `gattung` nimmt ihre Fahrten aus. Die Gattung
+hängt an der Fahrt, nicht an der Linie: Fährt eine Linie teils als ICE, teils
+als IC, steht das spaltenweise richtig.
+
+Ohne Datei gelten Vorgaben: im Fernverkehr die Buchstaben am Anfang des
+Liniennamens, sonst der Typ des Feeds (101 ICE, 102 IC, 103 IR); im
+Regionalverkehr und bei der S-Bahn die Buchstaben vor der Liniennummer (RE,
+RB, S); für den Feed `jp-tokyo-rail` die Angabe in Klammern vor dem Fahrtziel.
+Die Verwaltung pflegt die Regeln unter `/admin/daten`; sie wirken beim
+Speichern sofort, ein Import ist nicht nötig. Nach einer Änderung von Hand
+den Server neu starten.
+
 ## verkehrsmittel.json
 
 `verkehrsmittel.json` stellt falsch eingeordnete Linien richtig:

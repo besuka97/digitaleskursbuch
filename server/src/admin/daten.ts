@@ -1,7 +1,9 @@
 import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import type { AdminDaten, EigeneLinienfarbe, Quellenangaben, VerkehrsmittelErgebnis } from '@kursbuch/shared';
+import { GATTUNGS_VORGABEN, type AdminDaten, type EigeneLinienfarbe, type GattungsRegel, type Quellenangaben, type VerkehrsmittelErgebnis } from '@kursbuch/shared';
+import { GATTUNGEN_DATEI, leseGattungen, pruefeGattungen } from '../gattungen.js';
+import { feedMeta } from '../gtfs/db.js';
 import type { Db } from '../gtfs/db.js';
 import { korrekturAus, KORREKTUR_DATEI, leseVorgaben, pruefeVorgaben } from '../gtfs/korrekturen.js';
 import { trageKorrekturenNach } from '../gtfs/korrekturNachtragen.js';
@@ -19,6 +21,8 @@ export interface DatenDienst {
   /** Wirkt sofort: Die öffentliche Seite liest die Datei bei jedem Aufruf. */
   setzeQuellen(roh: unknown): Quellenangaben;
   setzeLinienfarben(roh: unknown): EigeneLinienfarbe[];
+  /** Wirkt sofort: Die Gattung wird beim Rechnen der Tabelle bestimmt, nicht beim Import. */
+  setzeGattungen(roh: unknown): GattungsRegel[];
   /** Schreibt die Vorgaben und bringt Linien und Vorlagen des Bestands auf ihren Stand. */
   setzeVerkehrsmittel(roh: unknown): VerkehrsmittelErgebnis;
 }
@@ -62,6 +66,14 @@ export function erstelleDatenDienst(o: {
       verkehrsmittel: oderLeer(() => leseVorgaben(join(o.daten, KORREKTUR_DATEI))),
       quellen: leseQuellen(o.daten),
       linienfarben: oderLeer(() => leseEigeneFarben(o.daten)),
+      gattungen: (() => {
+        try {
+          return leseGattungen(o.daten);
+        } catch {
+          return GATTUNGS_VORGABEN;
+        }
+      })(),
+      feeds: feedMeta(o.db()).feeds.map((f) => f.kennung).filter((k): k is string => !!k),
       unternehmen: o.db().prepare("SELECT DISTINCT unternehmen FROM linien WHERE unternehmen IS NOT NULL AND unternehmen <> '' ORDER BY unternehmen").pluck().all() as string[],
     }),
 
@@ -82,6 +94,14 @@ export function erstelleDatenDienst(o: {
       schreibe(EIGENE_FARBEN_DATEI, { linien });
       o.erneuere();
       return linien;
+    },
+
+    setzeGattungen: (roh) => {
+      const regeln = geprueft(() => pruefeGattungen(roh));
+      frei();
+      schreibe(GATTUNGEN_DATEI, { regeln });
+      o.erneuere();
+      return regeln;
     },
 
     setzeVerkehrsmittel: (roh) => {
