@@ -330,7 +330,8 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
             {l.richtung === 'von' ? 'Anschluss von' : 'Anschluss nach'}
           </th>
           {zellen((_, a) => {
-            const linie = tabelle.linien[a.linieNr];
+            // Die eigene Weiterfahrt der Spalte braucht kein Signet: Es ist dieselbe Fahrt wie darüber bzw. darunter.
+            const linie = a.selbst ? undefined : tabelle.linien[a.linieNr];
             return (
               linie && (
                 <span className={linie.form ? `${stil.signet} ${stil[linie.form]}` : stil.signet} style={linienStil(linie.farbe, linie.textfarbe, linie.verkehrsmittel, linie.rand)} data-tipp={linie.name}>
