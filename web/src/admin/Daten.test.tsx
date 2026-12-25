@@ -57,7 +57,7 @@ test('eine neue Vorgabe stellt die Linie um; eine unvollständige Zeile meldet d
 test('eine neue Gattungsregel, nach oben geschoben, gilt nach dem Speichern für Fahrgäste', async () => {
   const { nutzer, linie } = await oeffneDaten();
   const bereich = await screen.findByRole('region', { name: 'Zuggattungen' }, lang);
-  const vorher = within(bereich).getAllByRole('row').length - 1;
+  const vorher = within(bereich).getAllByRole('listitem').length;
   await nutzer.click(within(bereich).getByRole('button', { name: 'Regel hinzufügen' }));
   const neu = vorher + 1;
   await nutzer.selectOptions(within(bereich).getByLabelText(`Verkehrsmittel, Regel ${neu}`), 'tram');

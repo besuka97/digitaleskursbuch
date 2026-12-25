@@ -262,7 +262,7 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
   const sqlZiel = db.prepare('SELECT headsign FROM trips WHERE trip_id = ?').pluck();
   const routenMerkmale = new Map<string, { unternehmen: string; verkehrsmittel: VerkehrsmittelId }>();
   /** Zuggattung der Fahrt nach den Regeln der Verwaltung; sie hängt an der Route der Fahrt, an ihrer Zugnummer und ihrem Ziel. */
-  const gattungDer = (tripId: string, r: RouteZeile, zugnummer: string | null): string | null => {
+  const gattungMitSignet = (tripId: string, r: RouteZeile, zugnummer: string | null): ReturnType<GattungsFinder> => {
     let m = routenMerkmale.get(r.route_id);
     if (!m) {
       const ausLinie = r.linie_id !== null ? (sqlLinie?.get(r.linie_id) as { verkehrsmittel: VerkehrsmittelId } | undefined)?.verkehrsmittel : undefined;
@@ -274,6 +274,8 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
       ziel: () => String(sqlZiel.get(tripId) ?? ''),
     });
   };
+
+  const gattungDer = (tripId: string, r: RouteZeile, zugnummer: string | null): string | null => gattungMitSignet(tripId, r, zugnummer)?.name ?? null;
 
   interface RouteZeile { route_id: string; short_name: string | null; long_name: string | null; route_type: number; linie_id: number | null }
 
@@ -788,13 +790,15 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
             steigJePlatz.set(p, bisher === undefined || bisher === steig ? steig : null);
           }
           const eigene = ganzeRoute && mitKette ? (alleGlieder[bestesGlied]?.fahrt.trip_id ?? fahrt.trip_id) : fahrt.trip_id;
+          const gattung = gattungMitSignet(eigene, massgeblich, zugnummer);
           spalten.push({
             fahrten: [{ id: eigene, gleich: gleichVon(eigene), tage, ...(mitKette ? { kette: [...vor.glieder, ...nach.glieder].map((x) => x.fahrt.trip_id).concat(fahrt.trip_id) } : {}) }],
             nurSchneller: nurSchneller.has(massgeblich.route_id) || undefined,
             linie,
             linieSchluessel: massgeblich.linie_id !== null ? String(massgeblich.linie_id) : `n:${linie}`,
             zugnummer: zugnummer || null,
-            gattung: gattungDer(eigene, massgeblich, zugnummer),
+            gattung: gattung?.name ?? null,
+            gattungSignet: gattung?.signet,
             durchVon: durchbindung(vorGlieder, linie, -1, sichtbar, ganzeRoute && mitKette && anfang(erster) === 0),
             durchNach: durchbindung(nachGlieder, linie, 1, sichtbar, ganzeRoute && mitKette && ende(letzter) === halte.length - 1),
             von: anfang(erster) > 0 ? bahnhofName(halte[0].bahnhofId) : null,
@@ -1182,7 +1186,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         }
         const zellen = sichtbareZellen(s, g.sortierZeilen);
         return {
-          linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: s.zugnummer, ...(s.gattung ? { gattung: s.gattung } : {}), von: s.von, nach: s.nach, durchVon: s.durchVon, durchNach: s.durchNach,
+          linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: s.zugnummer, ...(s.gattung ? { gattung: s.gattung, ...(s.gattungSignet ? { gattungSignet: s.gattungSignet } : {}) } : {}), von: s.von, nach: s.nach, durchVon: s.durchVon, durchNach: s.durchNach,
           fussnote: zeichen, zellen, zellenGegenzeit: gegenzeiten(s, zellen), ...fluegelAn(s, tage, g.zeilen),
           fahrten: (s.fahrten ?? []).filter((f) => tage.some((i) => f.tage[i])).map((f) => ({ id: f.id, tage: beschreibeRelativ(f.tage, tage, kontext) })),
           hinweis: s.hinweis ? zeichenFuer(s.hinweis) : null,

@@ -47,7 +47,11 @@ zutreffen, entscheidet. Jede Bedingung ist freiwillig:
 | `muster`, `feld` | regulärer Ausdruck, der im Feld vorkommen muss: `linie` (Linienname, Vorgabe), `langname`, `ziel` (Fahrtziel des Feeds), `zugnummer` |
 
 `gattung` ist der Text der Gattung; `$1` bis `$9` stehen für die Klammern des
-Musters. Eine Regel mit leerer `gattung` nimmt ihre Fahrten aus. Die Gattung
+Musters. Eine Regel mit leerer `gattung` nimmt ihre Fahrten aus. Mit `farbe`
+(sechs Hex-Ziffern) steht die Gattung in der Tabelle als Signet; `textfarbe`,
+`rand` und `form` (`rechteck`, `abgerundet`, `pille`, `kreis`, `sechseck`,
+`trapez`) sind freiwillig, etwa
+`{ "typ": [101], "gattung": "ICE", "farbe": "ec0016" }`. Die Gattung
 hängt an der Fahrt, nicht an der Linie: Fährt eine Linie teils als ICE, teils
 als IC, steht das spaltenweise richtig.
 

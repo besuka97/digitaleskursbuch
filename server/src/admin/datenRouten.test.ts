@@ -95,10 +95,13 @@ test('Gattungsregeln wirken nach dem Speichern sofort je Fahrt; ein unbrauchbare
   // Die Gattung hängt an der Fahrt: Nur der Kurzläufer zum Kronenplatz passt auf die erste Regel.
   const regeln = [
     { unternehmen: 'Verkehrsbetriebe A', feld: 'ziel', muster: '^(Kr)onen', gattung: '$1' },
-    { verkehrsmittel: 'tram', gattung: 'Tram' },
+    { verkehrsmittel: 'tram', gattung: 'Tram', farbe: 'ec0016', form: 'pille' },
   ];
-  expect((await setze('gattungen', { regeln })).statusCode).toBe(200);
+  expect((await setze('gattungen', { regeln: [regeln[0], { ...regeln[1], farbe: '#EC0016' }] })).statusCode).toBe(200);
   expect((await gattungen()).jeSpalte).toEqual(['Tram', 'Tram', 'Tram', 'Kr', 'Tram']);
+  // Das Signet gehört zur Regel: Nur die Spalten der zweiten tragen es.
+  const spalten = ((await app.inject(`/api/tabelle/${id}?tage=mo-fr`)).json() as Tabelle).spalten;
+  expect(spalten.map((s) => s.gattungSignet ?? null)).toEqual(spalten.map((s) => (s.gattung === 'Kr' ? null : { farbe: 'ec0016', form: 'pille' })));
   expect((await lies()).gattungen).toEqual(regeln);
 
   expect((await setze('gattungen', { regeln: [{ muster: '([a-z', gattung: 'X' }] })).statusCode).toBe(400);

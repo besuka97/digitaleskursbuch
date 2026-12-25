@@ -510,6 +510,8 @@ export interface TabellenSpalte {
   zugnummer: string | null;
   /** Zuggattung nach den Gattungsregeln (ICE, RE …); fehlt, wenn keine Regel greift. */
   gattung?: string | null;
+  /** Die Gattung steht als Signet in dieser Farbe und Form (aus der Gattungsregel). */
+  gattungSignet?: GattungsSignet;
   /** Start der Fahrt, wenn sie vor der ersten Zeile der Tabelle beginnt. */
   von: string | null;
   /** Ziel der Fahrt, wenn sie über die letzte Zeile der Tabelle hinausgeht. */
@@ -821,7 +823,15 @@ export interface GattungsRegel {
   feld?: GattungsFeld;
   /** Die Gattung; `$1` … `$9` stehen für die Klammern des Musters. Leer: Diese Fahrten tragen keine Gattung. */
   gattung: string;
+  /** Mit Farbe steht die Gattung als Signet: sechs Hex-Ziffern ohne `#`. Textfarbe, Rand und Form sind freiwillig. */
+  farbe?: string;
+  textfarbe?: string;
+  rand?: string;
+  form?: SignetForm;
 }
+
+/** Aussehen einer Gattung, die als Signet steht. */
+export type GattungsSignet = Pick<GattungsRegel, 'textfarbe' | 'rand' | 'form'> & { farbe: string };
 
 /** Gelten, solange es keine `gattungen.json` gibt. */
 export const GATTUNGS_VORGABEN: GattungsRegel[] = [

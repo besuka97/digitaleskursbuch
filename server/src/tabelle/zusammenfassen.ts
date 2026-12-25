@@ -1,4 +1,4 @@
-import type { Durchbindung, Zelle } from '@kursbuch/shared';
+import type { Durchbindung, GattungsSignet, Zelle } from '@kursbuch/shared';
 import type { RohFluegel } from './fluegel.js';
 import type { SortierZeile } from './spaltenSortierung.js';
 
@@ -21,6 +21,7 @@ export interface RohSpalte {
   zugnummer: string | null;
   /** Zuggattung nach den Gattungsregeln. */
   gattung?: string | null;
+  gattungSignet?: GattungsSignet;
   von: string | null;
   nach: string | null;
   durchVon: Durchbindung | null;
@@ -117,7 +118,7 @@ export function fasseZusammen(spalten: RohSpalte[], zeilen: SortierZeile[]): Roh
   const jeSchluessel = new Map<string, RohSpalte>();
   for (const s of spalten) {
     const durch = (d: Durchbindung | null) => (d ? `${d.linie}\u0002${d.ort}\u0002${d.wechsel}` : '');
-    let schluessel = `${s.linieSchluessel}\u0001${s.linie}\u0001${s.zugnummer ?? ''}\u0001${s.gattung ?? ''}\u0001${s.von ?? ''}\u0001${s.nach ?? ''}\u0001${durch(s.durchVon)}\u0001${durch(s.durchNach)}\u0001${s.hinweis ?? ''}`;
+    let schluessel = `${s.linieSchluessel}\u0001${s.linie}\u0001${s.zugnummer ?? ''}\u0001${s.gattung ?? ''}${s.gattungSignet ? JSON.stringify(s.gattungSignet) : ''}\u0001${s.von ?? ''}\u0001${s.nach ?? ''}\u0001${durch(s.durchVon)}\u0001${durch(s.durchNach)}\u0001${s.hinweis ?? ''}`;
     const zellen = sichtbareZellen(s, zeilen);
     s.zeiten.forEach((z, i) => {
       schluessel += z ? `|${zellen[i] ?? ''},${z.hinweis ?? ''},${z.steig ?? ''}` : `|${zellen[i] ?? ''}`;

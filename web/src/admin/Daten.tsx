@@ -120,11 +120,12 @@ function Verkehrsmittel(p: { anfang: VerkehrsmittelVorgabe[]; vorschlaege: strin
 
 /** Eine Gattungsregel, wie sie in den Feldern steht: Listen als Text. */
 interface GattungsZeile {
-  feed: string; unternehmen: string; verkehrsmittel: VerkehrsmittelId | ''; typ: string; zugnummern: string; feld: GattungsFeld; muster: string; gattung: string;
+  feed: string; unternehmen: string; verkehrsmittel: VerkehrsmittelId | ''; typ: string; zugnummern: string; feld: GattungsFeld; muster: string; gattung: string; farbe: string; textfarbe: string; rand: string; form: SignetForm | '';
 }
 const alsZeile = (r: GattungsRegel): GattungsZeile => ({
   feed: r.feed ?? '', unternehmen: r.unternehmen ?? '', verkehrsmittel: r.verkehrsmittel ?? '', typ: (r.typ ?? []).join(', '),
   zugnummern: (r.zugnummern ?? []).join(', '), feld: r.feld ?? 'linie', muster: r.muster ?? '', gattung: r.gattung,
+  farbe: r.farbe ?? '', textfarbe: r.textfarbe ?? '', rand: r.rand ?? '', form: r.form ?? '',
 });
 const teile = (text: string) => text.split(/[,;\s]+/).filter((t) => t !== '');
 const alsRegel = (z: GattungsZeile): GattungsRegel => ({
@@ -137,20 +138,27 @@ const alsRegel = (z: GattungsZeile): GattungsRegel => ({
   ...(teile(z.zugnummern.replace(/\s*-\s*/g, '-')).length > 0 ? { zugnummern: teile(z.zugnummern.replace(/\s*-\s*/g, '-')) } : {}),
   ...(z.muster.trim() ? { muster: z.muster.trim(), feld: z.feld } : {}),
   gattung: z.gattung.trim(),
+  ...(z.farbe.trim() ? { farbe: z.farbe.trim() } : {}),
+  ...(z.textfarbe.trim() ? { textfarbe: z.textfarbe.trim() } : {}),
+  ...(z.rand.trim() ? { rand: z.rand.trim() } : {}),
+  ...(z.form ? { form: z.form } : {}),
 });
-const LEERE_REGEL: GattungsZeile = { feed: '', unternehmen: '', verkehrsmittel: '', typ: '', zugnummern: '', feld: 'linie', muster: '', gattung: '' };
+const LEERE_REGEL: GattungsZeile = { feed: '', unternehmen: '', verkehrsmittel: '', typ: '', zugnummern: '', feld: 'linie', muster: '', gattung: '', farbe: '', textfarbe: '', rand: '', form: '' };
 
 function Gattungen(p: { anfang: GattungsRegel[]; vorschlaege: string; feeds: string[] }) {
   const feedListe = useId();
   const [zeilen, setZeilen] = useState(() => p.anfang.map(alsZeile));
   const tausche = (i: number, j: number) => setZeilen(zeilen.map((z, k) => (k === i ? zeilen[j]! : k === j ? zeilen[i]! : z)));
-  const feld = (i: number, name: string, was: 'feed' | 'unternehmen' | 'typ' | 'zugnummern' | 'muster' | 'gattung', groesse: number, mehr: { list?: string; placeholder?: string } = {}) => (
-    <input aria-label={`${name}, Regel ${i + 1}`} size={groesse} value={zeilen[i]![was]} onChange={(e) => setZeilen(mit(zeilen, i, { [was]: e.target.value }))} {...mehr} />
+  const feld = (i: number, name: string, was: 'feed' | 'unternehmen' | 'typ' | 'zugnummern' | 'muster' | 'gattung' | 'farbe' | 'textfarbe' | 'rand', groesse: number, mehr: { list?: string; placeholder?: string; title?: string } = {}) => (
+    <label>
+      <span>{name}</span>
+      <input aria-label={`${name}, Regel ${i + 1}`} size={groesse} value={zeilen[i]![was]} onChange={(e) => setZeilen(mit(zeilen, i, { [was]: e.target.value }))} {...mehr} />
+    </label>
   );
   return (
     <Abschnitt
       titel="Zuggattungen"
-      erklaerung="Welche Fahrten welche Gattung tragen (ICE, IC, RE, Eilzug …). Die Regeln gelten von oben nach unten, die erste passende entscheidet; leere Bedingungen gelten für alle Fahrten. Das Muster ist ein regulärer Ausdruck auf Linienname, Fahrtziel oder Zugnummer; in der Gattung steht $1 für seine erste Klammer. Eine Regel ohne Gattung nimmt Fahrten aus. Wirkt sofort, ohne Import."
+      erklaerung="Welche Fahrten welche Gattung tragen (ICE, IC, RE, Eilzug …). Die Regeln gelten von oben nach unten, die erste passende entscheidet; leere Bedingungen gelten für alle Fahrten. Das Muster ist ein regulärer Ausdruck auf Linienname, Fahrtziel oder Zugnummer; in der Gattung steht $1 für seine erste Klammer. Mit einer Farbe steht die Gattung in der Tabelle als Signet. Eine Regel ohne Gattung nimmt Fahrten aus. Wirkt sofort, ohne Import."
       onSpeichern={async () => {
         setZeilen((await speichereGattungen(zeilen.map(alsRegel))).map(alsZeile));
         return 'Gespeichert.';
@@ -161,27 +169,15 @@ function Gattungen(p: { anfang: GattungsRegel[]; vorschlaege: string; feeds: str
           <option key={f} value={f} />
         ))}
       </datalist>
-      <table className={stil.daten}>
-        <thead>
-          <tr>
-            <th>Gattung</th>
-            <th>Feed</th>
-            <th>Unternehmen</th>
-            <th>Verkehrsmittel</th>
-            <th title="route_type des Feeds, mehrere mit Komma">Typ im Feed</th>
-            <th title="Einzelne Nummern oder Bereiche wie 85100-85199, mit Komma getrennt">Zugnummern</th>
-            <th>Muster in</th>
-            <th>Muster</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {zeilen.map((z, i) => (
-            <tr key={i}>
-              <td>{feld(i, 'Gattung', 'gattung', 5, { placeholder: 'keine' })}</td>
-              <td>{feld(i, 'Feed', 'feed', 9, { list: feedListe, placeholder: 'alle' })}</td>
-              <td>{feld(i, 'Unternehmen', 'unternehmen', 14, { list: p.vorschlaege, placeholder: 'alle' })}</td>
-              <td>
+      <ol className={stil.regeln}>
+        {zeilen.map((z, i) => (
+          <li key={i} aria-label={`Regel ${i + 1}`}>
+            <div className={stil.regelZeile}>
+              <span className={stil.regelWort}>{i + 1}. wenn</span>
+              {feld(i, 'Feed', 'feed', 10, { list: feedListe, placeholder: 'alle' })}
+              {feld(i, 'Unternehmen', 'unternehmen', 16, { list: p.vorschlaege, placeholder: 'alle' })}
+              <label>
+                <span>Verkehrsmittel</span>
                 <select aria-label={`Verkehrsmittel, Regel ${i + 1}`} value={z.verkehrsmittel} onChange={(e) => setZeilen(mit(zeilen, i, { verkehrsmittel: e.target.value as VerkehrsmittelId | '' }))}>
                   <option value="">alle</option>
                   {VERKEHRSMITTEL.map((v) => (
@@ -190,10 +186,11 @@ function Gattungen(p: { anfang: GattungsRegel[]; vorschlaege: string; feeds: str
                     </option>
                   ))}
                 </select>
-              </td>
-              <td>{feld(i, 'Typ im Feed', 'typ', 5, { placeholder: 'alle' })}</td>
-              <td>{feld(i, 'Zugnummern', 'zugnummern', 11, { placeholder: 'alle' })}</td>
-              <td>
+              </label>
+              {feld(i, 'Typ im Feed', 'typ', 7, { placeholder: 'alle', title: 'route_type des Feeds, mehrere mit Komma' })}
+              {feld(i, 'Zugnummern', 'zugnummern', 13, { placeholder: 'alle', title: 'Einzelne Nummern oder Bereiche wie 85100-85199, mit Komma getrennt' })}
+              <label>
+                <span>Muster in</span>
                 <select aria-label={`Muster in, Regel ${i + 1}`} value={z.feld} onChange={(e) => setZeilen(mit(zeilen, i, { feld: e.target.value as GattungsFeld }))}>
                   {GATTUNGS_FELDER.map((f) => (
                     <option key={f.id} value={f.id}>
@@ -201,21 +198,42 @@ function Gattungen(p: { anfang: GattungsRegel[]; vorschlaege: string; feeds: str
                     </option>
                   ))}
                 </select>
-              </td>
-              <td>{feld(i, 'Muster', 'muster', 15, { placeholder: 'ohne' })}</td>
-              <td>
+              </label>
+              {feld(i, 'Muster', 'muster', 16, { placeholder: 'ohne' })}
+            </div>
+            <div className={stil.regelZeile}>
+              <span className={stil.regelWort}>dann</span>
+              {feld(i, 'Gattung', 'gattung', 8, { placeholder: 'keine' })}
+              {feld(i, 'Farbe', 'farbe', 7, { placeholder: 'ohne', title: 'Mit Farbe steht die Gattung als Signet; sechs Hex-Ziffern' })}
+              {feld(i, 'Textfarbe', 'textfarbe', 7, { placeholder: 'von selbst' })}
+              {feld(i, 'Rand', 'rand', 7, { placeholder: 'ohne' })}
+              <label>
+                <span>Form</span>
+                <select aria-label={`Form, Regel ${i + 1}`} value={z.form} onChange={(e) => setZeilen(mit(zeilen, i, { form: e.target.value as SignetForm | '' }))}>
+                  <option value="">Rechteck</option>
+                  {SIGNET_FORMEN.filter((f) => f.id !== 'rechteck').map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {z.farbe.trim() && (
+                <Kennzeichen name={z.gattung.includes('$') || !z.gattung ? 'ICE' : z.gattung} farbe={hexFeld(z.farbe)} textfarbe={hexFeld(z.textfarbe)} rand={hexFeld(z.rand)} form={z.form || null} verkehrsmittel="fernverkehr" klein />
+              )}
+              <span className={stil.regelKnoepfe}>
                 <button type="button" className={stil.textknopf} aria-label={`Regel ${i + 1} nach oben`} title="Nach oben" disabled={i === 0} onClick={() => tausche(i, i - 1)}>
                   ↑
-                </button>{' '}
+                </button>
                 <button type="button" className={stil.textknopf} aria-label={`Regel ${i + 1} nach unten`} title="Nach unten" disabled={i === zeilen.length - 1} onClick={() => tausche(i, i + 1)}>
                   ↓
-                </button>{' '}
+                </button>
                 <Entfernen was={`Regel ${i + 1}`} onClick={() => setZeilen(ohne(zeilen, i))} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </span>
+            </div>
+          </li>
+        ))}
+      </ol>
       <button type="button" className={stil.textknopf} onClick={() => setZeilen([...zeilen, LEERE_REGEL])}>
         Regel hinzufügen
       </button>{' '}

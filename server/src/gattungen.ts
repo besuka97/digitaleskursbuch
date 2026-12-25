@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GATTUNGS_FELDER, GATTUNGS_VORGABEN, VERKEHRSMITTEL, type GattungsRegel, type VerkehrsmittelId } from '@kursbuch/shared';
+import { GATTUNGS_FELDER, GATTUNGS_VORGABEN, SIGNET_FORMEN, VERKEHRSMITTEL, type GattungsRegel, type GattungsSignet, type VerkehrsmittelId } from '@kursbuch/shared';
 
 export const GATTUNGEN_DATEI = 'gattungen.json';
 
@@ -18,8 +18,8 @@ export interface GattungsMerkmale {
   ziel: () => string;
 }
 
-/** Liefert die Gattung einer Fahrt oder null. */
-export type GattungsFinder = (m: GattungsMerkmale) => string | null;
+/** Liefert die Gattung einer Fahrt, mit dem Signet ihrer Regel, oder null. */
+export type GattungsFinder = (m: GattungsMerkmale) => { name: string; signet?: GattungsSignet } | null;
 
 const BEREICH = /^(\d+)(?:\s*-\s*(\d+))?$/;
 const text = (wert: unknown, wo: string, feld: string): string | undefined => {
@@ -52,6 +52,17 @@ export function pruefeGattungen(roh: unknown): GattungsRegel[] {
     if (e.feld !== undefined && e.feld !== '' && !GATTUNGS_FELDER.some((f) => f.id === e.feld)) {
       throw new Error(`${wo}: "feld" ist unbekannt (erlaubt: ${GATTUNGS_FELDER.map((f) => f.id).join(', ')})`);
     }
+    const hex = (feld: 'farbe' | 'textfarbe' | 'rand'): string | undefined => {
+      const wert = text(e[feld], wo, feld)?.replace(/^#/, '').toLowerCase();
+      if (wert !== undefined && !/^[0-9a-f]{6}$/.test(wert)) throw new Error(`${wo}: "${feld}" erwartet sechs Hex-Ziffern`);
+      return wert;
+    };
+    const farbe = hex('farbe');
+    const textfarbe = hex('textfarbe');
+    const rand = hex('rand');
+    const form = e.form === undefined || e.form === null || e.form === '' ? undefined : SIGNET_FORMEN.find((f) => f.id === e.form)?.id;
+    if (e.form && !form) throw new Error(`${wo}: "form" ist unbekannt (erlaubt: ${SIGNET_FORMEN.map((f) => f.id).join(', ')})`);
+    if (!farbe && (textfarbe || rand || form)) throw new Error(`${wo}: Textfarbe, Rand und Form brauchen eine "farbe"`);
     const typ = e.typ === undefined ? [] : e.typ;
     if (!Array.isArray(typ) || typ.some((t) => !Number.isInteger(t) || t < 0)) throw new Error(`${wo}: "typ" ist keine Liste ganzer Zahlen`);
     const zugnummern = e.zugnummern === undefined ? [] : e.zugnummern;
@@ -66,6 +77,7 @@ export function pruefeGattungen(roh: unknown): GattungsRegel[] {
       ...(zugnummern.length > 0 ? { zugnummern: (zugnummern as string[]).map((z) => z.trim().replace(/\s/g, '')) } : {}),
       ...(muster ? { muster, feld: (e.feld || 'linie') as NonNullable<GattungsRegel['feld']> } : {}),
       gattung: e.gattung.trim(),
+      ...(farbe ? { farbe, ...(textfarbe ? { textfarbe } : {}), ...(rand ? { rand } : {}), ...(form ? { form } : {}) } : {}),
     };
   });
 }
@@ -86,6 +98,7 @@ export function gattungsFinder(regeln: GattungsRegel[]): GattungsFinder {
     muster: r.muster ? new RegExp(r.muster, 'u') : null,
     feld: r.feld ?? 'linie',
     gattung: r.gattung,
+    signet: r.farbe ? { farbe: r.farbe, ...(r.textfarbe ? { textfarbe: r.textfarbe } : {}), ...(r.rand ? { rand: r.rand } : {}), ...(r.form ? { form: r.form } : {}) } : undefined,
   }));
   return (m) => {
     for (const r of fertig) {
@@ -104,7 +117,8 @@ export function gattungsFinder(regeln: GattungsRegel[]): GattungsFinder {
         if (!treffer) continue;
         gattung = gattung.replace(/\$(\d)/g, (_, n: string) => treffer[Number(n)] ?? '');
       }
-      return gattung.trim() || null;
+      const name = gattung.trim();
+      return name ? { name, ...(r.signet ? { signet: r.signet } : {}) } : null;
     }
     return null;
   };

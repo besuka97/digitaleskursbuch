@@ -797,7 +797,16 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
             )}
           </thead>
           <tbody>
-            {mitGattung && zusatzZeile('Gattung', mitZugnummer || mitVon ? '' : stil.zusatzOben, (si) => tabelle.spalten[si].gattung ?? null)}
+            {mitGattung && zusatzZeile('Gattung', mitZugnummer || mitVon ? '' : stil.zusatzOben, (si) => {
+              const s = tabelle.spalten[si];
+              const g = s.gattungSignet;
+              if (!s.gattung || !g) return s.gattung ?? null;
+              return (
+                <span className={g.form ? `${stil.signet} ${stil[g.form]}` : stil.signet} style={linienStil(g.farbe, g.textfarbe ?? null, 'fernverkehr', g.rand)}>
+                  {s.gattung}
+                </span>
+              );
+            })}
             {mitZugnummer && zusatzZeile('Zugnummer', mitVon ? '' : stil.zusatzOben, (si) => tabelle.spalten[si].zugnummer)}
             {mitVon && zusatzZeile('kommt von', stil.zusatzOben, (si) => laufMarken(hinweise.jeSpalte[si].von))}
             {tabelle.zeilen.map((z, zi) => (
