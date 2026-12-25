@@ -93,7 +93,7 @@ der Wahl; der Wechsel zwischen ihnen ersetzt die bisherige.
 | nur diese Linien / alle außer diesen | Ob die Namensliste ein- oder ausschließt. |
 | Liniennamen, mit Komma getrennt | Die Namen, auf die der Filter wirkt, etwa „S1, S11“. |
 | Immer ausschließen | Namen, die nie in die Tabelle kommen, etwa „SEV“. |
-| Nur diese Verkehrsmittel | Schränkt zusätzlich auf Verkehrsmittel ein; nichts gewählt = alle. |
+| Nur diese Verkehrsmittel | Schränkt zusätzlich auf Kategorien des Kursbuchs ein (Fernverkehr, Regionalverkehr, S-Bahn, U-Bahn/Stadtbahn, Straßenbahn, Bus …); nichts gewählt = alle. |
 
 In beiden Fällen gilt: In die Tabelle kommen nur Linien, die mindestens einen
 Halt der Vorlage bedienen. Der Namensfilter folgt dem Fahrplan von selbst

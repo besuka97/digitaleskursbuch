@@ -14,11 +14,20 @@ liest den Ordner beim Start und nach jeder Änderung neu.
 - **Zusatzblock `kursbuch`:** `verkehrsmittel`, `unternehmen`, `linienFarbe`,
   `linienTextfarbe`, `routeIds`, `gegenrichtungId`, `linie`, `bearbeitet`,
   `nurSchneller`, `schnellerToleranz`, `ring`, `anschluesse`.
+- **Kategorien im Linienfilter (`filterVerkehrsmittel`):** Der Filter nach
+  Liniennamen lässt nur Linien dieser Verkehrsmittel zu (`fernverkehr`,
+  `regionalverkehr`, `sbahn`, `ubahn`, `tram`, `bus`, `rufbus`, `faehre`,
+  `seilbahn`, `sonstige`; leer = alle). Gemeint ist die Kategorie des
+  Kursbuchs, nicht der `route_type` des Feeds: Eine S-Bahn, die der Feed
+  schlicht als Eisenbahn führt, ist `sbahn`. `includedRouteTypes` aus
+  fremden Vorlagen gilt daneben weiter; der Editor ersetzt es beim Ändern
+  des Filters durch die Kategorien. Die Leisten haben dasselbe als
+  `verkehrsmittel`.
 - **Anschlussleisten (`anschluesse`):** eine Liste, höchstens 8 Einträge, je
   mit `id`, `bezug` (die `rowId` einer Stationszeile), `richtung` (`von` =
   Zubringer, `nach` = Abbringer), dem eigenen Linienfilter
   (`lineFilterMode`, `linePrimaryText`, `lineHardExcludeText`,
-  `includedRouteTypes`, wahlweise `routeIds`), `halte` (höchstens 12, je
+  `verkehrsmittel`, wahlweise `routeIds`), `halte` (höchstens 12, je
   `{ "stopRef": …, "label": … }`), wahlweise `umstieg` (Anschluss an anderer
   Station, `{ "stopRef": … }`) und `uebergang` (Minuten, 0 bis 30, ohne
   Angabe 3). Die Leiste steht in der Tabelle unmittelbar über bzw. unter

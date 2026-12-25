@@ -463,10 +463,15 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
     const liste = new Set(linienListe(t.linePrimaryText));
     const ausschluss = new Set(linienListe(t.lineHardExcludeText));
     const typen = new Set(t.includedRouteTypes.map(Number));
+    const arten = new Set(datei.kursbuch?.filterVerkehrsmittel ?? []);
+    /** Kategorie wie in den Listen des Kursbuchs: die der Linie, sonst aus Typ und Name der Route. */
+    const artVon = (r: RouteZeile): VerkehrsmittelId =>
+      (r.linie_id !== null ? (sqlLinie?.get(r.linie_id) as { verkehrsmittel: VerkehrsmittelId } | undefined)?.verkehrsmittel : undefined) ?? verkehrsmittelVon(r.route_type, r.short_name ?? '');
     const passt = (r: RouteZeile): boolean => {
       const name = r.short_name ?? '';
       if (ausschluss.has(name)) return false;
       if (typen.size > 0 && !typen.has(r.route_type)) return false;
+      if (arten.size > 0 && !arten.has(artVon(r))) return false;
       return t.lineFilterMode === 'positive' ? liste.has(name) : !liste.has(name);
     };
     // Nur Linien, die die Strecke der Vorlage überhaupt berühren.
@@ -796,14 +801,14 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         savedAt: '',
         timetable: {
           ...datei.timetable, id: '', identifier: '', title: '', direction: '',
-          lineFilterMode: a.lineFilterMode, linePrimaryText: a.linePrimaryText, lineHardExcludeText: a.lineHardExcludeText, includedRouteTypes: a.includedRouteTypes,
+          lineFilterMode: a.lineFilterMode, linePrimaryText: a.linePrimaryText, lineHardExcludeText: a.lineHardExcludeText, includedRouteTypes: [],
           includeFullRoute: false,
           routeSections: [{
             id: 'a', name: '', indentationLevel: 0,
             rows: reihen.map((h, i) => ({ kind: 'station' as const, rowId: String(i), stationId: String(i), stopRef: h.stopRef, label: h.label, stationRowMode: 'BOTH' as const, inSortingArea: true })),
           }],
         },
-        kursbuch: { routeIds: a.routeIds },
+        kursbuch: { routeIds: a.routeIds, filterVerkehrsmittel: a.verkehrsmittel },
       };
       // Immer die Sicht der Fahrgäste: Ein Anschluss ist nur, wo man ein- und aussteigen darf.
       const g = baueGrundlage(verzeichnis.eintragAus(`${eintrag.id}#${a.id}`, gedacht), gedacht, false, frei ?? undefined, zaehler);
@@ -885,7 +890,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       gruppen: freieGruppen,
       grundlage(betrieb = false) {
         // Die Fahrten hängen nur an Zeilen, Linienwahl und Routen. Wer am Titel tippt, rechnet sie nicht neu.
-        const wesentlich = JSON.stringify([{ ...datei.timetable, id: '', title: '', direction: '', identifier: '' }, datei.kursbuch?.routeIds ?? null, datei.kursbuch?.nurSchneller ?? null, datei.kursbuch?.schnellerToleranz ?? null, datei.kursbuch?.ring ?? null, datei.kursbuch?.fluegel ?? null, datei.kursbuch?.anschluesse ?? null]);
+        const wesentlich = JSON.stringify([{ ...datei.timetable, id: '', title: '', direction: '', identifier: '' }, datei.kursbuch?.routeIds ?? null, datei.kursbuch?.filterVerkehrsmittel ?? null, datei.kursbuch?.nurSchneller ?? null, datei.kursbuch?.schnellerToleranz ?? null, datei.kursbuch?.ring ?? null, datei.kursbuch?.fluegel ?? null, datei.kursbuch?.anschluesse ?? null]);
         const schluessel = `${createHash('sha256').update(wesentlich).digest('hex')}|${verzeichnis.stand()}|${betrieb ? 'b' : ''}`;
         const eintrag = verzeichnis.eintragAus(kennung, datei);
         let g = freieGrundlagen.hole(schluessel);

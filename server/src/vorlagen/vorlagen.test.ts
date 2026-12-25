@@ -373,7 +373,7 @@ const mitAnschluessen = (anschluesse: unknown) => ({
   kursbuch: { anschluesse },
 });
 const leiste = {
-  id: 'l1', bezug: 'r1', richtung: 'nach', lineFilterMode: 'positive', linePrimaryText: 'S31', lineHardExcludeText: '', includedRouteTypes: ['2'],
+  id: 'l1', bezug: 'r1', richtung: 'nach', lineFilterMode: 'positive', linePrimaryText: 'S31', lineHardExcludeText: '', verkehrsmittel: ['sbahn'],
   routeIds: ['r-s31'], umstieg: { stopRef: 'B', label: 'Auer Straße' }, uebergang: 5, halte: [{ stopRef: 'C' }, { stopRef: 'D', label: 'Dorf' }],
 };
 

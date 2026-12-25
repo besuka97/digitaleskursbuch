@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { VorlagenDatei } from '@kursbuch/shared';
+import { verkehrsmittelVon, type VerkehrsmittelId, type VorlagenDatei } from '@kursbuch/shared';
 import type { Db } from '../gtfs/db.js';
 import { linienListe, pruefeGroesse, pruefeVorlage } from './datei.js';
 
@@ -101,6 +101,9 @@ function beteiligteLinien(datei: VorlagenDatei, k: SchreibKontext): string[] {
     if (!hat('linie_bahnhof') || (liste.size === 0 && t.lineFilterMode === 'positive')) return [];
     const ausschluss = new Set(linienListe(t.lineHardExcludeText));
     const typen = new Set(t.includedRouteTypes.map(Number));
+    const arten = new Set(datei.kursbuch?.filterVerkehrsmittel ?? []);
+    const sqlArt = hat('linien') ? db.prepare('SELECT verkehrsmittel FROM linien WHERE linie_id = ?').pluck() : null;
+    const artVon = (r: Route) => (r.linie_id !== null ? (sqlArt?.get(r.linie_id) as VerkehrsmittelId | undefined) : undefined) ?? verkehrsmittelVon(r.route_type, r.short_name ?? '');
     const sqlBahnhof = db.prepare('SELECT bahnhof_id FROM stops WHERE stop_id = ?').pluck();
     const sqlLinienAn = db.prepare('SELECT linie_id FROM linie_bahnhof WHERE bahnhof_id = ?').pluck();
     const sqlRouten = db.prepare('SELECT route_id, short_name, route_type, linie_id FROM routes WHERE linie_id = ?');
@@ -113,7 +116,7 @@ function beteiligteLinien(datei: VorlagenDatei, k: SchreibKontext): string[] {
     }
     routen = [...linien].flatMap((l) => sqlRouten.all(l) as Route[]).filter((r) => {
       const name = r.short_name ?? '';
-      if (ausschluss.has(name) || (typen.size > 0 && !typen.has(r.route_type))) return false;
+      if (ausschluss.has(name) || (typen.size > 0 && !typen.has(r.route_type)) || (arten.size > 0 && !arten.has(artVon(r)))) return false;
       return t.lineFilterMode === 'positive' ? liste.has(name) : !liste.has(name);
     });
   }

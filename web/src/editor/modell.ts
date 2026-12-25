@@ -2,7 +2,7 @@
  * Die Vorlage, wie der Editor sie bearbeitet: das rohe JSON der Datei. Alle Funktionen hier sind rein und
  * fassen nur die Felder an, die sie nennen; alles andere im JSON bleibt, wie es ist.
  */
-import { SCHNELLER_TOLERANZ_VORGABE, type Anschlussleiste, type EditorLinie, type LineFilterMode, type SignetWahl, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
+import { SCHNELLER_TOLERANZ_VORGABE, VERKEHRSMITTEL, verkehrsmittelVon, type Anschlussleiste, type EditorLinie, type LineFilterMode, type SignetWahl, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
 
 export type Roh = Record<string, unknown>;
 type Zeile = Record<string, unknown>;
@@ -185,7 +185,21 @@ export interface Linienwahl {
   /** Bestimmte Linien (Routenliste) oder Filter nach Liniennamen. */
   modus: 'bestimmte' | 'namen';
   routeIds: string[];
-  filter: { mode: LineFilterMode; primary: string[]; exclude: string[]; routeTypes: string[] };
+  /** `arten`: nur Linien dieser Kategorien (leer = alle). */
+  filter: { mode: LineFilterMode; primary: string[]; exclude: string[]; arten: VerkehrsmittelId[] };
+}
+
+const istArt = (x: unknown): x is VerkehrsmittelId => VERKEHRSMITTEL.some((v) => v.id === x);
+/** In der Reihenfolge des Kursbuchs, ohne Unbekanntes und Doppeltes. */
+const geordnet = (arten: unknown[]): VerkehrsmittelId[] => VERKEHRSMITTEL.map((v) => v.id).filter((id) => arten.includes(id));
+/**
+ * Die Kategorien des Filters. Eine fremde Vorlage nennt stattdessen GTFS-Typen: Sie erscheinen als die Kategorien,
+ * die sie umfassen („Eisenbahn“ = Fern-, Regionalverkehr und S-Bahn), und werden beim nächsten Ändern so gespeichert.
+ */
+function artenVon(eigene: unknown, typen: unknown): VerkehrsmittelId[] {
+  if (Array.isArray(eigene)) return geordnet(eigene.filter(istArt));
+  if (!Array.isArray(typen)) return [];
+  return geordnet(typen.map(Number).filter(Number.isFinite).flatMap((t): VerkehrsmittelId[] => (t === 2 ? ['fernverkehr', 'regionalverkehr', 'sbahn'] : [verkehrsmittelVon(t, '')])));
 }
 
 export function linienwahl(v: Roh): Linienwahl {
@@ -198,7 +212,7 @@ export function linienwahl(v: Roh): Linienwahl {
       mode: t.lineFilterMode === 'negative' ? 'negative' : 'positive',
       primary: ausText(t.linePrimaryText),
       exclude: ausText(t.lineHardExcludeText),
-      routeTypes: Array.isArray(t.includedRouteTypes) ? t.includedRouteTypes.map(String) : [],
+      arten: artenVon(k.filterVerkehrsmittel, t.includedRouteTypes),
     },
   };
 }
@@ -689,15 +703,17 @@ export function setzeSchnellerToleranz(v: Roh, minuten: number): Roh {
 
 /** Filter nach Liniennamen; die Routenliste entfällt, weil sie sonst Vorrang hätte. */
 export function setzeFilter(v: Roh, f: Linienwahl['filter']): Roh {
-  const k = { ...kursbuch(v) };
+  const k: Record<string, unknown> = { ...kursbuch(v) };
   delete k.routeIds;
   delete k.nurSchneller;
+  if (f.arten.length > 0) k.filterVerkehrsmittel = geordnet(f.arten);
+  else delete k.filterVerkehrsmittel;
   return {
     ...mitTimetable(v, {
       lineFilterMode: f.mode,
       linePrimaryText: f.primary.join(', '),
       lineHardExcludeText: f.exclude.join(', '),
-      includedRouteTypes: f.routeTypes,
+      includedRouteTypes: [],
     }),
     kursbuch: k,
   };
@@ -791,7 +807,7 @@ export function anschluesse(v: Roh): Anschlussleiste[] {
     lineFilterMode: x.lineFilterMode === 'negative' ? 'negative' : 'positive',
     linePrimaryText: text(x.linePrimaryText),
     lineHardExcludeText: text(x.lineHardExcludeText),
-    includedRouteTypes: liste(x.includedRouteTypes),
+    verkehrsmittel: Array.isArray(x.verkehrsmittel) ? geordnet(x.verkehrsmittel) : [],
     ...(Array.isArray(x.routeIds) ? { routeIds: liste(x.routeIds) } : {}),
     ...(istObjekt(x.umstieg) && text(x.umstieg.stopRef) ? { umstieg: haltDerLeiste(x.umstieg) } : {}),
     ...(typeof x.uebergang === 'number' ? { uebergang: x.uebergang } : {}),
@@ -803,7 +819,7 @@ const mitAnschluessen = (v: Roh, neu: Anschlussleiste[]): Roh => mitKursbuch(v, 
 
 /** Neue Leiste an der Zeile `bezug` (Schlüssel eines Halteintrags): noch ohne Halte, mit leerem Linienfilter. */
 export function fuegeAnschlussEin(v: Roh, bezug: string, richtung: 'von' | 'nach'): Roh {
-  const neu: Anschlussleiste = { id: neueKennung(), bezug, richtung, lineFilterMode: 'positive', linePrimaryText: '', lineHardExcludeText: '', includedRouteTypes: [], routeIds: [], halte: [] };
+  const neu: Anschlussleiste = { id: neueKennung(), bezug, richtung, lineFilterMode: 'positive', linePrimaryText: '', lineHardExcludeText: '', verkehrsmittel: [], routeIds: [], halte: [] };
   return mitAnschluessen(v, [...anschluesse(v), neu]);
 }
 

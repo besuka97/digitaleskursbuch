@@ -40,7 +40,9 @@ function mitAnschluessen(ordner: string): void {
 }
 
 const zeile = (ref: string, art = 'BOTH', rowId = ref) => ({ kind: 'station', rowId, stationId: ref, stopRef: ref, stationRowMode: art, inSortingArea: true });
-const filter = (linie: string) => ({ lineFilterMode: 'positive', linePrimaryText: linie, lineHardExcludeText: '', includedRouteTypes: [] });
+const filter = (linie: string) => ({ lineFilterMode: 'positive', linePrimaryText: linie, lineHardExcludeText: '', verkehrsmittel: [] });
+/** Alle Linien dieser Kategorien, ohne Namen. */
+const nurArt = (...verkehrsmittel: string[]) => ({ lineFilterMode: 'negative', linePrimaryText: '', lineHardExcludeText: '', verkehrsmittel });
 const vorlage = (anschluesse: unknown[], linie = '1') => ({
   schemaVersion: 1,
   timetable: {
@@ -60,6 +62,8 @@ beforeAll(async () => {
   schreibe('beide', [zubringer, abbringer]);
   schreibe('fuss', [zuFuss]);
   schreibe('ohne', []);
+  schreibe('sbahn', [{ ...abbringer, ...nurArt('sbahn') }]);
+  schreibe('regional', [{ ...abbringer, ...nurArt('regionalverkehr') }]);
   writeFileSync(join(ordner, 'kette.json'), JSON.stringify(vorlage([abbringer], 'K')));
   schreibe('verwaist', [{ ...abbringer, bezug: 'gibtsnicht' }, { ...abbringer, id: 'x', halte: [{ stopRef: 'gibtsnicht' }] }]);
   dienst = erstelleTabellenDienst({ db, verzeichnis: oeffneVerzeichnis(ordner, db), feiertagsGebiet: 'BW', heute: () => feedMeta(db).von, protokoll: () => {} });
@@ -119,4 +123,11 @@ test('die Weiterfahrt desselben Fahrzeugs (Durchbindung) ist kein Anschluss der 
   const t = tabelle('kette', DIENSTAG, true);
   // K kommt 9:10 in C an und fährt 9:15 als S9 weiter; eine andere S9 gibt es danach nicht.
   expect(spalte(t, uhr(9, 0)).leisten![0]).toBeNull();
+});
+
+test('der Linienfilter einer Leiste wählt nach Kategorie: Die S9 (im Feed schlicht „Eisenbahn“) ist S-Bahn, nicht Regionalverkehr', () => {
+  const s = tabelle('sbahn', DIENSTAG, true);
+  expect(spalte(s, uhr(8, 0)).leisten![0]).toMatchObject({ zellen: [uhr(8, 24), uhr(8, 34)] });
+  expect(s.linien[spalte(s, uhr(8, 0)).leisten![0]!.linieNr]!.name).toBe('S9');
+  expect(tabelle('regional', DIENSTAG, true).spalten.every((x) => (x.leisten ?? []).every((l) => l === null))).toBe(true);
 });

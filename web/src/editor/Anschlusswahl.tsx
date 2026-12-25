@@ -1,10 +1,9 @@
-import { ANSCHLUESSE_HOECHSTENS, ANSCHLUSS_HALTE_HOECHSTENS, ANSCHLUSS_UEBERGANG_HOECHSTENS, ANSCHLUSS_UEBERGANG_VORGABE, type Anschlussleiste, type EditorLinie } from '@kursbuch/shared';
+import { ANSCHLUESSE_HOECHSTENS, ANSCHLUSS_HALTE_HOECHSTENS, ANSCHLUSS_UEBERGANG_HOECHSTENS, ANSCHLUSS_UEBERGANG_VORGABE, VERKEHRSMITTEL, type Anschlussleiste, type EditorLinie } from '@kursbuch/shared';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
 import { Auswahl } from './Auswahl';
 import { sucheHalte, sucheLinien } from './editorApi';
 import type { EditorKontext } from './kontext';
 import { linienOption, linienOptionen } from './Kopfdaten';
-import { TYPEN } from './Linienwahl';
 import { abschnitte, anschluesse, anschluesseOhneBezug, fuegeAnschlussEin, loescheAnschluss, setzeAnschluss, verschiebeAnschluss } from './modell';
 import { haltOptionen, type HaltWahl } from './Zeilenliste';
 import stil from './Editor.module.css';
@@ -174,12 +173,12 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
                     <input type="text" value={l.lineHardExcludeText} onChange={(e) => setze({ lineHardExcludeText: e.target.value }, 'ausschluss')} />
                   </label>
                   <div className={stil.wahlzeile} role="group" aria-label={`Verkehrsmittel für ${titel}`}>
-                    {TYPEN.map(([nr, name]) => (
-                      <label key={nr}>
+                    {VERKEHRSMITTEL.map(({ id, name }) => (
+                      <label key={id}>
                         <input
                           type="checkbox"
-                          checked={l.includedRouteTypes.includes(nr)}
-                          onChange={(e) => setze({ includedRouteTypes: e.target.checked ? [...l.includedRouteTypes, nr] : l.includedRouteTypes.filter((t) => t !== nr) })}
+                          checked={l.verkehrsmittel.includes(id)}
+                          onChange={(e) => setze({ verkehrsmittel: e.target.checked ? [...l.verkehrsmittel, id] : l.verkehrsmittel.filter((t) => t !== id) })}
                         />{' '}
                         {name}
                       </label>

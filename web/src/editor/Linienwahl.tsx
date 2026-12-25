@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { EditorLinie } from '@kursbuch/shared';
+import { VERKEHRSMITTEL, type EditorLinie } from '@kursbuch/shared';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
 import { Auswahl } from './Auswahl';
 import { sucheLinien } from './editorApi';
@@ -7,11 +7,6 @@ import type { EditorKontext } from './kontext';
 import { linienOption, linienOptionen, mehrdeutig, verkehrsmittelName } from './Kopfdaten';
 import { istNurSchneller, linienwahl, nurSchnellerRouten, schnellerToleranz, setzeFilter, setzeLinien, setzeNurSchneller, setzeSchnellerToleranz } from './modell';
 import stil from './Editor.module.css';
-
-/** Verkehrsmittel-Typen des GTFS, die der Filter nach Namen einschränken kann. */
-export const TYPEN: [string, string][] = [
-  ['0', 'Straßenbahn'], ['1', 'U-Bahn'], ['2', 'Eisenbahn'], ['3', 'Bus'], ['4', 'Fähre'], ['5', 'Kabelbahn'], ['6', 'Seilbahn'], ['7', 'Standseilbahn'], ['11', 'Obus'],
-];
 
 const gleicheLinie = (a: EditorLinie, b: EditorLinie) => a.name === b.name && a.verkehrsmittel === b.verkehrsmittel && a.unternehmen === b.unternehmen;
 export const ausText = (t: string) => t.split(',').map((s) => s.trim()).filter(Boolean);
@@ -46,7 +41,6 @@ export function Linienwahl({ k }: { k: EditorKontext }) {
   const doppelt = mehrdeutig([...gewaehlt, ...amWeg]);
   const zusatz = (l: EditorLinie) => [l.unternehmen, doppelt(l) ? verkehrsmittelName(l) : ''].filter(Boolean).join(' · ');
   const filter = (teil: Partial<typeof wahl.filter>, gruppe?: string) => k.aendere(setzeFilter(k.vorlage, { ...wahl.filter, ...teil }), gruppe);
-  const weitereTypen = wahl.filter.routeTypes.filter((t) => !TYPEN.some(([nr]) => nr === t));
 
   return (
     <fieldset className={stil.gruppe}>
@@ -170,12 +164,12 @@ export function Linienwahl({ k }: { k: EditorKontext }) {
           <div className={stil.feld} role="group" aria-label="Verkehrsmittel">
             <span>Nur diese Verkehrsmittel (nichts gewählt = alle)</span>
             <p className={stil.wahlzeile}>
-              {[...TYPEN, ...weitereTypen.map((t): [string, string] => [t, `Typ ${t}`])].map(([nr, name]) => (
-                <label key={nr}>
+              {VERKEHRSMITTEL.map(({ id, name }) => (
+                <label key={id}>
                   <input
                     type="checkbox"
-                    checked={wahl.filter.routeTypes.includes(nr)}
-                    onChange={(e) => filter({ routeTypes: e.target.checked ? [...wahl.filter.routeTypes, nr] : wahl.filter.routeTypes.filter((t) => t !== nr) })}
+                    checked={wahl.filter.arten.includes(id)}
+                    onChange={(e) => filter({ arten: e.target.checked ? [...wahl.filter.arten, id] : wahl.filter.arten.filter((t) => t !== id) })}
                   />{' '}
                   {name}
                 </label>

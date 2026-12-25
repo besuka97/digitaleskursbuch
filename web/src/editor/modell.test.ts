@@ -59,9 +59,10 @@ test('Änderungen lassen unbekannte Felder stehen', () => {
 });
 
 test('Wechsel auf Filter nach Namen entfernt die Routenliste', () => {
-  const v = setzeFilter(vorlage(), { mode: 'negative', primary: ['7', '8'], exclude: ['N1'], routeTypes: [] });
+  const v = setzeFilter(vorlage(), { mode: 'negative', primary: ['7', '8'], exclude: ['N1'], arten: ['bus'] });
   expect(v.kursbuch).not.toHaveProperty('routeIds');
   expect(v.timetable).toMatchObject({ lineFilterMode: 'negative', linePrimaryText: '7, 8', lineHardExcludeText: 'N1', includedRouteTypes: [] });
+  expect(v.kursbuch).toMatchObject({ filterVerkehrsmittel: ['bus'] });
 });
 
 test('eine nackte Vorlage ohne Zeilenkennungen wird bearbeitbar', () => {
@@ -210,4 +211,11 @@ test('Gegenrichtung spiegelt die Anschlussleisten: Der Abbringer wird Zubringer 
   expect(anschluesseOhneBezug(g)).toEqual([]);
   const zeilen = (g.timetable as { routeSections: { rows: { rowId: string; stopRef?: string }[] }[] }).routeSections.flatMap((a) => a.rows);
   expect(zeilen.find((z) => z.rowId === leiste!.bezug)?.stopRef).toBe('B');
+});
+
+test('Ein Filter nach GTFS-Typen aus einer fremden Vorlage erscheint als Kategorien: Eisenbahn steht für Fern-, Regionalverkehr und S-Bahn', () => {
+  const v = vorlage();
+  (v.timetable as Record<string, unknown>).includedRouteTypes = ['3', '2'];
+  delete (v.kursbuch as Record<string, unknown>).routeIds;
+  expect(linienwahl(v).filter.arten).toEqual(['fernverkehr', 'regionalverkehr', 'sbahn', 'bus']);
 });

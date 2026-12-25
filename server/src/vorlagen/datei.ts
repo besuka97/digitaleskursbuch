@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { ANSCHLUESSE_HOECHSTENS, ANSCHLUSS_HALTE_HOECHSTENS, ANSCHLUSS_UEBERGANG_HOECHSTENS, SIGNETE_HOECHSTENS, VERKEHRSMITTEL, type Anschlussleiste, type ExportRouteSection, type FahrplantabelleTimetablePersisted, type KursbuchZusatz, type SignetWahl, type VorlagenArt, type VorlagenDatei } from '@kursbuch/shared';
+import { ANSCHLUESSE_HOECHSTENS, ANSCHLUSS_HALTE_HOECHSTENS, ANSCHLUSS_UEBERGANG_HOECHSTENS, SIGNETE_HOECHSTENS, VERKEHRSMITTEL, type Anschlussleiste, type ExportRouteSection, type FahrplantabelleTimetablePersisted, type KursbuchZusatz, type SignetWahl, type VerkehrsmittelId, type VorlagenArt, type VorlagenDatei } from '@kursbuch/shared';
 
 const ARTEN: VorlagenArt[] = ['linie', 'familie', 'strecke'];
 
@@ -21,6 +21,11 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
   if (roh.verkehrsmittel !== undefined && roh.verkehrsmittel !== null && !verkehrsmittel) {
     throw new Error(`"kursbuch.verkehrsmittel" ist unbekannt (erlaubt: ${VERKEHRSMITTEL.map((v) => v.id).join(', ')})`);
   }
+  const arten = (w: unknown, wo: string): VerkehrsmittelId[] | undefined => {
+    if (w === undefined || w === null) return undefined;
+    if (!Array.isArray(w) || w.some((a) => !VERKEHRSMITTEL.some((v) => v.id === a))) throw new Error(`${wo} ist keine Liste bekannter Verkehrsmittel (erlaubt: ${VERKEHRSMITTEL.map((v) => v.id).join(', ')})`);
+    return [...new Set(w as VerkehrsmittelId[])];
+  };
   const liste = (feld: string): string[] | undefined => {
     const w = roh[feld];
     if (w === undefined || w === null) return undefined;
@@ -94,7 +99,7 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
         lineFilterMode: a.lineFilterMode === 'negative' ? 'negative' : 'positive',
         linePrimaryText: frei('linePrimaryText'),
         lineHardExcludeText: frei('lineHardExcludeText'),
-        includedRouteTypes: texte('includedRouteTypes', 20),
+        verkehrsmittel: arten(a.verkehrsmittel, `${wo}: "verkehrsmittel"`) ?? [],
         ...(a.routeIds !== undefined && a.routeIds !== null ? { routeIds: texte('routeIds', 2000) } : {}),
         ...(a.umstieg !== undefined && a.umstieg !== null ? { umstieg: halt(a.umstieg, 'umstieg') } : {}),
         ...(typeof u === 'number' ? { uebergang: u } : {}),
@@ -109,6 +114,7 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
     art,
     linien: liste('linien'),
     verkehrsmittel,
+    filterVerkehrsmittel: arten(roh.filterVerkehrsmittel, '"kursbuch.filterVerkehrsmittel"'),
     unternehmen: text('unternehmen'),
     linienFarbe: text('linienFarbe'),
     linienTextfarbe: text('linienTextfarbe'),
