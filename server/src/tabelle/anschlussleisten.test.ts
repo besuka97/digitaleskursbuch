@@ -122,12 +122,10 @@ test('an einem Tag ohne Anschluss entfällt die Leiste; fortlaufend (alle Zeilen
   for (const s of t.spalten) expect(s.leisten).toEqual([null, null]);
 });
 
-test('die Weiterfahrt desselben Fahrzeugs (Durchbindung) steht als eigene Fahrt in der Leiste, nicht als Umstieg', () => {
+test('die Weiterfahrt desselben Fahrzeugs (Durchbindung) ist kein Anschluss der eigenen Spalte: Die Tabelle nennt sie schon', () => {
   const t = tabelle('kette', DIENSTAG, true);
-  // K kommt 9:10 in C an und fährt 9:15 als S9 weiter; eine andere S9 gibt es danach nicht.
-  expect(spalte(t, uhr(9, 0)).leisten![0]).toMatchObject({ selbst: true, zellen: [uhr(9, 15), uhr(9, 25), null] });
-  // Ein gewöhnlicher Umstieg trägt das Kennzeichen nicht.
-  expect(spalte(tabelle('beide'), uhr(8, 0)).leisten![1]).not.toHaveProperty('selbst');
+  // K kommt 9:10 in C an und fährt 9:15 als S9 weiter.
+  expect(spalte(t, uhr(9, 0)).leisten![0]).toBeNull();
 });
 
 test('der Linienfilter einer Leiste wählt nach Kategorie: Die S9 (im Feed schlicht „Eisenbahn“) ist S-Bahn, nicht Regionalverkehr', () => {

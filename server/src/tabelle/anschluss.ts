@@ -27,7 +27,7 @@ export interface AnschlussFrage {
   uebergang: number;
   /**
    * Fahrten der Spalte selbst, samt denen desselben Umlaufs davor und danach (Durchbindung): Fährt eine davon die
-   * Leiste ab, ist die Spalte selbst ihr Anschluss – ohne Umstieg, also ohne Mindestübergang.
+   * Leiste ab, braucht die Spalte dorthin keinen Umstieg (`selbst`); die Tabelle zeigt dann keinen Anschluss.
    */
   ohne: Set<string>;
 }

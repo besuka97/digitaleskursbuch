@@ -583,13 +583,6 @@ tbody tr.anschluss .zelle {
   font-style: italic;
 }
 
-/* Die Fahrt fährt selbst weiter (Durchbindung): kein Umstieg, also gesetzt wie ihre Halte in der Tabelle. */
-tbody tr.anschluss > .anschlussSelbst {
-  background: var(--papier);
-  color: var(--tinte);
-  font-style: normal;
-}
-
 .anschluss > .halt {
   padding-inline-start: calc(var(--raum-3) + 0.75rem);
   font-weight: 400;

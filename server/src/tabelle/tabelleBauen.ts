@@ -1135,18 +1135,20 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           if (!s.zeiten.some((x, i) => x !== null && (nach ? i < l.ersteZeile : i > l.letzteZeile))) return null;
           const eigeneTage = tage.filter((i) => s.tage[i]);
           const wahl = waehleAnschluss(l.kandidaten, { richtung: l.richtung, zeit, tage: eigeneTage, uebergang: l.uebergang, ohne: new Set((s.fahrten ?? []).flatMap((f) => [f.id, ...(f.kette ?? [])])) });
-          if (!wahl) return null;
+          // Fährt die Spalte die Leiste selbst ab, nennt die Tabelle das schon als Weiterfahrt oder Durchbindung:
+          // Ein Anschluss dazu wäre dieselbe Fahrt ein zweites Mal, und einen Umstieg braucht dort niemand.
+          if (!wahl || wahl.selbst) return null;
           const fahrt = wahl.kandidat.fahrten.find((f) => f.tage[eigeneTage[0] + wahl.versatz]) ?? wahl.kandidat.fahrten[0];
           return fahrt
-            ? { kandidat: wahl.kandidat, fahrt: fahrt.id, zellen: anschlussZellen(wahl.kandidat, wahl.versatz), selbst: wahl.selbst, versatz: wahl.versatz, warten: Math.abs(wahl.kandidat.zeit + wahl.versatz * 86_400 - zeit), eigeneTage }
+            ? { kandidat: wahl.kandidat, fahrt: fahrt.id, zellen: anschlussZellen(wahl.kandidat, wahl.versatz), versatz: wahl.versatz, warten: Math.abs(wahl.kandidat.zeit + wahl.versatz * 86_400 - zeit), eigeneTage }
             : null;
         }),
       ).map((jeSpalte) =>
         // Erreichen mehrere Fahrten denselben Anschluss, steht er nur bei der mit dem kürzesten Umstieg: Wer früher
         // ankommt (bzw. später abfährt), wartet auf ihn nur länger. Das gilt, wenn die bessere Fahrt an allen Tagen
-        // der anderen fährt; die eigene Weiterfahrt einer Spalte ist kein Umstieg und bleibt außen vor.
+        // der anderen fährt.
         jeSpalte.map((a, si) =>
-          a && !a.selbst && jeSpalte.some((b, sj) => b && !b.selbst && b.kandidat === a.kandidat && b.versatz === a.versatz && b.warten < a.warten && a.eigeneTage.every((i) => spalten[sj].tage[i])) ? null : a,
+          a && jeSpalte.some((b, sj) => b && b.kandidat === a.kandidat && b.versatz === a.versatz && b.warten < a.warten && a.eigeneTage.every((i) => spalten[sj].tage[i])) ? null : a,
         ),
       );
       for (const k of anschluesse.flat()) {
@@ -1211,7 +1213,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           zellenHinweise: s.zeiten.some((z) => z?.hinweis) ? s.zeiten.map((z) => (z?.hinweis ? zeichenFuer(z.hinweis) : null)) : undefined,
           zellenSteige: s.zeiten.some((z) => z?.steig) ? s.zeiten.map((z) => z?.steig ?? null) : undefined,
           ...(anschluesse.length > 0
-            ? { leisten: anschluesse.map((jeSpalte) => (jeSpalte[si] ? { linieNr: linieNr.get(jeSpalte[si].kandidat.linieSchluessel)!, fahrt: jeSpalte[si].fahrt, zellen: jeSpalte[si].zellen, ...(jeSpalte[si].selbst ? { selbst: true as const } : {}) } : null)) }
+            ? { leisten: anschluesse.map((jeSpalte) => (jeSpalte[si] ? { linieNr: linieNr.get(jeSpalte[si].kandidat.linieSchluessel)!, fahrt: jeSpalte[si].fahrt, zellen: jeSpalte[si].zellen } : null)) }
             : {}),
         };
       });
