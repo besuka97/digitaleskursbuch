@@ -235,9 +235,12 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
     mitHinweisen ? (db.prepare('SELECT hinweis_id, text FROM hinweise').all() as { hinweis_id: string; text: string }[]).map((h) => [h.hinweis_id, h.text]) : [],
   );
   const hinweisText = (id: string | null): string | null => (id ? hinweisTexte.get(id) || null : null);
+  // Der Laufweg je Fahrt fehlt in Datenbanken aus älteren Importen; dann wird jede Fahrt einzeln angesehen.
+  const mitLaufweg = db.prepare("SELECT 1 FROM pragma_table_info('trips') WHERE name = 'laufweg_id'").get() !== undefined;
   const sqlFahrten = db.prepare(
-    `SELECT trip_id, service_id, ${mitUmlauf ? 'short_name, block_id' : 'NULL AS short_name, NULL AS block_id'}, ${mitHinweisen ? 'hinweis' : 'NULL AS hinweis'} FROM trips WHERE route_id = ?`,
+    `SELECT trip_id, service_id, ${mitUmlauf ? 'short_name, block_id' : 'NULL AS short_name, NULL AS block_id'}, ${mitHinweisen ? 'hinweis' : 'NULL AS hinweis'}, ${mitLaufweg ? 'laufweg_id' : 'NULL AS laufweg_id'} FROM trips WHERE route_id = ?`,
   );
+  const sqlLaufweg = mitLaufweg ? db.prepare('SELECT bahnhoefe FROM laufwege WHERE laufweg_id = ?').pluck() : null;
   const sqlUmlauf = mitUmlauf
     ? db.prepare('SELECT trip_id, route_id, service_id, short_name, block_id, erste_ab, letzte_an FROM trips WHERE block_id = ? ORDER BY erste_ab')
     : null;
@@ -618,8 +621,23 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       const routen = routenDer(eintrag, datei, bahnhoefe, melde);
       gueltig = gueltigFuer(routen.map((r) => r.route_id));
       const routeVon = new Map(routen.map((r) => [r.route_id, r]));
+      // Eine Spalte braucht Halte an zwei Bahnhöfen der Tabelle. Ob der Laufweg einer Fahrt so viele berührt, steht
+      // schon in `laufwege`: Die übrigen Fahrten (eine S-Bahn, die nur den Knoten streift) werden gar nicht erst geladen.
+      const noetig = Math.min(2, bahnhoefe.size);
+      const laufwegPasst = new Map<number, boolean>();
+      const kommtInFrage = (laufwegId: number | null): boolean => {
+        if (laufwegId === null || !sqlLaufweg) return true;
+        let passt = laufwegPasst.get(laufwegId);
+        if (passt === undefined) {
+          const json = sqlLaufweg.get(laufwegId) as string | undefined;
+          passt = json === undefined || new Set((JSON.parse(json) as string[]).filter((b) => bahnhoefe.has(b))).size >= noetig;
+          laufwegPasst.set(laufwegId, passt);
+        }
+        return passt;
+      };
       for (const route of routen) {
-        for (const fahrt of sqlFahrten.all(route.route_id) as { trip_id: string; service_id: string; short_name: string | null; block_id: string | null; hinweis: string | null }[]) {
+        for (const fahrt of sqlFahrten.all(route.route_id) as { trip_id: string; service_id: string; short_name: string | null; block_id: string | null; hinweis: string | null; laufweg_id: number | null }[]) {
+          if (!kommtInFrage(fahrt.laufweg_id)) continue;
           if (++zaehler.angesehen > fahrtenGrenze) throw new ZuVieleFahrten();
           if (Date.now() >= zaehler.schluss) throw new ZuAufwendig();
           const tageDerFahrt = tageVonDienst(fahrt.service_id);
