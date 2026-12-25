@@ -12,7 +12,8 @@
 .fenster {
   display: flex;
   flex-direction: column;
-  max-width: min(100%, 60rem);
+  /* So breit wie der Inhalt, wenn der Bildschirm es hergibt: Mehrere Fahrten stehen nebeneinander, ohne dass das Fenster quer läuft. */
+  max-width: 100%;
   max-height: 100%;
   padding: var(--raum-4);
   border-radius: var(--rund);
@@ -57,8 +58,9 @@
 
 .fahrten {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--raum-6);
+  gap: var(--raum-4) var(--raum-6);
   margin-top: var(--raum-3);
 }
 
