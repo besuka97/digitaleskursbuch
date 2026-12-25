@@ -904,6 +904,8 @@ export interface EditorLinie extends SignetGestalt {
   farbe: string | null;
   textfarbe: string | null;
   routeIds: string[];
+  /** Nur unter `amWeg`: Fahrten der Linie, die mindestens zwei Halte der Vorlage bedienen (so viele kämen in die Tabelle). */
+  fahrten?: number;
 }
 
 /** Treffer der Haltsuche: ein Bahnhof mit seinen Steigen. */
@@ -932,7 +934,10 @@ export interface VorlagenAuskunft {
   }[];
   /** Linien hinter `kursbuch.routeIds`; `fehlend` zählt Routen, die der Feed nicht kennt. */
   gewaehlt: { linien: EditorLinie[]; fehlend: number };
-  /** Linien, die mindestens einen Halt der Vorlage bedienen, zur Auswahl; höchstens 200. */
+  /**
+   * Linien, die mindestens einen Halt der Vorlage bedienen, zur Auswahl; höchstens 200. Zuerst die Verkehrsmittel
+   * der gewählten Linien, darin nach `fahrten` absteigend.
+   */
   amWeg: EditorLinie[];
   /** Je Anschlussleiste (`kursbuch.anschluesse`): die Linien hinter ihren `routeIds` und die Namen ihrer Halte. */
   anschluesse?: {

@@ -111,7 +111,10 @@ export function Linienwahl({ k }: { k: EditorKontext }) {
               <span>Linien an den Halten der Vorlage</span>
               <p className={stil.marken}>
                 {amWeg.slice(0, 40).map((l) => (
-                  <button key={linienOption(l).schluessel} type="button" className={stil.vorschlag} aria-label={`Linie ${l.name} ${zusatz(l)} hinzufügen`} onClick={() => fuegeZu(l)}>
+                  <button key={linienOption(l).schluessel} type="button" className={stil.vorschlag} aria-label={`Linie ${l.name} ${zusatz(l)} hinzufügen`}
+                    title={l.fahrten === undefined ? undefined : `${l.fahrten} Fahrten über mindestens zwei Halte der Vorlage`}
+                    onClick={() => fuegeZu(l)}
+                  >
                     + <Kennzeichen name={l.name} farbe={l.farbe} textfarbe={l.textfarbe} form={l.form} rand={l.rand} verkehrsmittel={l.verkehrsmittel} klein />
                     {doppelt(l) && <span className={stil.leise}> {verkehrsmittelName(l)}</span>}
                   </button>

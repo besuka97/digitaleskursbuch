@@ -131,6 +131,29 @@ test('Auskunft kennzeichnet einen unbekannten Halt und nennt die Linie der Vorla
   expect(a.gewaehlt).toMatchObject({ fehlend: 0, linien: [{ schluessel: vorlage.kursbuch.linie }] });
 });
 
+test('Linien am Weg: zuerst die Verkehrsmittel der gewählten Linien, darin nach gemeinsamen Fahrten', async () => {
+  const u = await umgebung();
+  const vorlage = await u.vorlage();
+  const pruefe = (a: VorlagenAuskunft) => {
+    const eigene = new Set(a.gewaehlt.linien.map((l) => l.verkehrsmittel));
+    // Rang: Linien mit Fahrten vor denen ohne, darin das eigene Verkehrsmittel vorn, darin nach Fahrten.
+    const rang = a.amWeg.map((l) => [Number(l.fahrten! > 0), Number(eigene.has(l.verkehrsmittel)), l.fahrten!]);
+    const absteigend = (x: number[], y: number[]) => y[0]! - x[0]! || y[1]! - x[1]! || y[2]! - x[2]!;
+    expect(rang).toEqual([...rang].sort(absteigend));
+  };
+  const a = await auskunftVon(u.app, vorlage);
+  pruefe(a);
+  // Die Linie der Vorlage fährt über mehrere ihrer Halte; es gibt auch Linien, die nur einen Halt streifen.
+  expect(a.amWeg[0]!.fahrten).toBeGreaterThan(0);
+  expect(a.amWeg.some((l) => l.fahrten === 0)).toBe(true);
+  // Mit einer Linie anderer Art in der Vorlage führt deren Verkehrsmittel, hier unter den Linien ohne gemeinsame Fahrten.
+  const andere = a.amWeg.find((l) => l.verkehrsmittel !== a.amWeg[0]!.verkehrsmittel)!;
+  vorlage.kursbuch.routeIds = andere.routeIds;
+  const b = await auskunftVon(u.app, vorlage);
+  expect(b.amWeg.find((l) => l.fahrten === 0)).toMatchObject({ verkehrsmittel: andere.verkehrsmittel });
+  pruefe(b);
+});
+
 test('Auskunft nennt Routen, die der Fahrplan nicht kennt', async () => {
   const u = await umgebung();
   const vorlage = await u.vorlage();

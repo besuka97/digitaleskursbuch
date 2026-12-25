@@ -85,7 +85,7 @@ der Wahl; der Wechsel zwischen ihnen ersetzt die bisherige.
 | Gewählte Linien (Signets) | Nur Fahrten dieser Linien kommen in die Tabelle. × nimmt eine Linie heraus. |
 | „nur wo schneller“ (Haken an der Linie) | Die Fahrten dieser Linie erscheinen nur in den Abschnitten, in denen kein anderer Zug der Tabelle schneller ist. Gedacht für langsame Linien in einer Streckentabelle. |
 | Toleranz in Minuten | Gehört zu „nur wo schneller“: So viel früher darf ein anderer Zug abfahren und so viel später ankommen und gilt doch als gleich schnell. |
-| Linien an den Halten der Vorlage | Vorschläge: Linien, die Halte der Vorlage bedienen. Ein Klick nimmt die Linie dazu. |
+| Linien an den Halten der Vorlage | Vorschläge: Linien, die Halte der Vorlage bedienen. Zuerst stehen die Verkehrsmittel der schon gewählten Linien, darin die Linie mit den meisten Fahrten über mindestens zwei Halte der Vorlage (die Zahl steht im Tooltip); Linien ohne solche Fahrten stehen am Schluss. Ein Klick nimmt die Linie dazu. |
 | Linien neu zuordnen | Erscheint mit der Warnung „gewählte Routen gibt es im Fahrplan nicht mehr“, typisch nach einem Import mit neuen Kennungen. Ersetzt die verschwundenen Routen durch die gleichnamigen Linien an den Halten der Vorlage. |
 
 ### Nach Liniennamen

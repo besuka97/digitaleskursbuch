@@ -36,6 +36,7 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
   const sqlRoutenDerLinie = db.prepare('SELECT route_id FROM routes WHERE linie_id = ? ORDER BY route_id').pluck();
   const sqlLinie = mitLinien ? db.prepare('SELECT linie_id, verkehrsmittel, name, unternehmen, farbe, textfarbe FROM linien WHERE linie_id = ?') : null;
   const sqlLinienAn = mitLinieBahnhof ? db.prepare('SELECT linie_id FROM linie_bahnhof WHERE bahnhof_id = ?').pluck() : null;
+  const sqlLaufwege = hat('laufwege') ? db.prepare('SELECT bahnhoefe, fahrten FROM laufwege WHERE linie_id = ?') : null;
   const sqlSteige = db.prepare(`SELECT stop_id, name, ${mitSteig ? 'steig' : 'NULL AS steig'} FROM stops WHERE bahnhof_id = ? AND stop_id <> bahnhof_id ORDER BY stop_id`);
   const sqlLinienSuche = mitLinien
     ? db.prepare(
@@ -87,6 +88,15 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
     const alle = steigeVon(bahnhofId);
     const i = alle.findIndex((s) => s.stop_id === ref);
     return alle[i]?.steig || String(i + 1);
+  };
+
+  /** Fahrten einer Linie, deren Laufweg mindestens zwei der Bahnhöfe berührt: Nur sie kämen in eine Tabelle über diese Bahnhöfe. */
+  const gemeinsameFahrten = (linieId: number, bahnhoefe: Set<string>): number => {
+    let summe = 0;
+    for (const w of (sqlLaufwege?.all(linieId) ?? []) as { bahnhoefe: string; fahrten: number }[]) {
+      if (new Set((JSON.parse(w.bahnhoefe) as string[]).filter((b) => bahnhoefe.has(b))).size >= 2) summe += w.fahrten;
+    }
+    return summe;
   };
 
   const leer = (fehler: string): VorlagenAuskunft => ({ zeilen: [], gewaehlt: { linien: [], fehlend: 0 }, amWeg: [], fehler: [fehler] });
@@ -152,7 +162,23 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
         }
         return { id: a.id, linien: linien(ids), halte: a.halte.map((h) => haltName(h.stopRef)), umstieg: a.umstieg ? haltName(a.umstieg.stopRef) : null };
       });
-      return { zeilen, gewaehlt: { linien: linien(gewaehlteIds), fehlend }, amWeg: linien(amWegIds).slice(0, AM_WEG_HOECHSTENS), ...(anschluesse.length > 0 ? { anschluesse } : {}), fehler };
+      const gewaehlt = linien(gewaehlteIds);
+      // Vorschläge: zuerst die Verkehrsmittel der gewählten Linien, darin nach den Fahrten, die in die Tabelle kämen.
+      const eigene = new Set(gewaehlt.map((l) => l.verkehrsmittel));
+      const amWeg = [...amWegIds]
+        .flatMap((id) => {
+          const l = linieVon(id);
+          return l ? [{ ...l, fahrten: gemeinsameFahrten(id, bahnhoefe) }] : [];
+        })
+        // Linien ohne solche Fahrten brächten nichts in die Tabelle: Sie stehen hinter allen anderen.
+        .sort(
+          (a, b) =>
+            Number(b.fahrten > 0) - Number(a.fahrten > 0) ||
+            Number(eigene.has(b.verkehrsmittel)) - Number(eigene.has(a.verkehrsmittel)) ||
+            b.fahrten - a.fahrten ||
+            linienFolge(a, b),
+        );
+      return { zeilen, gewaehlt: { linien: gewaehlt, fehlend }, amWeg: amWeg.slice(0, AM_WEG_HOECHSTENS), ...(anschluesse.length > 0 ? { anschluesse } : {}), fehler };
     },
 
     halte(suche, nahe) {
