@@ -20,6 +20,13 @@ export interface Auskunft {
   linien(suche: string): EditorLinie[];
 }
 
+/** Name oder Suchtext, vereinfacht zum Vergleichen: klein, „ß“ als „ss“, Satz- und Trennzeichen als ein Leerzeichen. */
+const suchform = (text: string): string => text.toLowerCase().replaceAll('ß', 'ss').replace(/[\s,\-/().]+/g, ' ').trim();
+/** Schreibungen, die bei der Haltsuche dasselbe meinen: Wer eine davon tippt, findet alle. */
+const SUCH_VARIANTEN = new Map<string, string[]>(
+  [['hauptbahnhof', 'hbf'], ['bahnhof', 'bf', 'bhf']].flatMap((gruppe) => gruppe.map((w) => [w, gruppe] as [string, string[]])),
+);
+
 /** Auskünfte für den Editor: Namen statt Kennungen, Suche nach Halten und Linien. */
 export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Auskunft {
   const hat = (tabelle: string) => db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(tabelle) !== undefined;
@@ -65,7 +72,7 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
     return name === undefined ? null : { bahnhofId: ref, name: name || 'Halt ohne Namen', steig: null };
   };
 
-  // Namen aller Bahnhöfe, klein geschrieben: Die Suche läuft im Speicher, auch bei mehreren hunderttausend Halten.
+  // Namen aller Bahnhöfe, für die Suche vereinfacht (`suchform`): Sie läuft im Speicher, auch bei mehreren hunderttausend Halten.
   interface Eintrag { id: string; name: string; klein: string; lat: number | null; lon: number | null }
   let verzeichnisDerHalte: Eintrag[] | null = null;
   const alleHalte = (): Eintrag[] => {
@@ -73,8 +80,21 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
       db.prepare(`SELECT bahnhof_id AS id, name, ${mitLage ? 'lat, lon' : 'NULL AS lat, NULL AS lon'} FROM bahnhoefe`).all() as Omit<Eintrag, 'klein'>[]
     )
       .filter((b) => b.name)
-      .map((b) => ({ ...b, klein: b.name.toLowerCase() }));
+      .map((b) => ({ ...b, klein: suchform(b.name) }));
     return verzeichnisDerHalte;
+  };
+  // Gewicht eines Bahnhofs: die Zahl seiner Linien, Eisenbahn vierfach. So steht „Speyer, Hbf/ZOB“ vor den
+  // Bushaltestellen der Stadt. Einmal für alle berechnet, bei der ersten Suche.
+  let gewichte: Map<string, number> | null = null;
+  const gewichtVon = (bahnhofId: string): number => {
+    gewichte ??= new Map(
+      mitLinien && mitLinieBahnhof
+        ? (db
+            .prepare("SELECT lb.bahnhof_id AS id, SUM(CASE WHEN l.verkehrsmittel IN ('fernverkehr', 'regionalverkehr', 'sbahn') THEN 4 ELSE 1 END) AS g FROM linie_bahnhof lb JOIN linien l USING (linie_id) GROUP BY lb.bahnhof_id")
+            .all() as { id: string; g: number }[]).map((z) => [z.id, z.g] as [string, number])
+        : [],
+    );
+    return gewichte.get(bahnhofId) ?? 0;
   };
   const lage = (ref: string): { lat: number; lon: number } | null => {
     const bahnhofId = loese(ref)?.bahnhofId;
@@ -182,20 +202,61 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
     },
 
     halte(suche, nahe) {
-      const text = suche.trim().toLowerCase();
-      if (text.length < 2) return [];
+      if (suche.trim().length < 2) return [];
+      // Jedes Wort der Suche muss im Namen vorkommen, in beliebiger Schreibung der Trennzeichen („Speyer Hbf“ findet
+      // „Speyer, Hbf/ZOB“) und mit den üblichen Abkürzungen („Hbf“ findet auch „Hauptbahnhof“ und umgekehrt).
+      const getippt = new Set(suchform(suche).split(' ').filter((w) => w !== ''));
+      const worte = [...getippt].map((w) => SUCH_VARIANTEN.get(w) ?? [w]);
+      if (worte.length === 0) return [];
       const bezug = nahe ? lage(nahe) : null;
       const abstand = (e: Eintrag): number =>
         bezug && e.lat !== null && e.lon !== null ? (e.lat - bezug.lat) ** 2 + ((e.lon - bezug.lon) * Math.cos((bezug.lat * Math.PI) / 180)) ** 2 : Infinity;
-      const treffer: { e: Eintrag; stufe: number; abstand: number }[] = [];
+      /** Bester Fund eines Wortes im Namen: 0 = Namensanfang, 1 = Wortanfang, 2 = mitten im Wort, -1 = fehlt. */
+      const fund = (name: string, varianten: string[]): number => {
+        let bester = -1;
+        varianten.forEach((v) => {
+          for (let ort = name.indexOf(v); ort >= 0 && bester !== 0; ort = name.indexOf(v, ort + 1)) {
+            const art = ort === 0 ? 0 : name[ort - 1] === ' ' ? 1 : 2;
+            // Das getippte Wort (bei einer Gruppe von Schreibungen: jedes) darf auch nur ein Wortteil sein, eine
+            // andere Schreibung muss als ganzes Wort dastehen – sonst fände „Bahnhof“ jedes „bf“.
+            const ganz = art < 2 && (ort + v.length === name.length || name[ort + v.length] === ' ');
+            if (varianten.length > 1 && !ganz && !getippt.has(v)) continue;
+            if (bester < 0 || art < bester) bester = art;
+            if (art < 2) break;
+          }
+        });
+        return bester;
+      };
+      const treffer: { e: Eintrag; stufe: number; abstand: number; gewicht: number }[] = [];
       for (const e of alleHalte()) {
-        const ort = e.klein.indexOf(text);
-        if (ort < 0) continue;
-        // Namensanfang vor Wortanfang vor Treffer mitten im Wort
-        const stufe = ort === 0 ? 0 : /[\s,\-/(.]/.test(e.klein[ort - 1]!) ? 1 : 2;
-        treffer.push({ e, stufe, abstand: abstand(e) });
+        // Namensanfang vor Wortanfang vor Treffer mitten im Wort: Das erste Wort gibt die Stufe vor, ein weiteres
+        // Wort mitten in einem anderen stuft zurück.
+        let stufe = -1;
+        for (let i = 0; i < worte.length; i++) {
+          const art = fund(e.klein, worte[i]!);
+          if (art < 0) {
+            stufe = -1;
+            break;
+          }
+          stufe = i === 0 ? art : Math.max(stufe, art === 2 ? 2 : 0);
+        }
+        if (stufe < 0) continue;
+        treffer.push({ e, stufe, abstand: abstand(e), gewicht: gewichtVon(e.id) });
       }
-      treffer.sort((a, b) => a.stufe - b.stufe || a.abstand - b.abstand || sortierung.compare(a.e.name, b.e.name) || (a.e.id < b.e.id ? -1 : 1));
+      // Erst die Nähe in groben Ringen (ein Dorf weiter zählt wie nebenan), darin die Bedeutung des Halts in groben
+      // Stufen (Bahnhof vor Bushaltestelle), dann die genaue Entfernung und der Name.
+      const ring = (a: number): number => (a === Infinity ? 0 : [5, 25, 100].filter((km) => Math.sqrt(a) * 111 >= km).length);
+      const rang = (g: number): number => Math.floor(Math.log2(1 + g));
+      treffer.sort(
+        (a, b) =>
+          a.stufe - b.stufe ||
+          ring(a.abstand) - ring(b.abstand) ||
+          rang(b.gewicht) - rang(a.gewicht) ||
+          a.abstand - b.abstand ||
+          b.gewicht - a.gewicht ||
+          sortierung.compare(a.e.name, b.e.name) ||
+          (a.e.id < b.e.id ? -1 : 1),
+      );
       return treffer.slice(0, HALTE_HOECHSTENS).map(({ e }) => {
         const linienNamen = new Set<string>();
         if (sqlLinienAn && sqlLinie) {

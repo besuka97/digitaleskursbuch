@@ -178,6 +178,16 @@ test('Haltsuche findet einen Halt der Vorlage über einen Teil seines Namens', a
   const treffer = (await u.app.inject(`/api/editor/halte?suche=${encodeURIComponent(teil)}`)).json() as EditorHalt[];
   expect(treffer.map((t) => t.ref)).toContain(ref);
   expect((await u.app.inject('/api/editor/halte?suche=x')).json()).toEqual([]);
+
+  // Wortweise und ohne Rücksicht auf Trennzeichen: Die Worte des Namens in anderer Reihenfolge, mit Komma dazwischen,
+  // finden ihn auch; ein Wort, das im Namen fehlt, schließt ihn aus.
+  const worte = name.toLowerCase().split(/[\s,\-/().]+/).filter((w) => w !== '');
+  const suche = async (text: string) => ((await u.app.inject(`/api/editor/halte?suche=${encodeURIComponent(text)}`)).json() as EditorHalt[]).map((t) => t.ref);
+  expect(await suche([...worte].reverse().join(', '))).toContain(ref);
+  expect(await suche(`${worte[0]} gibtsnirgends`)).toEqual([]);
+  // Die übliche Abkürzung findet den ausgeschriebenen Namen.
+  const hbf = (await u.app.inject('/api/editor/halte?suche=hbf')).json() as EditorHalt[];
+  expect(hbf.map((t) => t.name)).toContain('Hauptbahnhof');
 });
 
 test('Liniensuche findet eine Linie über ihren Namen, mit ihren Routen', async () => {

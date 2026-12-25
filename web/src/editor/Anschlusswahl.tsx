@@ -18,9 +18,11 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
   const zeilenName = new Map((k.auskunft?.zeilen ?? []).map((z) => [z.rowId, z.name]));
   // Je Station ein Eintrag: bei getrennter An- und Abfahrtszeile die erste.
   const stationen = abschnitte(k.vorlage).flatMap((a) =>
-    a.zeilen.flatMap((z) => (z.art === 'halt' ? [{ schluessel: z.schluessel, name: z.name || zeilenName.get(z.schluessel) || k.namen.get(z.stopRef)?.name || z.stopRef }] : [])),
+    a.zeilen.flatMap((z) => (z.art === 'halt' ? [{ schluessel: z.schluessel, stopRef: z.stopRef, name: z.name || zeilenName.get(z.schluessel) || k.namen.get(z.stopRef)?.name || z.stopRef }] : [])),
   );
-  const sucheHalt = async (text: string, signal: AbortSignal) => (await sucheHalte(text, undefined, signal)).flatMap(haltOptionen);
+  // Gesucht wird von der Bezugsstation aus: Unter gleich guten Treffern stehen die Halte ihrer Gegend vorn.
+  const sucheHaltNahe = (bezug: string) => async (text: string, signal: AbortSignal) =>
+    (await sucheHalte(text, stationen.find((s) => s.schluessel === bezug)?.stopRef, signal)).flatMap(haltOptionen);
   const merke = (h: HaltWahl) => k.merkeName(h.ref, { name: h.steig ? `${h.name}, nur Steig ${h.steig}` : h.name, steig: h.steig, unbekannt: false });
 
   return (
@@ -113,7 +115,7 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
                 <Auswahl
                   name={`Andere Station für ${titel}`}
                   platzhalter="Station suchen, an der umgestiegen wird …"
-                  suche={sucheHalt}
+                  suche={sucheHaltNahe(l.bezug)}
                   onWahl={(h) => {
                     merke(h);
                     setze({ umstieg: { stopRef: h.ref } });
@@ -215,7 +217,7 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
                 <Auswahl
                   name={`Halt für Anschluss ${i + 1}`}
                   platzhalter="Station suchen, die die Leiste zeigen soll …"
-                  suche={sucheHalt}
+                  suche={sucheHaltNahe(l.bezug)}
                   onWahl={(h) => {
                     merke(h);
                     setze({ halte: [...l.halte, { stopRef: h.ref }] });
