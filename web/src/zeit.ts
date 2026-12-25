@@ -1,8 +1,8 @@
 import type { TabellenSpalte } from '@kursbuch/shared';
 
-/** Sekunden seit Betriebstagsbeginn → 'H:MM' (24:30 wird 0:30). */
+/** Sekunden seit Betriebstagsbeginn → 'H:MM' (24:30 wird 0:30; eine Zeit des Vortags, etwa −0:30, wird 23:30). */
 export function formatZeit(sekunden: number): string {
-  const minuten = Math.floor(sekunden / 60);
+  const minuten = ((Math.floor(sekunden / 60) % 1440) + 1440) % 1440;
   return `${Math.floor(minuten / 60) % 24}:${String(minuten % 60).padStart(2, '0')}`;
 }
 

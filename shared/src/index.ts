@@ -360,6 +360,8 @@ export interface LinienSignet extends SignetGestalt {
 
 /** Linie in den Spalten einer Tabelle; `vorlageId` führt zur Tabelle nur dieser Linie. */
 export interface TabellenLinie extends LinienSignet {
+  /** Die Linie fährt nur als Anschluss einer Leiste: Sie steht in der Legende, nicht in Titel und Linienzeile. */
+  nurAnschluss?: true;
   unternehmen: string;
   vorlageId: string | null;
 }

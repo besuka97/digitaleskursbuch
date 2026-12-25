@@ -38,3 +38,8 @@ test('Stunden richten sich nach der meistbedienten Haltestelle, nicht nach spät
   ]);
   expect(spalteZurZeit(s, 18300)).toBe(1);
 });
+
+test('formatZeit: eine Zeit vor Mitternacht des Vortags (negativ) ist eine Uhrzeit, kein Minuszeichen', () => {
+  expect(formatZeit(-1800)).toBe('23:30');
+  expect(formatZeit(-60)).toBe('23:59');
+});

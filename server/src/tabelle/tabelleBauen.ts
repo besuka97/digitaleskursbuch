@@ -744,7 +744,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           }
           const eigene = ganzeRoute && mitKette ? (alleGlieder[bestesGlied]?.fahrt.trip_id ?? fahrt.trip_id) : fahrt.trip_id;
           spalten.push({
-            fahrten: [{ id: eigene, gleich: gleichVon(eigene), tage }],
+            fahrten: [{ id: eigene, gleich: gleichVon(eigene), tage, ...(mitKette ? { kette: [...vor.glieder, ...nach.glieder].map((x) => x.fahrt.trip_id).concat(fahrt.trip_id) } : {}) }],
             nurSchneller: nurSchneller.has(massgeblich.route_id) || undefined,
             linie,
             linieSchluessel: massgeblich.linie_id !== null ? String(massgeblich.linie_id) : `n:${linie}`,
@@ -1078,7 +1078,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           // Wer hier nicht aussteigen darf, hat keinen Abbringer; wer nicht einsteigen darf, keinen Zubringer.
           if (!z || zeit === null || ((z.verbot ?? 0) & (nach ? 2 : 1)) !== 0) return null;
           const eigeneTage = tage.filter((i) => s.tage[i]);
-          const wahl = waehleAnschluss(l.kandidaten, { richtung: l.richtung, zeit, tage: eigeneTage, uebergang: l.uebergang, ohne: new Set((s.fahrten ?? []).map((f) => f.id)) });
+          const wahl = waehleAnschluss(l.kandidaten, { richtung: l.richtung, zeit, tage: eigeneTage, uebergang: l.uebergang, ohne: new Set((s.fahrten ?? []).flatMap((f) => [f.id, ...(f.kette ?? [])])) });
           if (!wahl) return null;
           const fahrt = wahl.kandidat.fahrten.find((f) => f.tage[eigeneTage[0] + wahl.versatz]) ?? wahl.kandidat.fahrten[0];
           return fahrt ? { kandidat: wahl.kandidat, fahrt: fahrt.id, zellen: anschlussZellen(wahl.kandidat, wahl.versatz) } : null;
@@ -1094,6 +1094,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           ...verzeichnis.signet(ausDb?.unternehmen ?? '', k.kandidat.linie, ausDb?.farbe ?? null, ausDb?.textfarbe ?? null),
           unternehmen: ausDb?.unternehmen ?? '',
           vorlageId: null,
+          nurAnschluss: true,
         };
         linieVonSchluessel.set(schluessel, linie);
         linien.push(linie);

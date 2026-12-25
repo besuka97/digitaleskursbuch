@@ -571,7 +571,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
         {tabelle.signete ? (
           <Signete linien={tabelle.signete} max={Infinity} />
         ) : istGesamt ? (
-          <Signete linien={[...tabelle.linien].sort((a, b) => NACH_NAME.compare(a.name, b.name))} max={Infinity} />
+          <Signete linien={tabelle.linien.filter((l) => !l.nurAnschluss).sort((a, b) => NACH_NAME.compare(a.name, b.name))} max={Infinity} />
         ) : (
           <Kennzeichen name={tabelle.linie.name} farbe={tabelle.linie.farbe} textfarbe={tabelle.linie.textfarbe} form={tabelle.linie.form} rand={tabelle.linie.rand} verkehrsmittel={tabelle.linie.verkehrsmittel} />
         )}

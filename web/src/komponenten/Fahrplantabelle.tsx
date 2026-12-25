@@ -462,7 +462,8 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
     );
   };
   // Die Zeile „Linie“ erscheint, sobald die Tabelle Fahrten mehrerer Linien enthält.
-  const mitLinie = tabelle.linien.length > 1;
+  // Linien, die nur als Anschluss vorkommen, zählen nicht: Die Tabelle einer Linie bleibt ohne Linienzeile.
+  const mitLinie = tabelle.linien.filter((l) => !l.nurAnschluss).length > 1;
 
   const springe = (spalte: number) => {
     const r = rahmen.current;

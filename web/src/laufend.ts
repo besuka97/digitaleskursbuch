@@ -138,6 +138,8 @@ export function fuegeZusammen(tage: Tagestabelle[]): LaufendeTabelle {
   const nrFuer = (l: TabellenLinie): number => {
     const k = linienSchluessel(l);
     let nr = linieNr.get(k);
+    // Fährt die Linie an einem Tag nur als Anschluss, an einem anderen in der Tabelle, gilt sie als Linie der Tabelle.
+    if (nr !== undefined && linien[nr]!.nurAnschluss && !l.nurAnschluss) linien[nr] = l;
     if (nr === undefined) {
       nr = linien.length;
       linien.push(l);

@@ -199,3 +199,15 @@ test('wird die Bezugszeile gelöscht, bleibt die Anschlussleiste und gilt als oh
   expect(anschluesseOhneBezug(v)).toEqual([leiste!.id]);
   expect(anschluesse(loescheAnschluss(v, leiste!.id))).toEqual([]);
 });
+
+test('Gegenrichtung spiegelt die Anschlussleisten: Der Abbringer wird Zubringer an derselben Station, die Halte laufen umgekehrt', () => {
+  let v = fuegeAnschlussEin(vorlage(), 'z-B-ARRIVAL', 'nach');
+  v = setzeAnschluss(v, anschluesse(v)[0]!.id, { halte: [{ stopRef: 'X' }, { stopRef: 'Y' }] });
+  const g = gegenrichtung(v, 'x', (ref) => ref);
+  const [leiste] = anschluesse(g);
+  expect(leiste).toMatchObject({ richtung: 'von', halte: [{ stopRef: 'Y' }, { stopRef: 'X' }] });
+  // Die Leiste hängt an einer Zeile von B in der neuen Vorlage.
+  expect(anschluesseOhneBezug(g)).toEqual([]);
+  const zeilen = (g.timetable as { routeSections: { rows: { rowId: string; stopRef?: string }[] }[] }).routeSections.flatMap((a) => a.rows);
+  expect(zeilen.find((z) => z.rowId === leiste!.bezug)?.stopRef).toBe('B');
+});

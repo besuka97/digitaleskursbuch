@@ -746,16 +746,26 @@ export function setzeRing(v: Roh, an: boolean): Roh {
  * getauscht, Trennlinien zwischen denselben Nachbarn. `name` liefert den Namen eines Halts für Titel und Richtung.
  */
 export function gegenrichtung(v: Roh, ausgangId: string, name: (stopRef: string) => string): Roh {
+  const neueZeile = new Map<string, string>();
   const neu = [...sektionen(v)].reverse().map((a) => ({
     ...a,
     id: neueKennung(),
-    rows: kehreUm(buendel(a.rows)).flat().map((z): Zeile => ({ ...z, rowId: neueKennung() })),
+    rows: kehreUm(buendel(a.rows)).flat().map((z): Zeile => {
+      const rowId = neueKennung();
+      neueZeile.set(text(z.rowId), rowId);
+      return { ...z, rowId };
+    }),
   }));
   const halte = neu.flatMap((a) => a.rows.filter(istHalt));
   const erster = halte[0] ? name(text(halte[0].stopRef)) : '';
   const letzter = halte.length > 0 ? name(text(halte[halte.length - 1]!.stopRef)) : '';
   const k: Record<string, unknown> = { ...kursbuch(v), gegenrichtungId: ausgangId };
   delete k.bearbeitet;
+  // Anschlüsse gespiegelt: Wer in der einen Richtung weiterfährt, kommt in der anderen von dort an.
+  const leisten = anschluesse(v).map((a): Anschlussleiste => ({
+    ...a, id: neueKennung(), bezug: neueZeile.get(a.bezug) ?? a.bezug, richtung: a.richtung === 'von' ? 'nach' : 'von', halte: [...a.halte].reverse(),
+  }));
+  if (leisten.length > 0) k.anschluesse = leisten;
   return {
     ...mitTimetable(mitAbschnitten(v, neu), { id: '', title: erster && letzter ? `${erster} – ${letzter}` : text(timetable(v).title), direction: letzter }),
     kursbuch: k,

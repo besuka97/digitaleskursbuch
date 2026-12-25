@@ -41,6 +41,8 @@ export interface RohFahrt {
   id: string;
   /** Gleich bei Fahrten, die auf ganzer Länge gleich sind (Halte, Zeiten, Unternehmen): Von ihnen bleibt eine. */
   gleich: string;
+  /** Weitere Fahrten desselben Umlaufs davor und danach (Durchbindung): Sie sind kein Anschluss dieser Fahrt. */
+  kette?: string[];
   /** Ein Byte (0/1) je Tag ab Feed-Beginn. */
   tage: Uint8Array;
 }

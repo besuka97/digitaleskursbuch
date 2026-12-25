@@ -149,7 +149,7 @@ function tabelleMitLeiste(): Tabelle {
   return {
     linien: [
       { name: 'RE4', farbe: null, textfarbe: null, verkehrsmittel: 'regionalverkehr', vorlageId: null, unternehmen: '' },
-      { name: 'S8', farbe: null, textfarbe: null, verkehrsmittel: 'sbahn', vorlageId: null, unternehmen: '' },
+      { name: 'S8', farbe: null, textfarbe: null, verkehrsmittel: 'sbahn', vorlageId: null, unternehmen: '', nurAnschluss: true },
     ],
     zeilen: [
       { name: 'Mainz', art: 'beide', einrueckung: 0, trennlinie: false },
@@ -193,4 +193,9 @@ test('Ein Klick auf eine Zeit der Anschlussleiste öffnet die Anschlussfahrt, ni
   await screen.findByRole('dialog');
   expect(gefragt).toEqual(['anschlussfahrt']);
   vi.unstubAllGlobals();
+});
+
+test('Die Linie eines Anschlusses macht aus der Tabelle einer Linie keine mit Linienzeile im Kopf', () => {
+  render(<Fahrplantabelle tabelle={tabelleMitLeiste()} startZeit={null} schrift={1} />);
+  expect(within(document.querySelector('thead')!).getAllByRole('row')).toHaveLength(1);
 });

@@ -1,4 +1,4 @@
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 import type { Tabelle } from '@kursbuch/shared';
@@ -19,8 +19,14 @@ const SAMSTAG = '2026-12-26';
  * und der Bus 77 ab Xantener Weg (X) um 8:25 nach Ypsilonplatz (Y) – alle nur werktags.
  */
 function mitAnschluessen(ordner: string): void {
-  appendFileSync(join(ordner, 'routes.txt'), 'rs9,A,S9,,2,,\nr77,A,77,,3,,\n');
-  appendFileSync(join(ordner, 'trips.txt'), 'rs9,wt,s1,Friedhof,0\nrs9,wt,s2,Friedhof,0\nrs9,wt,z1,Kronenplatz,1\nr77,wt,u1,Ypsilonplatz,0\n');
+  appendFileSync(join(ordner, 'routes.txt'), 'rs9,A,S9,,2,,\nr77,A,77,,3,,\nrk,A,K,,0,,\n');
+  // Mit Umlauf (block_id): Die Tram K endet 9:10 in C und fährt dort 9:15 als S9 weiter.
+  const fahrten = join(ordner, 'trips.txt');
+  const bisher = readFileSync(fahrten, 'utf8').trimEnd().split('\n');
+  writeFileSync(
+    fahrten,
+    [`${bisher[0]},block_id`, ...bisher.slice(1).map((z) => `${z},`), 'rs9,wt,s1,Friedhof,0,', 'rs9,wt,s2,Friedhof,0,', 'rs9,wt,z1,Kronenplatz,1,', 'r77,wt,u1,Ypsilonplatz,0,', 'rk,wt,ka,Kronenplatz,0,b1', 'rs9,wt,kb,Gartenstadt,0,b1'].join('\n') + '\n',
+  );
   appendFileSync(
     join(ordner, 'stop_times.txt'),
     [
@@ -28,16 +34,17 @@ function mitAnschluessen(ordner: string): void {
       's2,08:44:00,08:44:00,C,1', 's2,08:54:00,08:54:00,G,2', 's2,09:04:00,09:04:00,F,3',
       'z1,07:40:00,07:40:00,F,1', 'z1,07:50:00,07:50:00,G,2', 'z1,08:05:00,08:05:00,C,3',
       'u1,08:25:00,08:25:00,X,1', 'u1,08:35:00,08:35:00,Y,2',
+      'ka,09:00:00,09:00:00,A:1,1', 'ka,09:10:00,09:10:00,C,2', 'kb,09:15:00,09:15:00,C,1', 'kb,09:25:00,09:25:00,G,2',
     ].join('\n') + '\n',
   );
 }
 
 const zeile = (ref: string, art = 'BOTH', rowId = ref) => ({ kind: 'station', rowId, stationId: ref, stopRef: ref, stationRowMode: art, inSortingArea: true });
 const filter = (linie: string) => ({ lineFilterMode: 'positive', linePrimaryText: linie, lineHardExcludeText: '', includedRouteTypes: [] });
-const vorlage = (anschluesse: unknown[]) => ({
+const vorlage = (anschluesse: unknown[], linie = '1') => ({
   schemaVersion: 1,
   timetable: {
-    identifier: '1', title: 'Mit Anschluss', direction: 'Endstation', lineFilterMode: 'positive', linePrimaryText: '1', lineHardExcludeText: '', includedRouteTypes: ['0'],
+    identifier: '1', title: 'Mit Anschluss', direction: 'Endstation', lineFilterMode: 'positive', linePrimaryText: linie, lineHardExcludeText: '', includedRouteTypes: ['0'],
     routeSections: [{ id: 's', name: '', indentationLevel: 0, rows: [zeile('A'), zeile('C', 'ARRIVAL', 'C-an'), zeile('C', 'DEPARTURE', 'C-ab'), zeile('D'), zeile('de:1:5')] }],
   },
   kursbuch: { anschluesse },
@@ -53,6 +60,7 @@ beforeAll(async () => {
   schreibe('beide', [zubringer, abbringer]);
   schreibe('fuss', [zuFuss]);
   schreibe('ohne', []);
+  writeFileSync(join(ordner, 'kette.json'), JSON.stringify(vorlage([abbringer], 'K')));
   schreibe('verwaist', [{ ...abbringer, bezug: 'gibtsnicht' }, { ...abbringer, id: 'x', halte: [{ stopRef: 'gibtsnicht' }] }]);
   dienst = erstelleTabellenDienst({ db, verzeichnis: oeffneVerzeichnis(ordner, db), feiertagsGebiet: 'BW', heute: () => feedMeta(db).von, protokoll: () => {} });
 });
@@ -76,7 +84,8 @@ test('Zubringer steht vor der Ankunftszeile, Abbringer nach der Abfahrtszeile de
   const [zu, ab] = spalte(t, uhr(8, 0)).leisten!;
   expect(zu).toMatchObject({ fahrt: 'z1', zellen: [uhr(7, 40), uhr(7, 50)] });
   expect(ab).toMatchObject({ fahrt: 's1', zellen: [uhr(8, 24), uhr(8, 34)] });
-  expect(t.linien[ab!.linieNr]!.name).toBe('S9');
+  expect(t.linien[ab!.linieNr]).toMatchObject({ name: 'S9', nurAnschluss: true });
+  expect(t.linien.filter((l) => !l.nurAnschluss).map((l) => l.name)).toEqual(['1']);
   // 8:10 ab A ist 8:18 in C: Die S9 um 8:14 ist weg, es bleibt die um 8:44
   expect(spalte(t, uhr(8, 10)).leisten![1]).toMatchObject({ fahrt: 's2' });
   // 8:20 ab A endet in C um 8:30: kein Zubringer zu einer Abfahrt, die es nicht gibt … doch ein Abbringer
@@ -104,4 +113,10 @@ test('an einem Tag ohne Anschluss entfällt die Leiste; fortlaufend (alle Zeilen
   expect(t.leisten).toHaveLength(2);
   expect(t.spalten.length).toBeGreaterThan(0);
   for (const s of t.spalten) expect(s.leisten).toEqual([null, null]);
+});
+
+test('die Weiterfahrt desselben Fahrzeugs (Durchbindung) ist kein Anschluss der eigenen Spalte', () => {
+  const t = tabelle('kette', DIENSTAG, true);
+  // K kommt 9:10 in C an und fährt 9:15 als S9 weiter; eine andere S9 gibt es danach nicht.
+  expect(spalte(t, uhr(9, 0)).leisten![0]).toBeNull();
 });
