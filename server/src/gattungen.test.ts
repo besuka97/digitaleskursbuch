@@ -15,7 +15,7 @@ test('die Vorgaben lesen die Gattung aus Typ, Linienname und Fahrtziel', () => {
   expect(gattung(fahrt({ typ: 106, verkehrsmittel: 'regionalverkehr', linie: 'RE1' }))).toBe('RE');
   expect(gattung(fahrt({ typ: 109, verkehrsmittel: 'sbahn', linie: 'S 31' }))).toBe('S');
   expect(gattung(fahrt({ typ: 3, verkehrsmittel: 'bus', linie: 'X5' }))).toBeNull();
-  expect(gattung(fahrt({ routeId: 'jp-tokyo-rail:JR-East.Chuo', verkehrsmittel: 'regionalverkehr', linie: 'JC', ziel: () => '(特急 Limited Express) 新宿 Shinjuku' }))).toBe('Limited Express');
+  expect(gattung(fahrt({ routeId: 'jp-tokyo-rail:JR-East.Chuo', verkehrsmittel: 'regionalverkehr', linie: 'JC', ziel: () => '(特急 Limited Express) 新宿 Shinjuku' }))).toBe('特急');
 });
 
 test('die erste passende Regel gilt: eine Zugnummernliste eines Unternehmens geht der allgemeinen Regel vor', () => {

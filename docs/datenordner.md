@@ -29,7 +29,8 @@ einer Fahrt nennen sie ebenfalls.
   { "unternehmen": "Albtal-Verkehrs-Gesellschaft mbH", "zugnummern": ["85012", "85100-85199"], "gattung": "E" },
   { "verkehrsmittel": "fernverkehr", "feld": "linie", "muster": "^([A-Za-z]+)", "gattung": "$1" },
   { "typ": [101], "gattung": "ICE" },
-  { "feed": "jp-tokyo-rail", "feld": "ziel", "muster": "^\\((?:\\S+ )?([^)]+)\\)", "gattung": "$1" }
+  { "feed": "jp-tokyo-rail", "feld": "ziel", "muster": "^\\(特急", "gattung": "LEX" },
+  { "feed": "jp-tokyo-rail", "feld": "ziel", "muster": "^\\(([^) ]+)", "gattung": "$1" }
 ] }
 ```
 
@@ -53,7 +54,9 @@ als IC, steht das spaltenweise richtig.
 Ohne Datei gelten Vorgaben: im Fernverkehr die Buchstaben am Anfang des
 Liniennamens, sonst der Typ des Feeds (101 ICE, 102 IC, 103 IR); im
 Regionalverkehr und bei der S-Bahn die Buchstaben vor der Liniennummer (RE,
-RB, S); für den Feed `jp-tokyo-rail` die Angabe in Klammern vor dem Fahrtziel.
+RB, S); für den Feed `jp-tokyo-rail` die japanische Bezeichnung in Klammern vor dem
+Fahrtziel („特急“ aus „(特急 Limited Express) 新宿 Shinjuku“). Übersetzt wird
+sie mit eigenen Regeln darüber, je Bezeichnung eine, wie im Beispiel oben.
 Die Verwaltung pflegt die Regeln unter `/admin/daten`; sie wirken beim
 Speichern sofort, ein Import ist nicht nötig. Nach einer Änderung von Hand
 den Server neu starten.

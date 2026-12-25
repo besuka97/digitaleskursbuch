@@ -830,8 +830,9 @@ export const GATTUNGS_VORGABEN: GattungsRegel[] = [
   { typ: [101], gattung: 'ICE' },
   { typ: [102], gattung: 'IC' },
   { typ: [103], gattung: 'IR' },
-  // Tokio: Die Gattung steht in Klammern vor dem Fahrtziel, „(特急 Limited Express) 新宿 Shinjuku“.
-  { feed: 'jp-tokyo-rail', feld: 'ziel', muster: '^\\((?:\\S+ )?([^)]+)\\)', gattung: '$1' },
+  // Tokio: Die Gattung steht in Klammern vor dem Fahrtziel, „(特急 Limited Express) 新宿 Shinjuku“. Es gilt die japanische
+  // Bezeichnung; eine Übersetzung ist eine eigene Regel darüber (Muster „^\\(特急“, Gattung nach Wahl).
+  { feed: 'jp-tokyo-rail', feld: 'ziel', muster: '^\\(([^) ]+)', gattung: '$1' },
   { verkehrsmittel: 'regionalverkehr', feld: 'linie', muster: '^([A-Za-z]+)\\s*\\d', gattung: '$1' },
   { verkehrsmittel: 'sbahn', feld: 'linie', muster: '^([A-Za-z]+)\\s*\\d', gattung: '$1' },
 ];
