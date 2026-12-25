@@ -58,6 +58,8 @@ interface Props {
   alleFahrten?: boolean;
   /** Ein Klick auf „alle 10 Min.“ verlangt alle Fahrten; ohne Angabe (Vorschau im Editor) merkt es sich die Tabelle selbst. */
   onAlleFahrten?: () => void;
+  /** Anschlussleisten zeigen; ohne Angabe ja. */
+  anschluesse?: boolean;
 }
 
 /** Kontextmenü einer Haltestelle: `x`/`y` im Fenster, `kopf` bekommt beim Schließen per Taste den Fokus zurück. */
@@ -119,7 +121,7 @@ const KEIN_WECHSEL = new Map<number, Platzwechsel[]>();
 /** Ab so vielen Zeilen steht der Takt eines Abschnitts senkrecht ausgeschrieben („alle 10 Min.“). */
 const TAKT_AUSGESCHRIEBEN_AB = 4;
 
-function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl, balken, ueberholungen = false, alleFahrten = false, onAlleFahrten, tafelDatum }: Props & { balken?: (unten: boolean) => void }) {
+function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl, balken, ueberholungen = false, alleFahrten = false, onAlleFahrten, tafelDatum, anschluesse = true }: Props & { balken?: (unten: boolean) => void }) {
   // Taktverkehr, wenn die Vorlage es wünscht: Statt der Fahrten dazwischen steht „alle 10 Min.“, bis jemand sie
   // sehen will; fortlaufend je Tag. Überholungen gelten für die Fahrten, die stehen bleiben.
   const [aufgeklappt, setAufgeklappt] = useState(false);
@@ -129,7 +131,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
   const { tabelle, wechsel, quellen } = useMemo(() => (ueberholungen ? mitUeberholungen(geladen) : { tabelle: geladen, wechsel: KEIN_WECHSEL, quellen: null }), [geladen, ueberholungen]);
   const rahmen = useRef<HTMLDivElement | null>(null);
   /** Geöffnete Einzelheiten einer Fahrt; `kopf` bekommt beim Schließen den Fokus zurück. */
-  const [fahrt, setFahrt] = useState<{ spalte: TabellenSpalte; kopf: HTMLElement } | null>(null);
+  const [fahrt, setFahrt] = useState<{ spalte: Pick<TabellenSpalte, 'linie' | 'zugnummer' | 'fahrten' | 'durchVon' | 'durchNach'>; kopf: HTMLElement } | null>(null);
   const zeilenNamen = useMemo(() => new Set(tabelle.zeilen.map((z) => z.name)), [tabelle.zeilen]);
   const istLaufend = laufend !== undefined;
   /** Fortlaufend: die Tage in der Reihenfolge der Spalten, je mit erster Spalte und Spaltenzahl. */
@@ -284,6 +286,91 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
     return { ...(kanten.length > 0 ? { style: { boxShadow: kanten.join(', ') } } : {}), 'data-tipp': fluegelText(tabelle.spalten[si]!.fluegel ?? []) };
   };
   const spaltenKlasse = (si: number) => `${stil.zelle}${linieVor(si)}`;
+  // Anschlussleisten: eigene Zeilen unmittelbar über (Zubringer) bzw. unter (Abbringer) ihrer Bezugsstation.
+  const leisten = anschluesse ? (tabelle.leisten ?? []) : [];
+  const leistenBei = (zi: number, richtung: 'von' | 'nach') => leisten.flatMap((l, li) => (l.zeile === zi && l.richtung === richtung ? [li] : []));
+  const leistenHoehe = (li: number) => 1 + leisten[li]!.zeilen.length;
+  /** Zeilen der Leisten, die zwischen den Zeilen `von` und `bis` der Tabelle liegen (nicht über `von`, nicht unter `bis`). */
+  const leistenZwischen = (von: number, bis: number) =>
+    leisten.reduce((n, l, li) => n + ((l.richtung === 'von' ? l.zeile > von && l.zeile <= bis : l.zeile >= von && l.zeile < bis) ? leistenHoehe(li) : 0), 0);
+  const leistenReihen = (li: number) => {
+    const l = leisten[li]!;
+    // Über der ersten Zeile der Tabelle beginnt die Zelle „kein Verkehr“ noch nicht.
+    const vorDerTabelle = l.richtung === 'von' && l.zeile === 0;
+    const zellen = (inhalt: (si: number, a: NonNullable<NonNullable<TabellenSpalte['leisten']>[number]>) => React.ReactNode, klasse: string) =>
+      tabelle.spalten.map((s, si) => {
+        if (istLeer(si)) return vorDerTabelle ? <td key={sk(si)} className={`${stil.keinVerkehr} ${stil.neuerTag}`} /> : null;
+        if (istTakt(s)) {
+          const innen = s.takt.abschnitte.some((a) => (l.richtung === 'von' ? l.zeile > a.von && l.zeile <= a.bis : l.zeile >= a.von && l.zeile < a.bis));
+          return innen ? null : <td key={sk(si)} className={stil.takt} />;
+        }
+        const linien = istLaufend ? grenzen(l.zeile, si).replace(` ${stil.tagesgrenze}`, '') : linieVor(si);
+        const a = s.leisten?.[li] ?? null;
+        return (
+          <td key={sk(si)} className={`${klasse}${linien}`}>
+            {a && inhalt(si, a)}
+          </td>
+        );
+      });
+    return (
+      <React.Fragment key={`leiste${li}`}>
+        <tr className={`${stil.anschluss} ${stil.anschlussLinie}`}>
+          <th scope="row" className={stil.halt}>
+            {l.richtung === 'von' ? 'Anschluss von' : 'Anschluss nach'}
+          </th>
+          {zellen((_, a) => {
+            const linie = tabelle.linien[a.linieNr];
+            return (
+              linie && (
+                <span className={linie.form ? `${stil.signet} ${stil[linie.form]}` : stil.signet} style={linienStil(linie.farbe, linie.textfarbe, linie.verkehrsmittel, linie.rand)} data-tipp={linie.name}>
+                  {linie.name}
+                </span>
+              )
+            );
+          }, stil.linie)}
+        </tr>
+        {l.zeilen.map((z, zi) => (
+          <tr key={zi} className={stil.anschluss}>
+            <th scope="row" className={stil.halt}>
+              <span className={stil.haltName}>
+                {z.bahnhoefe?.length ? (
+                  <Link to={tafelPfad(z.bahnhoefe, tafelDatum)} data-tipp={`Abfahrtstafel ${z.name}`}>
+                    {z.name}
+                  </Link>
+                ) : (
+                  z.name
+                )}
+              </span>
+            </th>
+            {zellen((_, a) => {
+              const zelle = a.zellen[zi];
+              if (zelle === '|') {
+                return (
+                  <>
+                    <span aria-hidden="true">|</span>
+                    <span className={stil.unsichtbar}>hält nicht</span>
+                  </>
+                );
+              }
+              if (typeof zelle !== 'number') return null;
+              const linie = tabelle.linien[a.linieNr]?.name ?? '';
+              return (
+                <button
+                  type="button"
+                  className={stil.anschlussKnopf}
+                  aria-haspopup="dialog"
+                  onClick={(e) => setFahrt({ spalte: { linie, zugnummer: null, fahrten: [{ id: a.fahrt, tage: '' }], durchVon: null, durchNach: null }, kopf: e.currentTarget })}
+                >
+                  {formatZeit(zelle)}
+                  <span className={stil.unsichtbar}>, Anschluss {linie}, Einzelheiten</span>
+                </button>
+              );
+            }, stil.zelle)}
+          </tr>
+        ))}
+      </React.Fragment>
+    );
+  };
   /** Zusatzzeile über oder unter den Halten: Beschriftung links, je Spalte ein kurzer Inhalt. */
   const zusatzZeile = (titel: string, klasse: string, inhalt: (si: number) => React.ReactNode, unten = false) => (
     <tr className={`${stil.zusatz} ${klasse}`}>
@@ -713,6 +800,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
             {tabelle.zeilen.map((z, zi) => (
               <React.Fragment key={zi}>
               {wechsel.has(zi) && ueberholZeile(wechsel.get(zi)!)}
+              {leistenBei(zi, 'von').map(leistenReihen)}
               <tr className={[z.trennlinie && stil.trennlinie, (z.name === wahl.von || z.name === wahl.nach) && stil.gewaehlt].filter(Boolean).join(' ') || undefined}>
                 <th
                   scope="row"
@@ -739,7 +827,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                   if (istLeer(si)) {
                     // Ein Tag ohne Fahrt: eine Zelle über alle Halte.
                     return zi === 0 ? (
-                      <td key={sk(si)} rowSpan={tabelle.zeilen.length + wechsel.size} className={`${stil.keinVerkehr} ${stil.neuerTag}`}>
+                      <td key={sk(si)} rowSpan={tabelle.zeilen.length + wechsel.size + leistenZwischen(-1, tabelle.zeilen.length) - leistenBei(0, 'von').reduce((n, li) => n + leistenHoehe(li), 0)} className={`${stil.keinVerkehr} ${stil.neuerTag}`}>
                         <span>kein Verkehr</span>
                       </td>
                     ) : null;
@@ -751,6 +839,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                     // Die Zelle reicht auch über die Zeilen der Überholungen zwischen ihren Halten und unter ihrem letzten.
                     let hoehe = a.bis - a.von + 1;
                     for (let z = a.von + 1; z <= a.bis + 1; z++) if (wechsel.has(z)) hoehe++;
+                    hoehe += leistenZwischen(a.von, a.bis);
                     if (a.minuten === null) return <td key={sk(si)} rowSpan={hoehe} className={stil.takt} />;
                     const text = taktText(a);
                     // Senkrecht ausgeschrieben braucht die Angabe einige Zeilen; darunter steht sie kurz („10′“).
@@ -811,6 +900,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                   );
                 })}
               </tr>
+              {leistenBei(zi, 'nach').map(leistenReihen)}
               </React.Fragment>
             ))}
             {mitNach && zusatzZeile('weiter nach', stil.zusatzUnten, (si) => laufMarken(hinweise.jeSpalte[si].nach), true)}

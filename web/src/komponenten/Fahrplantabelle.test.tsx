@@ -144,3 +144,53 @@ test('Taktverkehr: Die Tabelle fasst zusammen, wenn die Vorlage es wünscht; ein
   expect(fahrten()).toBe(6);
   expect(takt()).toBeNull();
 });
+
+function tabelleMitLeiste(): Tabelle {
+  return {
+    linien: [
+      { name: 'RE4', farbe: null, textfarbe: null, verkehrsmittel: 'regionalverkehr', vorlageId: null, unternehmen: '' },
+      { name: 'S8', farbe: null, textfarbe: null, verkehrsmittel: 'sbahn', vorlageId: null, unternehmen: '' },
+    ],
+    zeilen: [
+      { name: 'Mainz', art: 'beide', einrueckung: 0, trennlinie: false },
+      { name: 'Bingen', art: 'beide', einrueckung: 0, trennlinie: false },
+    ],
+    leisten: [{ zeile: 0, richtung: 'nach', zeilen: [{ name: 'Wiesbaden' }] }],
+    spalten: [
+      {
+        linie: 'RE4', linieNr: 0, zugnummer: null, von: null, nach: null, durchVon: null, durchNach: null, fussnote: null, hinweis: null, zellen: [28800, 30000],
+        fahrten: [{ id: 'hauptfahrt', tage: '' }],
+        leisten: [{ linieNr: 1, fahrt: 'anschlussfahrt', zellen: [29700] }],
+      },
+    ],
+    fussnoten: [],
+    hinweise: [],
+  } as unknown as Tabelle;
+}
+const haltKoepfe = () =>
+  within(document.querySelector('tbody')!).getAllByRole('rowheader').map((k) => k.textContent ?? '').filter((t) => ['Mainz', 'Bingen', 'Wiesbaden'].some((n) => t.startsWith(n)));
+
+test('Die Anschlussleiste steht unmittelbar unter ihrer Bezugsstation und verschwindet, wenn Anschlüsse abgeschaltet sind', () => {
+  const { rerender } = render(<Fahrplantabelle tabelle={tabelleMitLeiste()} startZeit={null} schrift={1} />);
+  expect(haltKoepfe()).toEqual(['Mainz', 'Wiesbaden', 'Bingen']);
+  rerender(<Fahrplantabelle tabelle={tabelleMitLeiste()} startZeit={null} schrift={1} anschluesse={false} />);
+  expect(haltKoepfe()).toEqual(['Mainz', 'Bingen']);
+});
+
+test('Ein Klick auf eine Zeit der Anschlussleiste öffnet die Anschlussfahrt, nicht die Fahrt der Spalte', async () => {
+  Element.prototype.scrollTo = () => {};
+  const gefragt: string[] = [];
+  vi.stubGlobal('fetch', async (adresse: string) => {
+    const id = new URL(adresse, 'http://x').searchParams.get('id')!;
+    gefragt.push(id);
+    return new Response(JSON.stringify({ id, linie: 'S8', zugnummer: null, unternehmen: '', halte: [{ name: 'Mainz', an: 29000, ab: 29000, steig: null, verbot: 0 }, { name: 'Wiesbaden', an: 29700, ab: 29700, steig: null, verbot: 0 }] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    });
+  });
+  render(<Fahrplantabelle tabelle={tabelleMitLeiste()} startZeit={null} schrift={1} />);
+  const zeile = within(document.querySelector('tbody')!).getAllByRole('row').find((r) => r.querySelector('th')?.textContent?.startsWith('Wiesbaden'))!;
+  fireEvent.click(within(zeile).getByRole('button'));
+  await screen.findByRole('dialog');
+  expect(gefragt).toEqual(['anschlussfahrt']);
+  vi.unstubAllGlobals();
+});

@@ -571,3 +571,44 @@ tbody .ueberholung:nth-child(n) .zelle {
 .haltName a:focus-visible {
   text-decoration: underline;
 }
+
+/* Anschlussleiste: Zubringer über, Abbringer unter der Bezugsstation – kursiv und hinterlegt, damit man sie nicht
+   für Halte der Tabelle hält. */
+/* Mit `tbody tr` davor, damit die Fläche auch in den Zebrastreifen gilt. */
+tbody tr.anschluss > *,
+tbody tr.anschluss .halt,
+tbody tr.anschluss .zelle {
+  background: var(--anschluss-flaeche);
+  color: var(--tinte-leise);
+  font-style: italic;
+}
+
+.anschluss > .halt {
+  padding-inline-start: calc(var(--raum-3) + 0.75rem);
+  font-weight: 400;
+}
+
+.anschlussLinie > * {
+  padding-block: 0.2em 0.05em;
+  font-size: 0.8125em;
+}
+
+.anschlussLinie .signet {
+  font-style: normal;
+  font-size: 1em;
+}
+
+.anschlussKnopf {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.anschlussKnopf:hover,
+.anschlussKnopf:focus-visible {
+  color: var(--fokus);
+  text-decoration: underline;
+}

@@ -76,6 +76,9 @@ interface Props {
   /** Taktverkehr nicht zusammenfassen; ohne `onAlleFahrten` entfällt der Schalter (die Tabelle fasst nichts zusammen). */
   alleFahrten?: boolean;
   onAlleFahrten?: (wert: boolean) => void;
+  /** Anschlussleisten zeigen; ohne `onAnschluesse` entfällt der Schalter (die Tabelle hat keine). */
+  anschluesse?: boolean;
+  onAnschluesse?: (wert: boolean) => void;
   /** Weiterer Inhalt am Ende der erweiterten Einstellungen. */
   erweitert?: ReactNode;
   /** Weitere Bedienelemente am Ende der Knopfzeile. */
@@ -100,6 +103,8 @@ export function Tagesauswahl({
   onUeberholungen,
   alleFahrten = false,
   onAlleFahrten,
+  anschluesse = true,
+  onAnschluesse,
   children,
 }: Props) {
   // Die fortlaufende Ansicht liest nur der Browser; sie ist keine der Auswahlen des Servers.
@@ -372,6 +377,15 @@ export function Tagesauswahl({
                   Diese Tabelle fasst Fahrten in gleichem Abstand zu „alle 10 Min.“ zusammen; so steht wieder jede in
                   ihrer Spalte
                 </span>
+              </span>
+            </label>
+          )}
+          {onAnschluesse && (
+            <label className={`${stil.gruppe} ${stil.schalter}`}>
+              <input type="checkbox" checked={anschluesse} onChange={(e) => onAnschluesse(e.target.checked)} />
+              <span>
+                <span className={stil.gruppenText}>Anschlüsse zeigen</span>
+                <span className={stil.gruppenInfo}>Zubringer und Abbringer anderer Linien, kursiv an ihrer Station</span>
               </span>
             </label>
           )}

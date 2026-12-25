@@ -160,6 +160,8 @@ function useSchalter(schluessel: string): [boolean, (wert: boolean) => void] {
 const useUeberholungen = () => useSchalter('kursbuch.ueberholungen');
 /** Auch dort jede Fahrt einzeln zeigen, wo die Vorlage Taktverkehr zusammenfasst. */
 const useAlleFahrten = () => useSchalter('kursbuch.alleFahrten');
+/** Anschlussleisten ausblenden; gemerkt wird das Abschalten, damit sie ohne Zutun zu sehen sind. */
+const useOhneAnschluesse = () => useSchalter('kursbuch.ohneAnschluesse');
 
 const ZEITACHSE_SCHLUESSEL = 'kursbuch.zeitachse';
 
@@ -248,6 +250,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
     });
   const [ueberholungen, setUeberholungen] = useUeberholungen();
   const [alleFahrten, setAlleFahrten] = useAlleFahrten();
+  const [ohneAnschluesse, setOhneAnschluesse] = useOhneAnschluesse();
   const [zeitStufe, setZeitStufe] = useBildStufe('kursbuch.bild.zeit');
   const [streckenStufe, setStreckenStufe] = useBildStufe('kursbuch.bild.strecke');
   // Gilt für alle Tabellen, bis der Tab geschlossen wird; steht deshalb nicht in der Adresse.
@@ -633,6 +636,8 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
             onUeberholungen={bild ? undefined : setUeberholungen}
             alleFahrten={alleFahrten}
             onAlleFahrten={tabelle.takt && !bild ? setAlleFahrten : undefined}
+            anschluesse={!ohneAnschluesse}
+            onAnschluesse={tabelle.leisten?.length && !bild ? (an: boolean) => setOhneAnschluesse(!an) : undefined}
           >
             {tabelle.geschwister.length > 2 && (
               <label className={stil.weitere}>
@@ -828,6 +833,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
             ueberholungen={ueberholungen}
             alleFahrten={alleFahrten}
             onAlleFahrten={() => setAlleFahrten(true)}
+            anschluesse={!ohneAnschluesse}
             tafelDatum={istFortlaufend ? tagLinks : /^\d{4}-\d{2}-\d{2}$/.test(gezeigt) ? gezeigt : null}
           />
         )}

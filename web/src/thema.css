@@ -14,6 +14,7 @@
   --gelb-tinte: #14233b;
   --linie-fein: #d3d8de;
   --zebra: #f4f6f3;
+  --anschluss-flaeche: #e6e9ee;
   --fokus: #0b57d0;
   --fehler: #a3261d;
   --vm-fernverkehr: #c1121c;
@@ -46,6 +47,7 @@
     --tinte-leise: #9aa6b8;
     --linie-fein: #2d3b4f;
     --zebra: #1c2939;
+    --anschluss-flaeche: #243246;
     --fokus: #8ab4ff;
     --fehler: #ff9a90;
   }
