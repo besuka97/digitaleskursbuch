@@ -776,6 +776,8 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
     // Leiste; ihre Spalten sind die Kandidaten. So gelten Halte, Richtung und Verkehrstage wie in jeder Tabelle.
     const leisten: GrundLeiste[] = [];
     for (const a of datei.kursbuch?.anschluesse ?? []) {
+      // Im Editor gerade angelegt, noch ohne Halte: nichts zu zeigen.
+      if (a.halte.length === 0) continue;
       const zi = zeileVonRowId.get(a.bezug);
       if (zi === undefined) {
         melde(`Vorlage ${eintrag.id}: Anschluss "${a.id}" hat keine Bezugsstation in der Tabelle, ausgelassen.`);

@@ -2,7 +2,7 @@
  * Die Vorlage, wie der Editor sie bearbeitet: das rohe JSON der Datei. Alle Funktionen hier sind rein und
  * fassen nur die Felder an, die sie nennen; alles andere im JSON bleibt, wie es ist.
  */
-import { SCHNELLER_TOLERANZ_VORGABE, type EditorLinie, type LineFilterMode, type SignetWahl, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
+import { SCHNELLER_TOLERANZ_VORGABE, type Anschlussleiste, type EditorLinie, type LineFilterMode, type SignetWahl, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
 
 export type Roh = Record<string, unknown>;
 type Zeile = Record<string, unknown>;
@@ -760,4 +760,71 @@ export function gegenrichtung(v: Roh, ausgangId: string, name: (stopRef: string)
     ...mitTimetable(mitAbschnitten(v, neu), { id: '', title: erster && letzter ? `${erster} – ${letzter}` : text(timetable(v).title), direction: letzter }),
     kursbuch: k,
   };
+}
+
+// ---- Anschlussleisten ----
+
+const istLeiste = (x: unknown): x is Record<string, unknown> => istObjekt(x) && typeof x.id === 'string' && Array.isArray(x.halte);
+const haltDerLeiste = (h: unknown): { stopRef: string; label?: string } => {
+  const o = istObjekt(h) ? h : {};
+  return text(o.label) ? { stopRef: text(o.stopRef), label: text(o.label) } : { stopRef: text(o.stopRef) };
+};
+
+/** Die Anschlussleisten der Vorlage in ihrer Reihenfolge. */
+export function anschluesse(v: Roh): Anschlussleiste[] {
+  const a = kursbuch(v).anschluesse;
+  if (!Array.isArray(a)) return [];
+  return a.filter(istLeiste).map((x) => ({
+    id: text(x.id),
+    bezug: text(x.bezug),
+    richtung: x.richtung === 'von' ? 'von' : 'nach',
+    lineFilterMode: x.lineFilterMode === 'negative' ? 'negative' : 'positive',
+    linePrimaryText: text(x.linePrimaryText),
+    lineHardExcludeText: text(x.lineHardExcludeText),
+    includedRouteTypes: liste(x.includedRouteTypes),
+    ...(Array.isArray(x.routeIds) ? { routeIds: liste(x.routeIds) } : {}),
+    ...(istObjekt(x.umstieg) && text(x.umstieg.stopRef) ? { umstieg: haltDerLeiste(x.umstieg) } : {}),
+    ...(typeof x.uebergang === 'number' ? { uebergang: x.uebergang } : {}),
+    halte: (x.halte as unknown[]).map(haltDerLeiste).filter((h) => h.stopRef !== ''),
+  }));
+}
+
+const mitAnschluessen = (v: Roh, neu: Anschlussleiste[]): Roh => mitKursbuch(v, { anschluesse: neu.length > 0 ? neu : undefined });
+
+/** Neue Leiste an der Zeile `bezug` (Schlüssel eines Halteintrags): noch ohne Halte, mit leerem Linienfilter. */
+export function fuegeAnschlussEin(v: Roh, bezug: string, richtung: 'von' | 'nach'): Roh {
+  const neu: Anschlussleiste = { id: neueKennung(), bezug, richtung, lineFilterMode: 'positive', linePrimaryText: '', lineHardExcludeText: '', includedRouteTypes: [], routeIds: [], halte: [] };
+  return mitAnschluessen(v, [...anschluesse(v), neu]);
+}
+
+/** Setzt Felder einer Leiste; `undefined` entfernt ein wahlfreies Feld (`routeIds`, `umstieg`, `uebergang`). */
+export function setzeAnschluss(v: Roh, id: string, felder: Partial<Omit<Anschlussleiste, 'id'>>): Roh {
+  return mitAnschluessen(
+    v,
+    anschluesse(v).map((a) => {
+      if (a.id !== id) return a;
+      const neu: Record<string, unknown> = { ...a, ...felder };
+      for (const feld of Object.keys(neu)) if (neu[feld] === undefined) delete neu[feld];
+      return neu as unknown as Anschlussleiste;
+    }),
+  );
+}
+
+export function loescheAnschluss(v: Roh, id: string): Roh {
+  return mitAnschluessen(v, anschluesse(v).filter((a) => a.id !== id));
+}
+
+export function verschiebeAnschluss(v: Roh, id: string, richtung: -1 | 1): Roh {
+  const alle = anschluesse(v);
+  const i = alle.findIndex((a) => a.id === id);
+  const j = i + richtung;
+  if (i < 0 || j < 0 || j >= alle.length) return v;
+  [alle[i], alle[j]] = [alle[j]!, alle[i]!];
+  return mitAnschluessen(v, alle);
+}
+
+/** Leisten, deren Bezugsstation es in der Vorlage nicht (mehr) gibt: Sie bleiben stehen, zeigen aber nichts. */
+export function anschluesseOhneBezug(v: Roh): string[] {
+  const zeilen = new Set(haltzeilen(v).map((z) => z.rowId));
+  return anschluesse(v).filter((a) => !zeilen.has(a.bezug)).map((a) => a.id);
 }

@@ -9,12 +9,12 @@ import { istNurSchneller, linienwahl, nurSchnellerRouten, schnellerToleranz, set
 import stil from './Editor.module.css';
 
 /** Verkehrsmittel-Typen des GTFS, die der Filter nach Namen einschränken kann. */
-const TYPEN: [string, string][] = [
+export const TYPEN: [string, string][] = [
   ['0', 'Straßenbahn'], ['1', 'U-Bahn'], ['2', 'Eisenbahn'], ['3', 'Bus'], ['4', 'Fähre'], ['5', 'Kabelbahn'], ['6', 'Seilbahn'], ['7', 'Standseilbahn'], ['11', 'Obus'],
 ];
 
 const gleicheLinie = (a: EditorLinie, b: EditorLinie) => a.name === b.name && a.verkehrsmittel === b.verkehrsmittel && a.unternehmen === b.unternehmen;
-const ausText = (t: string) => t.split(',').map((s) => s.trim()).filter(Boolean);
+export const ausText = (t: string) => t.split(',').map((s) => s.trim()).filter(Boolean);
 
 /** Welche Linien in die Tabelle gehören: bestimmte Linien oder ein Filter nach Liniennamen. */
 export function Linienwahl({ k }: { k: EditorKontext }) {

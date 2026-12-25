@@ -378,3 +378,27 @@ test('Löschen entfernt die geöffnete Vorlage erst nach Rückfrage und führt z
     window.confirm = frage;
   }
 });
+
+test('einen Anschluss anlegen, Halt wählen und speichern; Rückgängig nimmt ihn zurück', async () => {
+  type MitAnschluss = { timetable: { routeSections: { rows: { rowId: string }[] }[] }; kursbuch?: { anschluesse?: { bezug: string; richtung: string; halte: { stopRef: string }[] }[] } };
+  const gespeichert = async () => (await ladeVorlage(id)) as MitAnschluss;
+  const halt = (await sucheHalte('Friedhof'))[0]!;
+
+  const nutzer = await oeffneEditor();
+  await nutzer.click(screen.getByRole('button', { name: /anschluss hinzufügen/i }));
+  await nutzer.type(await screen.findByRole('combobox', { name: /halt für anschluss/i }), 'Fried');
+  await nutzer.click(await screen.findByRole('option', { name: /Friedhof/ }, lang));
+  await speichere(nutzer);
+
+  const d = await gespeichert();
+  expect(d.kursbuch?.anschluesse).toHaveLength(1);
+  const leiste = d.kursbuch!.anschluesse![0]!;
+  expect(leiste.halte).toEqual([{ stopRef: halt.ref }]);
+  expect(d.timetable.routeSections.flatMap((a) => a.rows.map((z) => z.rowId))).toContain(leiste.bezug);
+
+  // Zwei Schritte zurück: der Halt, dann die Leiste.
+  await nutzer.click(screen.getByRole('button', { name: 'Rückgängig' }));
+  await nutzer.click(screen.getByRole('button', { name: 'Rückgängig' }));
+  await speichere(nutzer);
+  expect((await gespeichert()).kursbuch?.anschluesse ?? []).toEqual([]);
+});

@@ -81,7 +81,8 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
       };
       if (a.richtung !== 'von' && a.richtung !== 'nach') throw new Error(`${wo}: "richtung" ist weder "von" noch "nach"`);
       if (a.lineFilterMode !== undefined && a.lineFilterMode !== 'positive' && a.lineFilterMode !== 'negative') throw new Error(`${wo}: "lineFilterMode" ist unbekannt`);
-      if (!Array.isArray(a.halte) || a.halte.length < 1 || a.halte.length > ANSCHLUSS_HALTE_HOECHSTENS) throw new Error(`${wo} braucht 1 bis ${ANSCHLUSS_HALTE_HOECHSTENS} Halte`);
+      // Ohne Halte ist die Leiste noch nicht fertig (im Editor gerade angelegt); sie wird beim Rechnen übergangen.
+      if (!Array.isArray(a.halte) || a.halte.length > ANSCHLUSS_HALTE_HOECHSTENS) throw new Error(`${wo} braucht eine Liste mit höchstens ${ANSCHLUSS_HALTE_HOECHSTENS} Halten`);
       const u = a.uebergang;
       if (u !== undefined && u !== null && (typeof u !== 'number' || !Number.isFinite(u) || u < 0 || u > ANSCHLUSS_UEBERGANG_HOECHSTENS)) {
         throw new Error(`${wo}: "uebergang" ist keine Zahl von 0 bis ${ANSCHLUSS_UEBERGANG_HOECHSTENS}`);

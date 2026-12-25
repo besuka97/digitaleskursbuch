@@ -140,7 +140,19 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
 
       const amWegIds = new Set<number>();
       if (sqlLinienAn) for (const b of bahnhoefe) for (const l of sqlLinienAn.all(b) as number[]) amWegIds.add(l);
-      return { zeilen, gewaehlt: { linien: linien(gewaehlteIds), fehlend }, amWeg: linien(amWegIds).slice(0, AM_WEG_HOECHSTENS), fehler };
+      const haltName = (ref: string) => {
+        const h = loese(ref);
+        return h ? { ref, name: h.steig === null ? h.name : `${h.name}, nur Steig ${steigName(ref, h.bahnhofId)}`, unbekannt: false } : { ref, name: '', unbekannt: true };
+      };
+      const anschluesse = (datei.kursbuch?.anschluesse ?? []).map((a) => {
+        const ids = new Set<number>();
+        for (const routeId of a.routeIds ?? []) {
+          const r = sqlRoute.get(routeId) as { linie_id: number | null } | undefined;
+          if (r && r.linie_id !== null) ids.add(r.linie_id);
+        }
+        return { id: a.id, linien: linien(ids), halte: a.halte.map((h) => haltName(h.stopRef)), umstieg: a.umstieg ? haltName(a.umstieg.stopRef) : null };
+      });
+      return { zeilen, gewaehlt: { linien: linien(gewaehlteIds), fehlend }, amWeg: linien(amWegIds).slice(0, AM_WEG_HOECHSTENS), ...(anschluesse.length > 0 ? { anschluesse } : {}), fehler };
     },
 
     halte(suche, nahe) {

@@ -8,6 +8,7 @@ import { signeteDer } from './signete';
 import { JsonDialog } from './JsonDialog';
 import { Kopfdaten } from './Kopfdaten';
 import type { EditorKontext, HaltName } from './kontext';
+import { Anschlusswahl } from './Anschlusswahl';
 import { Linienwahl } from './Linienwahl';
 import { Signetwahl } from './Signetwahl';
 import { eigeneKennungen } from './eigeneKennungen';
@@ -380,6 +381,7 @@ export default function Editor({ ablage, id, von = null }: Props) {
           <Linienwahl k={k} />
           <Signetwahl k={k} />
           <Zeilenliste k={k} />
+          <Anschlusswahl k={k} />
         </form>
         <Vorschau vorlage={vorlage} bekannteZeilen={bekannteZeilen} halte={eintraege.length} />
       </div>

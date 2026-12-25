@@ -385,7 +385,6 @@ test('unzulässige Anschlussleisten weist die Prüfung ab', () => {
   const halte = (n: number) => Array.from({ length: n }, (_, i) => ({ stopRef: `H${i}` }));
   const falsch: unknown[] = [
     Array.from({ length: 9 }, (_, i) => ({ ...leiste, id: `l${i}` })),
-    [{ ...leiste, halte: [] }],
     [{ ...leiste, halte: halte(13) }],
     [{ ...leiste, uebergang: 31 }],
     [{ ...leiste, richtung: 'quer' }],

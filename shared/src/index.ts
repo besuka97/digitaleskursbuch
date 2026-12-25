@@ -823,6 +823,13 @@ export interface VorlagenAuskunft {
   gewaehlt: { linien: EditorLinie[]; fehlend: number };
   /** Linien, die mindestens einen Halt der Vorlage bedienen, zur Auswahl; höchstens 200. */
   amWeg: EditorLinie[];
+  /** Je Anschlussleiste (`kursbuch.anschluesse`): die Linien hinter ihren `routeIds` und die Namen ihrer Halte. */
+  anschluesse?: {
+    id: string;
+    linien: EditorLinie[];
+    halte: { ref: string; name: string; unbekannt: boolean }[];
+    umstieg: { ref: string; name: string; unbekannt: boolean } | null;
+  }[];
   /** Fehler, mit denen die Vorlage nicht gespeichert würde. */
   fehler: string[];
 }

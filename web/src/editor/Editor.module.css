@@ -719,3 +719,30 @@ button.haltname {
   text-decoration: none;
   white-space: nowrap;
 }
+
+/* Eine Anschlussleiste im Abschnitt „Anschlüsse“. */
+.anschluss {
+  display: grid;
+  gap: var(--raum-2);
+  padding: var(--raum-2) var(--raum-3);
+  border: 1px solid var(--linie-fein);
+  border-radius: var(--rund);
+  min-width: 0;
+}
+
+.anschlussKopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-1) var(--raum-3);
+}
+
+.anschluss input[type='number'] {
+  width: 5rem;
+  background: var(--papier);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  color: inherit;
+  font: inherit;
+  padding: var(--raum-1) var(--raum-2);
+}

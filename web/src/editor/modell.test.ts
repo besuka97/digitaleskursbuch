@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import {
   abschnitte, AM_ANFANG, entferneHalt, fuegeHaltEin, fuegeHaltHinzu, gegenrichtung, inUmschlag, linienwahl, setzeFilter, setzeGrundsteig, setzeHalt,
-  istNurSchneller, schnellerToleranz, setzeLinien, setzeModus, setzeNurSchneller, setzeSchnellerToleranz, setzeZeilenname, verschiebe, verschiebeUm, fuegeZeilenEin, setzeKopf, teileAbschnitt, verbindeAbschnitte, verschiebeMehrere, type Roh,
+  istNurSchneller, schnellerToleranz, setzeLinien, setzeModus, setzeNurSchneller, setzeSchnellerToleranz, setzeZeilenname, verschiebe, verschiebeUm, fuegeZeilenEin, setzeKopf, teileAbschnitt, verbindeAbschnitte, verschiebeMehrere, anschluesse, anschluesseOhneBezug, fuegeAnschlussEin, leereVorlage, loesche, loescheAnschluss, setzeAnschluss, type Roh,
 } from './modell';
 
 const halt = (ref: string, modus = 'BOTH', mehr: object = {}) => ({
@@ -184,4 +184,18 @@ test('Abschnitt teilen und wieder verbinden ergibt die alte Folge', () => {
 test('ein getipptes -> wird in Titel und Richtung zum Pfeil, nicht in der Kennung', () => {
   const v = setzeKopf(vorlage(), { title: 'A -> C', identifier: 'a->c' });
   expect(v.timetable).toMatchObject({ title: 'A → C', identifier: 'a->c' });
+});
+
+test('wird die Bezugszeile gelöscht, bleibt die Anschlussleiste und gilt als ohne Bezugsstation', () => {
+  let v = fuegeHaltEin(leereVorlage(), 0, null, { ref: 'A' }).vorlage;
+  const b = fuegeHaltEin(v, 0, null, { ref: 'B' });
+  v = fuegeAnschlussEin(b.vorlage, b.schluessel, 'nach');
+  const [leiste] = anschluesse(v);
+  expect(leiste).toMatchObject({ bezug: b.schluessel, richtung: 'nach', halte: [] });
+  expect(anschluesseOhneBezug(v)).toEqual([]);
+  v = setzeAnschluss(v, leiste!.id, { halte: [{ stopRef: 'C' }], uebergang: 5 });
+  v = loesche(v, b.schluessel);
+  expect(anschluesse(v)).toMatchObject([{ id: leiste!.id, halte: [{ stopRef: 'C' }], uebergang: 5 }]);
+  expect(anschluesseOhneBezug(v)).toEqual([leiste!.id]);
+  expect(anschluesse(loescheAnschluss(v, leiste!.id))).toEqual([]);
 });

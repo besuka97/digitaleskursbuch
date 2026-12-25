@@ -28,12 +28,12 @@ const EIGENSCHAFTEN: Record<string, string> = {
 const buchstabe = (nr: number) => String.fromCharCode(64 + nr);
 
 /** Ein Treffer der Haltsuche steht für den ganzen Bahnhof, bei mehreren Steigen zusätzlich für jeden Steig. */
-interface HaltWahl {
+export interface HaltWahl {
   ref: string;
   name: string;
   steig: string | null;
 }
-function haltOptionen(h: EditorHalt): Option<HaltWahl>[] {
+export function haltOptionen(h: EditorHalt): Option<HaltWahl>[] {
   const zusatz = h.linien.length > 0 ? ` (${h.linien.join(', ')})` : '';
   const ganz: Option<HaltWahl> = {
     schluessel: h.ref,
