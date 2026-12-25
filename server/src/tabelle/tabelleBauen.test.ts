@@ -327,6 +327,8 @@ test('Zugnummer und Durchbindung über block_id: Weiterfahrt als andere Linie ja
   expect(d.fahrt('zugB')!.ketten[0]).toMatchObject({ davor: [{ id: 'zugA', linie: 'RE 5' }], danach: [] });
   // Eine Straßenbahn mit zufällig gleicher Nummer ist auch dort keine Durchbindung.
   expect(d.fahrt('t0810')!.ketten).toEqual([]);
+  // Die Gültigkeit gilt genau dieser Fahrt: Muster zwischen ihrem ersten und letzten Verkehrstag, nicht das der Tabelle.
+  expect(d.fahrt('t0810')!.gueltigkeit).toEqual({ text: 'Mo-Do[vS+S]', von: '2026-12-21', bis: '2026-12-30', anzahl: 6 });
   // t0830 und die Rückfahrt r0900 teilen Umlauf und Zugnummer (Wagennummer im Feed), aber das Fahrzeug wendet nur
   expect(um(8 * 3600 + 30 * 60)).toMatchObject({ zugnummer: '77', durchNach: null });
   // „Ganze Route einschließen“: Die Weiterfahrt als Linie 9 füllt die Zeile Xantener Weg derselben Spalte

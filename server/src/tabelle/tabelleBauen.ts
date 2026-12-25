@@ -14,6 +14,7 @@ import {
   type FahrtDetail,
   type FahrtGlied,
   type FahrtHalt,
+  type FahrtGueltigkeit,
   type FahrtKette,
   SCHNELLER_TOLERANZ_VORGABE,
 } from '@kursbuch/shared';
@@ -27,7 +28,7 @@ import type { Punkt } from '../kalender/geometrie.js';
 import { oeffneRegeln, type Aufgeloest, type Kalenderregeln } from '../kalender/regeln.js';
 import { linienListe } from '../vorlagen/datei.js';
 import type { VorlagenEintrag, VorlagenVerzeichnis } from '../vorlagen/verzeichnis.js';
-import { beschreibeRelativ, type TageKontext } from '../verkehrstage/beschreibung.js';
+import { beschreibeRelativ, beschreibeTage, type TageKontext } from '../verkehrstage/beschreibung.js';
 import type { Schulferien } from '../kalender/schulferien.js';
 import { createHash } from 'node:crypto';
 import { sortiereSpalten, type SortierZeile } from './spaltenSortierung.js';
@@ -1292,6 +1293,38 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
     return ergebnis.sort((a, b) => b.anzahl - a.anzahl);
   }
 
+  const sqlFahrtDienst = db.prepare('SELECT service_id FROM trips WHERE trip_id = ?').pluck();
+  /** Verkehrstage genau dieser Fahrt, beschrieben mit den Feiertagen und Ferien, die für ihre Linie und ihre Halte gelten. */
+  function gueltigkeitDer(id: string, routeId: string, unternehmen: string): FahrtGueltigkeit | undefined {
+    const tage = tageVonDienst((sqlFahrtDienst.get(id) as string | undefined) ?? '');
+    const indizes: number[] = [];
+    tage?.forEach((an, i) => {
+      if (an && i < tageImFeed) indizes.push(i);
+    });
+    if (indizes.length === 0) return undefined;
+    const r = sqlRoute.get(routeId) as RouteZeile | undefined;
+    const ausLinie = r && r.linie_id !== null ? (sqlLinie?.get(r.linie_id) as { verkehrsmittel: VerkehrsmittelId } | undefined)?.verkehrsmittel : undefined;
+    const regel = regeln.fuer(
+      { verkehrsmittel: ausLinie ?? (r ? verkehrsmittelVon(r.route_type, r.short_name ?? '') : 'sonstige'), unternehmen, linienName: r?.short_name ?? '', linie: verzeichnis.schluesselDerRoute(routeId) },
+      () => (sqlLage ? halteDer(id).map((h) => sqlLage.get(h.bahnhofId) as Punkt | undefined).filter((p): p is Punkt => p !== undefined) : []),
+    );
+    const schluessel = `${regeln.stand()}|${regel.schluessel}`;
+    let kontext = kontexte.hole(schluessel);
+    if (!kontext) {
+      const ferien = new Set<number>();
+      for (const datum of regel.schulferien) {
+        const i = tagIndex(meta.von, datum);
+        if (i >= 0 && i < tageImFeed) ferien.add(i);
+      }
+      kontext = { feedVon: meta.von, tageImFeed, feiertage: regel.feiertage, schulferien: ferien };
+      kontexte.setze(schluessel, kontext);
+    }
+    // Bezogen auf die Spanne vom ersten bis zum letzten Verkehrstag: Sie steht als Datum daneben, der Text nennt das Muster darin.
+    const erster = indizes[0]!;
+    const spanne = Array.from({ length: indizes[indizes.length - 1]! - erster + 1 }, (_, i) => erster + i);
+    return { text: beschreibeTage(indizes, spanne, kontext), von: datumAusIndex(meta.von, indizes[0]!), bis: datumAusIndex(meta.von, indizes[indizes.length - 1]!), anzahl: indizes.length };
+  }
+
   return {
     tabelle: (vorlageId, auswahl, betrieb = false, vergangen = false, alleZeilen = false) => rechne(gespeicherteQuelle(vorlageId), auswahl, betrieb, vergangen, alleZeilen),
 
@@ -1302,13 +1335,15 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
     },
 
     fahrt(id) {
-      const f = sqlFahrt.get(id) as { zugnummer: string | null; short_name: string | null; long_name: string | null; unternehmen: string } | undefined;
+      const f = sqlFahrt.get(id) as { route_id: string; zugnummer: string | null; short_name: string | null; long_name: string | null; unternehmen: string } | undefined;
       if (!f) return null;
+      const gueltigkeit = gueltigkeitDer(id, f.route_id, f.unternehmen);
       return {
         id,
         linie: f.short_name || f.long_name || '',
         zugnummer: f.zugnummer || null,
         unternehmen: f.unternehmen,
+        ...(gueltigkeit ? { gueltigkeit } : {}),
         halte: detailHalte(halteDer(id)),
         ketten: kettenDer(id),
       };

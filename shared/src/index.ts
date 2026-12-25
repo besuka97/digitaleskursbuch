@@ -555,12 +555,23 @@ export interface FahrtDetail {
   zugnummer: string | null;
   /** Unternehmen der Route dieser Fahrt; kann von dem der Linie abweichen. */
   unternehmen: string;
+  /** Verkehrstage genau dieser Fahrt im ganzen Fahrplanzeitraum; fehlt, wenn der Fahrplan sie an keinem Tag führt. */
+  gueltigkeit?: FahrtGueltigkeit;
   halte: FahrtHalt[];
   /**
    * Durchbindungen: Fahrten, als die das Fahrzeug vorher unterwegs war und danach weiterfährt (gleicher Umlauf oder,
    * bei der Eisenbahn, gleiche Zugnummer). Fährt es an verschiedenen Tagen verschieden weiter, je Fall ein Eintrag.
    */
   ketten: FahrtKette[];
+}
+
+export interface FahrtGueltigkeit {
+  /** Das Muster zwischen erstem und letztem Verkehrstag in der Schreibweise der Fußnoten: „Mo-Fr; nicht 24.12.“. */
+  text: string;
+  /** Erster und letzter Verkehrstag (JJJJ-MM-TT) und ihre Anzahl. */
+  von: string;
+  bis: string;
+  anzahl: number;
 }
 
 /** Eine durchgebundene Fahrt vor oder nach der gezeigten. */

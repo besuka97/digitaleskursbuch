@@ -71,18 +71,53 @@
   font-weight: 600;
 }
 
-.unternehmen {
-  margin: 0 0 var(--raum-2);
+/* Angaben zur Fahrt: Beschriftung links, Wert rechts. */
+.angaben {
+  margin: var(--raum-1) 0 var(--raum-3);
+  border-collapse: collapse;
+}
+
+.angaben th {
+  padding: 0.1em var(--raum-4) 0.1em 0;
+  color: var(--tinte-leise);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.angaben td {
+  padding: 0.1em 0;
+  max-width: 26rem;
 }
 
 .halte {
+  min-width: 100%;
   border-collapse: collapse;
   font-family: var(--schrift-schmal);
   font-variant-numeric: tabular-nums;
 }
 
-.halte th {
-  padding: 0.1em var(--raum-4) 0.1em 0;
+.halte thead th {
+  padding: 0.2em 0 0.2em var(--raum-3);
+  border-bottom: 1px solid var(--tinte-leise);
+  color: var(--tinte-leise);
+  font-size: 0.85em;
+  font-weight: 400;
+  text-align: right;
+}
+
+.halte thead th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.halte tbody tr {
+  border-bottom: 1px solid var(--linie-fein);
+}
+
+.halte tbody th {
+  padding: 0.2em var(--raum-4) 0.2em 0;
   color: var(--tinte-leise);
   font-weight: 400;
   text-align: left;
@@ -90,32 +125,36 @@
 
 .halte td {
   min-width: 2.6em;
-  padding: 0.1em 0 0.1em var(--raum-2);
+  padding: 0.2em 0 0.2em var(--raum-3);
   text-align: right;
+  white-space: nowrap;
 }
 
-.inTabelle th {
+.halte tbody tr.inTabelle th {
   color: var(--tinte);
   font-weight: 600;
 }
 
 .verbot,
-.halte td.steig {
+.halte td.neben {
   color: var(--tinte-leise);
   font-size: 0.85em;
 }
 
-/* Durchgebundene Fahrten davor und danach: abgesetzt und etwas zurückgenommen, die eigene Fahrt bleibt die Hauptsache. */
+/* Durchgebundene Fahrten davor und danach: mit Zwischenüberschrift und zurückgenommen, die eigene Fahrt bleibt die Hauptsache. */
 .glied {
-  margin: var(--raum-2) 0;
-  padding-left: var(--raum-2);
-  border-left: 3px solid var(--linie-fein);
   color: var(--tinte-leise);
 }
 
-.gliedKopf {
-  margin: var(--raum-2) 0 var(--raum-1);
+.halte tbody tr.gliedKopf th {
+  padding-top: var(--raum-3);
+  color: var(--tinte);
+  font-family: var(--schrift, inherit);
   font-weight: 600;
+}
+
+.glied tr.gliedKopf th {
+  color: var(--tinte-leise);
 }
 
 .gliedTage {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FahrtDetail, FahrtGlied, FahrtHalt, FahrtKette, TabellenSpalte } from '@kursbuch/shared';
+import type { FahrtDetail, FahrtGueltigkeit, FahrtHalt, FahrtKette, TabellenSpalte } from '@kursbuch/shared';
 import { Link } from 'react-router';
 import { ladeFahrt } from '../api';
 import { tafelPfad } from '../tafelPfad';
@@ -25,13 +25,59 @@ const name = (f: { linie: string; zugnummer: string | null }) => `${f.linie}${f.
 /** Wohin die Haltenamen führen: zur Abfahrtstafel an diesem Tag; das Fenster schließt sich dabei. */
 interface Tafelziel { datum?: string | null; onZu: () => void }
 
-/** Laufweg einer Fahrt: Halt, Ankunft (nur bei Aufenthalt), Abfahrt, Steig. */
-function Haltetabelle({ halte, inTabelle, tafel }: { halte: FahrtHalt[]; inTabelle: Set<string>; tafel: Tafelziel }) {
-  const mitSteig = halte.some((h) => h.steig);
+const dauer = (sekunden: number) => `${Math.floor(sekunden / 3600)}:${String(Math.floor((sekunden % 3600) / 60)).padStart(2, '0')} h`;
+
+/** „Mo-Fr; nicht 24.12. · 14.12.2026 bis 11.6.2027 · 98 Tage“; bei einem einzigen Verkehrstag nur dieser. */
+function gueltigkeitText(g: FahrtGueltigkeit): string {
+  if (g.anzahl === 1) return `nur am ${formatDatum(g.von)}`;
+  return `${g.text} · ${formatDatum(g.von, false)} bis ${formatDatum(g.bis, false)} · ${g.anzahl} Tage`;
+}
+
+/** Angaben zur Fahrt als Ganzes: Unternehmen, Gültigkeit genau dieser Fahrt, Laufweg und Fahrzeit. */
+function Angaben({ fahrt }: { fahrt: FahrtDetail }) {
+  const erster = fahrt.halte[0];
+  const letzter = fahrt.halte[fahrt.halte.length - 1];
+  const start = erster ? (erster.ab ?? erster.an) : null;
+  const ende = letzter ? (letzter.an ?? letzter.ab) : null;
+  const zeilen: [string, string][] = [['Unternehmen', fahrt.unternehmen || 'nicht genannt']];
+  if (fahrt.zugnummer) zeilen.push(['Zugnummer', fahrt.zugnummer]);
+  if (fahrt.gueltigkeit) zeilen.push(['Verkehrt', gueltigkeitText(fahrt.gueltigkeit)]);
+  if (erster && letzter && fahrt.halte.length > 1) {
+    zeilen.push(['Laufweg', `${erster.name} – ${letzter.name}`]);
+    if (start !== null && ende !== null) zeilen.push(['Fahrzeit', `${dauer(ende - start)} · ${fahrt.halte.length} Halte`]);
+  }
   return (
-    <table className={stil.halte}>
+    <table className={stil.angaben} aria-label="Angaben zur Fahrt">
       <tbody>
-        {halte.map((h, hi) => (
+        {zeilen.map(([was, wert]) => (
+          <tr key={was}>
+            <th scope="row">{was}</th>
+            <td>{wert}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * Die Halte einer Fahrt als Zeilen: Halt, Ankunft, Abfahrt, Aufenthalt, Steig. Die Ankunft steht nur, wo sie etwas
+ * sagt: bei Aufenthalt und am Ziel. `kopf` setzt eine durchgebundene Fahrt mit einer Zwischenüberschrift ab.
+ */
+function Halte({ halte, inTabelle, tafel, mitSteig, kopf, leise }: { halte: FahrtHalt[]; inTabelle: Set<string>; tafel: Tafelziel; mitSteig: boolean; kopf?: React.ReactNode; leise?: boolean }) {
+  return (
+    <tbody className={leise ? stil.glied : undefined}>
+      {kopf && (
+        <tr className={stil.gliedKopf}>
+          <th colSpan={mitSteig ? 5 : 4} scope="rowgroup">
+            {kopf}
+          </th>
+        </tr>
+      )}
+      {halte.map((h, hi) => {
+        const letzter = hi === halte.length - 1;
+        const halt = h.an !== null && h.ab !== null && hi > 0 && !letzter ? h.ab - h.an : 0;
+        return (
           <tr key={hi} className={inTabelle.has(h.name) ? stil.inTabelle : undefined}>
             <th scope="row">
               {h.bahnhof ? (
@@ -43,26 +89,14 @@ function Haltetabelle({ halte, inTabelle, tafel }: { halte: FahrtHalt[]; inTabel
               )}
               {h.verbot > 0 && <span className={stil.verbot}> {VERBOT[h.verbot]}</span>}
             </th>
-            <td>{hi > 0 && h.an !== h.ab ? zeit(h.an) : ''}</td>
-            <td>{zeit(hi === halte.length - 1 ? (h.an ?? h.ab) : (h.ab ?? h.an))}</td>
-            {mitSteig && <td className={stil.steig}>{h.steig ?? ''}</td>}
+            <td>{letzter && hi > 0 ? zeit(h.an ?? h.ab) : halt > 0 ? zeit(h.an) : ''}</td>
+            <td>{letzter && hi > 0 ? '' : zeit(h.ab ?? h.an)}</td>
+            <td className={stil.neben}>{halt >= 60 ? `${Math.round(halt / 60)} Min.` : ''}</td>
+            {mitSteig && <td className={stil.neben}>{h.steig ?? ''}</td>}
           </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-/** Eine durchgebundene Fahrt davor oder danach: Hinweis, woher oder wohin, und ihr Laufweg. */
-function Glied({ glied, kopf, tage, inTabelle, tafel }: { glied: FahrtGlied; kopf: string; tage: string | null; inTabelle: Set<string>; tafel: Tafelziel }) {
-  return (
-    <div role="group" aria-label={kopf} className={stil.glied}>
-      <p className={stil.gliedKopf}>
-        {kopf}
-        {tage && <span className={stil.gliedTage}> ({tage})</span>}
-      </p>
-      <Haltetabelle halte={glied.halte} inTabelle={inTabelle} tafel={tafel} />
-    </div>
+        );
+      })}
+    </tbody>
   );
 }
 
@@ -131,24 +165,41 @@ export function Fahrtfenster({ spalte, inTabelle, onZu, tafelDatum }: Props) {
             {stand.fahrten.map((f, i) => {
               const tage = spalte.fahrten[i]?.tage;
               const ketten = f.ketten ?? [];
+              const mitSteig = [f, ...ketten.flatMap((k) => [...k.davor, ...k.danach])].some((x) => x.halte.some((h) => h.steig));
               // Die Tage stehen nur dabei, wenn die Fahrt nicht immer oder nicht immer gleich durchgebunden ist.
               const tageDer = (k: FahrtKette) => (ketten.length > 1 || !k.immer ? (k.anzahl === 1 ? `nur am ${formatDatum(k.erster)}` : `an ${k.anzahl} Tagen, erstmals ${formatDatum(k.erster)}`) : null);
+              const gliedKopf = (text: string, wann: string | null) => (
+                <>
+                  {text}
+                  {wann && <span className={stil.gliedTage}> ({wann})</span>}
+                </>
+              );
               return (
                 <section key={f.id} role="group" aria-label={tage || f.unternehmen || 'Fahrt'} className={stil.fahrt}>
                   {stand.fahrten.length > 1 && <p className={stil.tage}>{tage || 'an allen übrigen Tagen'}</p>}
-                  <p className={stil.unternehmen}>{f.unternehmen || 'Unternehmen nicht genannt'}</p>
-                  {ketten.map((k, ki) =>
-                    k.davor.map((g) => (
-                      <Glied key={`v${ki}|${g.id}`} glied={g} kopf={`kommt als ${name(g)} von ${g.halte[0]?.name ?? ''}`} tage={tageDer(k)} inTabelle={inTabelle} tafel={tafel} />
-                    )),
-                  )}
-                  {ketten.length > 0 && <p className={stil.gliedKopf}>{name(f)}</p>}
-                  <Haltetabelle halte={f.halte} inTabelle={inTabelle} tafel={tafel} />
-                  {ketten.map((k, ki) =>
-                    k.danach.map((g) => (
-                      <Glied key={`n${ki}|${g.id}`} glied={g} kopf={`fährt weiter als ${name(g)} nach ${g.halte[g.halte.length - 1]?.name ?? ''}`} tage={tageDer(k)} inTabelle={inTabelle} tafel={tafel} />
-                    )),
-                  )}
+                  <Angaben fahrt={f} />
+                  <table className={stil.halte} aria-label="Laufweg">
+                    <thead>
+                      <tr>
+                        <th scope="col">Halt</th>
+                        <th scope="col">an</th>
+                        <th scope="col">ab</th>
+                        <th scope="col">Aufenthalt</th>
+                        {mitSteig && <th scope="col">Steig</th>}
+                      </tr>
+                    </thead>
+                    {ketten.map((k, ki) =>
+                      k.davor.map((g) => (
+                        <Halte key={`v${ki}|${g.id}`} halte={g.halte} kopf={gliedKopf(`kommt als ${name(g)} von ${g.halte[0]?.name ?? ''}`, tageDer(k))} leise inTabelle={inTabelle} tafel={tafel} mitSteig={mitSteig} />
+                      )),
+                    )}
+                    <Halte halte={f.halte} kopf={ketten.length > 0 ? name(f) : undefined} inTabelle={inTabelle} tafel={tafel} mitSteig={mitSteig} />
+                    {ketten.map((k, ki) =>
+                      k.danach.map((g) => (
+                        <Halte key={`n${ki}|${g.id}`} halte={g.halte} kopf={gliedKopf(`fährt weiter als ${name(g)} nach ${g.halte[g.halte.length - 1]?.name ?? ''}`, tageDer(k))} leise inTabelle={inTabelle} tafel={tafel} mitSteig={mitSteig} />
+                      )),
+                    )}
+                  </table>
                 </section>
               );
             })}

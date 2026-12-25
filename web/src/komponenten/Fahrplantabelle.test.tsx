@@ -63,9 +63,10 @@ test('Der Spaltenkopf öffnet die Einzelheiten der Fahrt: abweichende Fahrten st
   const gruppen = await within(fenster).findAllByRole('group');
   expect(gruppen).toHaveLength(2);
   expect(gruppen[0].textContent).toContain('SÜWEX');
-  expect(within(gruppen[0]).getAllByRole('row').map((r) => r.querySelector('th')!.textContent)).toEqual(['Mannheim', 'Mainz', 'Frankfurt']);
+  const halte = (g: HTMLElement) => within(within(g).getByRole('table', { name: 'Laufweg' })).getAllByRole('rowheader').map((k) => k.textContent);
+  expect(halte(gruppen[0])).toEqual(['Mannheim', 'Mainz', 'Frankfurt']);
   expect(gruppen[1].textContent).toContain('vlexx');
-  expect(within(gruppen[1]).getAllByRole('row')).toHaveLength(2);
+  expect(halte(gruppen[1])).toHaveLength(2);
 
   fireEvent.keyDown(fenster, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
