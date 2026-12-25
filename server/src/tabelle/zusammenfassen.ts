@@ -98,6 +98,27 @@ export function sichtbareZellen(s: RohSpalte, zeilen: SortierZeile[]): Zelle[] {
 }
 
 /**
+ * Die Zeiten, die `sichtbareZellen` am Rand einer Fahrt weglässt, obwohl sie etwas sagen: die Ankunft am ersten Halt
+ * einer Fahrt, die von außerhalb der Tabelle kommt (sie schert hier ein), und die Abfahrt am letzten Halt einer
+ * Fahrt, die außerhalb weiterfährt (sie schert hier aus). Sie gehören in die leere Ankunfts- bzw. Abfahrtszeile
+ * des Halts; ein Halt mit nur einer Zeile hat dafür keinen Platz. undefined, wenn die Spalte keine hat.
+ */
+export function randzeiten(s: RohSpalte, zeilen: SortierZeile[]): (number | null)[] | undefined {
+  if (s.von === null && s.nach === null) return undefined;
+  const bediente = s.zeiten.flatMap((z, i) => (z ? [zeilen[i].platz] : []));
+  const erste = bediente[0];
+  const letzte = bediente[bediente.length - 1];
+  const rand = s.zeiten.map((z, i) => {
+    if (!z) return null;
+    const { art, platz } = zeilen[i];
+    if (art === 'an' && platz === erste && s.von !== null) return z.an;
+    if (art === 'ab' && platz === letzte && s.nach !== null) return z.ab;
+    return null;
+  });
+  return rand.some((t) => t !== null) ? rand : undefined;
+}
+
+/**
  * Je sichtbarer Zeit die andere Zeit desselben Halts (Ankunft neben Abfahrt oder umgekehrt), wenn sie abweicht;
  * undefined, wenn die Spalte keine solche hat.
  */
@@ -113,7 +134,7 @@ export function gegenzeiten(s: RohSpalte, zellen: Zelle[]): (number | null)[] | 
 
 /**
  * Fahrten mit gleicher Linie, gleichem Start/Ziel und gleichen sichtbaren Zeiten werden eine Spalte; die Tage
- * werden vereinigt. Verglichen wird, was die Tabelle zeigt: Weicht nur eine Zeit ab, die in keiner Zeile steht
+ * werden vereinigt. Verglichen wird, was die Tabelle zeigt oder auf Wunsch zeigt (`randzeiten`): Weicht nur eine Zeit ab, die in keiner Zeile steht
  * (etwa die Ankunft an einem Halt, der nur die Abfahrt nennt), sähen zwei Spalten sonst gleich aus.
  */
 export function fasseZusammen(spalten: RohSpalte[], zeilen: SortierZeile[]): RohSpalte[] {
@@ -122,8 +143,10 @@ export function fasseZusammen(spalten: RohSpalte[], zeilen: SortierZeile[]): Roh
     const durch = (d: Durchbindung | null) => (d ? `${d.linie}\u0002${d.ort}\u0002${d.wechsel}` : '');
     let schluessel = `${s.linieSchluessel}\u0001${s.linie}\u0001${s.zugnummer ?? ''}\u0001${s.gattung ?? ''}${s.gattungSignet ? JSON.stringify(s.gattungSignet) : ''}\u0001${s.von ?? ''}\u0001${s.nach ?? ''}\u0001${durch(s.durchVon)}\u0001${durch(s.durchNach)}\u0001${s.hinweis ?? ''}`;
     const zellen = sichtbareZellen(s, zeilen);
+    // Auch die Randzeiten zählen: Die Tabelle zeigt sie auf Wunsch, dann müssen sie für alle Tage der Spalte gelten.
+    const rand = randzeiten(s, zeilen);
     s.zeiten.forEach((z, i) => {
-      schluessel += z ? `|${zellen[i] ?? ''},${z.hinweis ?? ''},${z.steig ?? ''}` : `|${zellen[i] ?? ''}`;
+      schluessel += z ? `|${zellen[i] ?? ''},${z.hinweis ?? ''},${z.steig ?? ''},${rand?.[i] ?? ''}` : `|${zellen[i] ?? ''}`;
     });
     const vorhanden = jeSchluessel.get(schluessel);
     if (!vorhanden) {

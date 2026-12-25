@@ -73,6 +73,9 @@ interface Props {
   /** Überholungen in der Tabelle zeigen; ohne `onUeberholungen` entfällt der Schalter (Bildfahrplan). */
   ueberholungen?: boolean;
   onUeberholungen?: (wert: boolean) => void;
+  /** Ankunft beim Einscheren, Abfahrt beim Ausscheren zeigen; ohne `onRandzeiten` entfällt der Schalter (keine solche Fahrt). */
+  randzeiten?: boolean;
+  onRandzeiten?: (wert: boolean) => void;
   /** Taktverkehr nicht zusammenfassen; ohne `onAlleFahrten` entfällt der Schalter (die Tabelle fasst nichts zusammen). */
   alleFahrten?: boolean;
   onAlleFahrten?: (wert: boolean) => void;
@@ -101,6 +104,8 @@ export function Tagesauswahl({
   onVergangen,
   ueberholungen = false,
   onUeberholungen,
+  randzeiten = false,
+  onRandzeiten,
   alleFahrten = false,
   onAlleFahrten,
   anschluesse = true,
@@ -401,6 +406,23 @@ export function Tagesauswahl({
                 <span className={stil.gruppenInfo}>
                   Wo eine Fahrt eine andere überholt, tauschen die beiden die
                   Spalten; dazwischen kreuzen sich ihre Bahnen
+                </span>
+              </span>
+            </label>
+          )}
+          {onRandzeiten && (
+            <label className={`${stil.gruppe} ${stil.schalter}`}>
+              <input
+                type="checkbox"
+                checked={randzeiten}
+                onChange={(e) => onRandzeiten(e.target.checked)}
+              />
+              <span>
+                <span className={stil.gruppenText}>Ankunft beim Einscheren, Abfahrt beim Ausscheren</span>
+                <span className={stil.gruppenInfo}>
+                  Kommt eine Fahrt von einer anderen Strecke, steht ihre
+                  Ankunft am ersten Halt dieser Tabelle; fährt sie auf einer
+                  anderen weiter, ihre Abfahrt am letzten
                 </span>
               </span>
             </label>

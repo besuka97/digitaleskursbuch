@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { ordneZu, teileRing, type HaltDerFahrt, type Platz } from './zuordnung.js';
-import { fasseZusammen, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
+import { fasseZusammen, randzeiten, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
 import { sortiereSpalten, type SortierZeile } from './spaltenSortierung.js';
 
 const P = (id: string): Platz => ({ treffer: (h) => h.bahnhofId === id });
@@ -80,6 +80,18 @@ test('An-/Ab-Zeilen am Tabellenrand: keine Ankunft ohne Abfahrt davor, keine Abf
   expect(sichtbareZellen(spalte([halt(0), halt(100), halt(100), null], null, 'Anderswo'), [...zeilen])).toEqual([60, 100, null, null]);
   // Mitten in der Fahrt stehen beide.
   expect(sichtbareZellen(spalte([halt(0), halt(100), halt(100), halt(500)], null, 'Anderswo'), [...zeilen])).toEqual([60, 100, 160, 500]);
+
+  // Auf Wunsch zeigt die Tabelle die weggelassene Zeit doch: Sie steht als Randzeit an ihrer Zeile – nur wenn die
+  // Fahrt wirklich von außerhalb kommt bzw. dorthin weiterfährt, nicht wenn sie hier beginnt oder endet.
+  const einscherer = spalte([null, halt(100), halt(100), halt(500)], 'Anderswo', null);
+  expect(randzeiten(einscherer, [...zeilen])).toEqual([null, 100, null, null]);
+  expect(randzeiten(spalte([halt(0), halt(100), halt(100), null], null, 'Anderswo'), [...zeilen])).toEqual([null, null, 160, null]);
+  expect(randzeiten(spalte([null, halt(100), halt(100), halt(500)], null, null), [...zeilen])).toBeUndefined();
+  // Am Halt mit nur einer Zeile ist kein Platz dafür.
+  expect(randzeiten(spalte([halt(0), halt(100), halt(100), halt(500)], 'Anderswo', 'Anderswo'), [...zeilen])).toBeUndefined();
+  // Zwei Fahrten, die sich nur in dieser Ankunft unterscheiden, bleiben getrennte Spalten: Die Zeit gälte sonst nicht an allen Tagen.
+  const frueher = spalte([null, { an: 40, ab: 160 }, { an: 40, ab: 160 }, halt(500)], 'Anderswo', null);
+  expect(fasseZusammen([einscherer, frueher], [...zeilen])).toHaveLength(2);
 });
 
 test('Ringlinie: eine Fahrt über das Ende der Runde hinaus wird an der Naht geteilt, der Halt dort steht in beiden Stücken', () => {

@@ -17,6 +17,7 @@ import { FehlerMelden } from '../komponenten/FehlerMelden';
 import { KuerzelLegende } from '../komponenten/KuerzelLegende';
 import { Tagesauswahl } from '../komponenten/Tagesauswahl';
 import { useSeitentitel } from '../seitentitel';
+import { mitRandzeiten } from '../randzeiten';
 import { bekannteWahl, filtereStartZiel, type StartZiel } from '../startZiel';
 import { serverQuelle, type Tabellenquelle } from '../tabellenquelle';
 import { formatDatum, heuteIso, jetztSekunden, tagKurz } from '../zeit';
@@ -160,6 +161,8 @@ function useSchalter(schluessel: string): [boolean, (wert: boolean) => void] {
 const useUeberholungen = () => useSchalter('kursbuch.ueberholungen');
 /** Auch dort jede Fahrt einzeln zeigen, wo die Vorlage Taktverkehr zusammenfasst. */
 const useAlleFahrten = () => useSchalter('kursbuch.alleFahrten');
+/** Ankunft beim Einscheren und Abfahrt beim Ausscheren zeigen (`mitRandzeiten`). */
+const useRandzeiten = () => useSchalter('kursbuch.randzeiten');
 /** Anschlussleisten ausblenden; gemerkt wird das Abschalten, damit sie ohne Zutun zu sehen sind. */
 const useOhneAnschluesse = () => useSchalter('kursbuch.ohneAnschluesse');
 
@@ -251,6 +254,7 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   const [ueberholungen, setUeberholungen] = useUeberholungen();
   const [alleFahrten, setAlleFahrten] = useAlleFahrten();
   const [ohneAnschluesse, setOhneAnschluesse] = useOhneAnschluesse();
+  const [randzeiten, setRandzeiten] = useRandzeiten();
   const [zeitStufe, setZeitStufe] = useBildStufe('kursbuch.bild.zeit');
   const [streckenStufe, setStreckenStufe] = useBildStufe('kursbuch.bild.strecke');
   // Gilt für alle Tabellen, bis der Tab geschlossen wird; steht deshalb nicht in der Adresse.
@@ -329,7 +333,9 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
   const fortlaufend = useLaufend(quelle, laufendStart, sprungNr, betrieb, feed, (datum) => setzeTage(formatLaufend(datum)));
   // Die gezeigte Tabelle kommt ohne Umweg aus der fortlaufenden Ansicht: Ein Zeichnen mit der Tabelle von vorher
   // setzte die Lage des Ausschnitts zurück. Bis der erste Tag da ist, bleibt die bisherige Tabelle stehen.
-  const tabelle = laufend ? (fortlaufend.tabelle ?? tabelleEinzeln) : tabelleEinzeln;
+  const geladen = laufend ? (fortlaufend.tabelle ?? tabelleEinzeln) : tabelleEinzeln;
+  const hatRandzeiten = geladen?.spalten.some((s) => s.zellenRand) === true;
+  const tabelle = useMemo(() => (geladen ? mitRandzeiten(geladen, randzeiten) : geladen), [geladen, randzeiten]);
   const fehler = laufend ? fortlaufend.fehler : fehlerEinzeln;
   const laedt = laufend ? fortlaufend.laedt || (!fortlaufend.tabelle && !fortlaufend.fehler) : laedtEinzeln;
   useEffect(() => {
@@ -636,6 +642,8 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
             onUeberholungen={bild ? undefined : setUeberholungen}
             alleFahrten={alleFahrten}
             onAlleFahrten={tabelle.takt && !bild ? setAlleFahrten : undefined}
+            randzeiten={randzeiten}
+            onRandzeiten={hatRandzeiten && !bild ? setRandzeiten : undefined}
             anschluesse={!ohneAnschluesse}
             onAnschluesse={tabelle.leisten?.length && !bild ? (an: boolean) => setOhneAnschluesse(!an) : undefined}
           >

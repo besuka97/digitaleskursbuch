@@ -113,6 +113,7 @@ function ordneUeberGrenze(spalten: LaufendeSpalte[], davor: { datum: string; ers
       folgetag: datum,
       zellen: s.zellen.map((z) => (typeof z === 'number' ? z + TAG : z)),
       ...(s.zellenGegenzeit ? { zellenGegenzeit: s.zellenGegenzeit.map((z) => (z === null ? null : z + TAG)) } : {}),
+      ...(s.zellenRand ? { zellenRand: s.zellenRand.map((z) => (z === null ? null : z + TAG)) } : {}),
       ...(s.leisten ? { leisten: s.leisten.map((a) => a && { ...a, zellen: a.zellen.map((z) => (typeof z === 'number' ? z + TAG : z)) }) } : {}),
     });
     block.splice(nr--, 1);
@@ -213,10 +214,16 @@ export function fuegeZusammen(tage: Tagestabelle[]): LaufendeTabelle {
   };
 }
 
-/** Zeilen (als Index), an denen eine Fahrt der Tabelle hält. */
-export function bedienteZeilen(tabelle: Tabelle): Set<number> {
+/**
+ * Zeilen (als Index), an denen eine Fahrt der Tabelle hält. Mit `rand` zählen auch Zeilen, in denen nur eine
+ * Randzeit stünde (`zellenRand`): Ob sie zu sehen sind, entscheidet erst die Tabellenseite.
+ */
+export function bedienteZeilen(tabelle: Tabelle, rand = true): Set<number> {
   const bedient = new Set<number>();
-  for (const s of tabelle.spalten) s.zellen.forEach((z, i) => (typeof z === 'number' || z === 'h') && bedient.add(i));
+  for (const s of tabelle.spalten) {
+    s.zellen.forEach((z, i) => (typeof z === 'number' || z === 'h') && bedient.add(i));
+    if (rand) s.zellenRand?.forEach((z, i) => z !== null && bedient.add(i));
+  }
   return bedient;
 }
 
@@ -241,6 +248,7 @@ export function nurZeilen<T extends Tabelle>(tabelle: T, behalten: Set<number>):
     ...(s.zellenHinweise ? { zellenHinweise: nur(s.zellenHinweise) } : {}),
     ...(s.zellenSteige ? { zellenSteige: nur(s.zellenSteige) } : {}),
     ...(s.zellenGegenzeit ? { zellenGegenzeit: nur(s.zellenGegenzeit) } : {}),
+    ...(s.zellenRand ? { zellenRand: nur(s.zellenRand) } : {}),
     ...(s.zellenFluegel ? { zellenFluegel: nur(s.zellenFluegel) } : {}),
     ...(s.leisten ? { leisten: leisten.length > 0 ? s.leisten.filter((_, i) => bleibt[i]) : undefined } : {}),
   }));

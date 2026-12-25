@@ -535,6 +535,12 @@ export interface TabellenSpalte {
   zellenGegenzeit?: (number | null)[];
   /**
    * Vermutete Flügelungen (`kursbuch.fluegel`): Die Fahrt läuft von `von` bis `bis` (Namen der Halte; gleich, wenn
+  /**
+   * Je Zeile eine Zeit, die die Tabelle üblicherweise weglässt: die Ankunft am ersten Halt (in dessen Ankunftszeile),
+   * wenn die Fahrt von außerhalb der Tabelle kommt, und die Abfahrt am letzten Halt (in dessen Abfahrtszeile), wenn
+   * sie außerhalb weiterfährt. Die Oberfläche setzt sie auf Wunsch in die leere Zelle; fehlt, wenn es keine gibt.
+   */
+  zellenRand?: (number | null)[];
    * sie sich nur an einem Halt trennen oder vereinen) gemeinsam mit einer anderen, `mit` ist deren Zugnummer.
    */
   fluegel?: { von: string; bis: string; mit: string | null }[];

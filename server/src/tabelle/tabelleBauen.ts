@@ -38,7 +38,7 @@ import { ordneZu, teileRing, type HaltDerFahrt, type Platz } from './zuordnung.j
 import { nurWoSchneller } from './schneller.js';
 import { markiereFluegel } from './fluegel.js';
 import { anschlussZellen, waehleAnschluss, type AnschlussKandidat } from './anschluss.js';
-import { aufKalendertag, fasseZusammen, gegenzeiten, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
+import { aufKalendertag, fasseZusammen, gegenzeiten, randzeiten, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
 
 /** Eine mitgeschickte Vorlage sähe mehr Fahrten an, als die offene Route erlaubt. */
 export class ZuVieleFahrten extends Error {
@@ -1192,7 +1192,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         const zellen = sichtbareZellen(s, g.sortierZeilen);
         return {
           linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: nummer(s.zugnummer), ...(s.gattung ? { gattung: s.gattung, ...(s.gattungSignet ? { gattungSignet: s.gattungSignet } : {}) } : {}), von: s.von, nach: s.nach, durchVon: s.durchVon, durchNach: s.durchNach,
-          fussnote: zeichen, zellen, zellenGegenzeit: gegenzeiten(s, zellen), ...mitNummern(fluegelAn(s, tage, g.zeilen)),
+          fussnote: zeichen, zellen, zellenGegenzeit: gegenzeiten(s, zellen), zellenRand: randzeiten(s, g.sortierZeilen), ...mitNummern(fluegelAn(s, tage, g.zeilen)),
           fahrten: (s.fahrten ?? []).filter((f) => tage.some((i) => f.tage[i])).map((f) => ({ id: f.id, tage: beschreibeRelativ(f.tage, tage, kontext) })),
           hinweis: s.hinweis ? zeichenFuer(s.hinweis) : null,
           zellenHinweise: s.zeiten.some((z) => z?.hinweis) ? s.zeiten.map((z) => (z?.hinweis ? zeichenFuer(z.hinweis) : null)) : undefined,
@@ -1204,9 +1204,10 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       });
 
       // Zeilen, an denen in dieser Ansicht keine Fahrt hält (z. B. Umleitungshalte), entfallen.
-      // Zeilen, an denen in dieser Ansicht keine Fahrt hält, fallen weg.
+      // Zeilen, an denen in dieser Ansicht keine Fahrt hält, fallen weg. Eine Zeile, die nur Randzeiten hätte
+      // (`zellenRand`), bleibt: Die Oberfläche zeigt sie, wenn die Randzeiten gewünscht sind, und lässt sie sonst weg.
       const bedient = g.zeilen.map(
-        (_, i) => alleZeilen || fertigeSpalten.length === 0 || fertigeSpalten.some((s) => typeof s.zellen[i] === 'number' || s.zellen[i] === 'h'),
+        (_, i) => alleZeilen || fertigeSpalten.length === 0 || fertigeSpalten.some((s) => typeof s.zellen[i] === 'number' || s.zellen[i] === 'h' || (s.zellenRand?.[i] ?? null) !== null),
       );
       const zeilen: TabellenZeile[] = [];
       const platzDerZeile: number[] = [];
@@ -1229,6 +1230,8 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         }
       }
       // Die Leisten stehen an den verbliebenen Zeilen ihrer Bezugsstation: der Zubringer vor der ersten, der Abbringer
+          s.zellenRand = s.zellenRand?.filter((_, i) => bedient[i]);
+          if (s.zellenRand && s.zellenRand.every((t) => t === null)) delete s.zellenRand;
       // nach der letzten. Ohne solche Zeile entfällt die Leiste, ebenso ohne einen einzigen Anschluss – außer wenn
       // alle Zeilen bleiben sollen: Fortlaufend haben alle Tage dieselben Leisten.
       const neueZeile = (i: number) => bedient.slice(0, i).filter(Boolean).length;
