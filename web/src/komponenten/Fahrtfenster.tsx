@@ -61,7 +61,7 @@ function Angaben({ fahrt }: { fahrt: FahrtDetail }) {
 }
 
 /**
- * Die Halte einer Fahrt als Zeilen: Halt, Ankunft, Abfahrt, Aufenthalt, Steig. Die Ankunft steht nur, wo sie etwas
+ * Die Halte einer Fahrt als Zeilen: Halt, Ankunft, Abfahrt, Steig. Die Ankunft steht nur, wo sie etwas
  * sagt: bei Aufenthalt und am Ziel. `kopf` setzt eine durchgebundene Fahrt mit einer Zwischenüberschrift ab.
  */
 function Halte({ halte, inTabelle, tafel, mitSteig, kopf, leise }: { halte: FahrtHalt[]; inTabelle: Set<string>; tafel: Tafelziel; mitSteig: boolean; kopf?: React.ReactNode; leise?: boolean }) {
@@ -69,7 +69,7 @@ function Halte({ halte, inTabelle, tafel, mitSteig, kopf, leise }: { halte: Fahr
     <tbody className={leise ? stil.glied : undefined}>
       {kopf && (
         <tr className={stil.gliedKopf}>
-          <th colSpan={mitSteig ? 5 : 4} scope="rowgroup">
+          <th colSpan={mitSteig ? 4 : 3} scope="rowgroup">
             {kopf}
           </th>
         </tr>
@@ -91,7 +91,6 @@ function Halte({ halte, inTabelle, tafel, mitSteig, kopf, leise }: { halte: Fahr
             </th>
             <td>{letzter && hi > 0 ? zeit(h.an ?? h.ab) : halt > 0 ? zeit(h.an) : ''}</td>
             <td>{letzter && hi > 0 ? '' : zeit(h.ab ?? h.an)}</td>
-            <td className={stil.neben}>{halt >= 60 ? `${Math.round(halt / 60)} Min.` : ''}</td>
             {mitSteig && <td className={stil.neben}>{h.steig ?? ''}</td>}
           </tr>
         );
@@ -184,7 +183,6 @@ export function Fahrtfenster({ spalte, inTabelle, onZu, tafelDatum }: Props) {
                         <th scope="col">Halt</th>
                         <th scope="col">an</th>
                         <th scope="col">ab</th>
-                        <th scope="col">Aufenthalt</th>
                         {mitSteig && <th scope="col">Steig</th>}
                       </tr>
                     </thead>
