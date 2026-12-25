@@ -70,6 +70,7 @@ nur Kopf und Farbe; einsortiert wird dort nichts.
 | Taktverkehr zusammenfassen | Wiederholen sich Fahrten mit gleichem Laufweg in gleichem Abstand, stehen nur die erste und die letzte in der Tabelle, dazwischen „alle 10 Min.“. Ein Klick darauf zeigt alle Fahrten. Fahrgäste können das unter „Erweitert“ abschalten. |
 | Flügelungen vermuten | Zwei Fahrten derselben Linie, die an gemeinsamen Halten dieselben Zeiten haben oder von denen eine an einem Halt der anderen zur selben Minute beginnt oder endet, sind als Flügelzug markiert. Jede behält ihre Spalte. |
 | Zugnummern | „zeigen“ / „nicht zeigen“ für die Zeile der Zugnummern im Tabellenkopf. „nach Verkehrsmittel“ zeigt sie nur bei der Eisenbahn. |
+| Führende Nullen der Zugnummern weglassen | Angehakt (Vorgabe) steht „510“ statt „000510“. Ohne Haken stehen die Nummern wie im Feed. |
 | Gattungen | „zeigen“ / „nicht zeigen“ für die Zeile der Zuggattungen (ICE, IC, RE …) im Tabellenkopf. „nach Verkehrsmittel“ zeigt sie nur in Tabellen mit Fernverkehr. Welche Fahrt welche Gattung trägt, bestimmen die Regeln der Verwaltung (`gattungen.json`). |
 
 ## Linien

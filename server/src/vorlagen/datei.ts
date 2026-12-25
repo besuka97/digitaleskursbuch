@@ -129,6 +129,7 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
     takt: wahr('takt'),
     zugnummern: wahr('zugnummern'),
     gattungen: wahr('gattungen'),
+    zugnummernMitNullen: wahr('zugnummernMitNullen'),
     fluegel: wahr('fluegel'),
     anschluesse: anschluesse(),
   };

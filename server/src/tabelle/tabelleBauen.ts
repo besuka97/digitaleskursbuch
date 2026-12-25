@@ -1173,6 +1173,9 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
 
       const fussnoten: Fussnote[] = [];
       const zeichenVonText = new Map<string, string>();
+      // Führende Nullen der Zugnummern stehen nur auf Wunsch der Vorlage, auch beim Partner eines Flügelzugs.
+      const nummer = (n: string | null): string | null => (e.zugnummernMitNullen ? n : (n?.replace(/^0+(?=.)/, '') ?? null));
+      const mitNummern = (f: ReturnType<typeof fluegelAn>): ReturnType<typeof fluegelAn> => (f.fluegel ? { ...f, fluegel: f.fluegel.map((x) => ({ ...x, mit: nummer(x.mit) })) } : f);
       const fertigeSpalten: TabellenSpalte[] = spalten.map((s, si) => {
         const text = beschreibeRelativ(s.tage, tage, kontext);
         let zeichen: string | null = null;
@@ -1186,8 +1189,8 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         }
         const zellen = sichtbareZellen(s, g.sortierZeilen);
         return {
-          linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: s.zugnummer, ...(s.gattung ? { gattung: s.gattung, ...(s.gattungSignet ? { gattungSignet: s.gattungSignet } : {}) } : {}), von: s.von, nach: s.nach, durchVon: s.durchVon, durchNach: s.durchNach,
-          fussnote: zeichen, zellen, zellenGegenzeit: gegenzeiten(s, zellen), ...fluegelAn(s, tage, g.zeilen),
+          linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: nummer(s.zugnummer), ...(s.gattung ? { gattung: s.gattung, ...(s.gattungSignet ? { gattungSignet: s.gattungSignet } : {}) } : {}), von: s.von, nach: s.nach, durchVon: s.durchVon, durchNach: s.durchNach,
+          fussnote: zeichen, zellen, zellenGegenzeit: gegenzeiten(s, zellen), ...mitNummern(fluegelAn(s, tage, g.zeilen)),
           fahrten: (s.fahrten ?? []).filter((f) => tage.some((i) => f.tage[i])).map((f) => ({ id: f.id, tage: beschreibeRelativ(f.tage, tage, kontext) })),
           hinweis: s.hinweis ? zeichenFuer(s.hinweis) : null,
           zellenHinweise: s.zeiten.some((z) => z?.hinweis) ? s.zeiten.map((z) => (z?.hinweis ? zeichenFuer(z.hinweis) : null)) : undefined,

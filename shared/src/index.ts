@@ -173,6 +173,8 @@ export interface KursbuchZusatz {
   takt?: boolean;
   /** Zeile „Zugnummer“ zeigen. Ohne Angabe nur bei der Eisenbahn (`zugnummernUeblich`). */
   zugnummern?: boolean;
+  /** Zugnummern mit den führenden Nullen des Feeds zeigen („000510“); ohne Angabe entfallen sie („510“). */
+  zugnummernMitNullen?: boolean;
   /** Zeile „Gattung“ zeigen (ICE, IC, RE …, nach den Gattungsregeln der Verwaltung). Ohne Angabe nur in Tabellen mit Fernverkehr. */
   gattungen?: boolean;
   /**

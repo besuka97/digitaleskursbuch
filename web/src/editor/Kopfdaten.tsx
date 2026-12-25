@@ -5,7 +5,7 @@ import type { AblageEintrag } from './ablage';
 import { Auswahl, type Option } from './Auswahl';
 import { sucheLinien } from './editorApi';
 import type { EditorKontext } from './kontext';
-import { kopf, setzeFluegel, setzeGanzeRoute, setzeRing, setzeTakt, setzeZugnummern, setzeGattungen, setzeGegenrichtung, setzeKopf, setzeZuordnung } from './modell';
+import { kopf, setzeFluegel, setzeGanzeRoute, setzeRing, setzeTakt, setzeZugnummern, setzeGattungen, setzeOhneNullen, setzeGegenrichtung, setzeKopf, setzeZuordnung } from './modell';
 import stil from './Editor.module.css';
 
 const ARTEN: { art: VorlagenArt; name: string }[] = [
@@ -210,6 +210,10 @@ export function Kopfdaten({ k, onGegenrichtungErzeugen, darfErzeugen }: { k: Edi
           <option value="an">zeigen</option>
           <option value="aus">nicht zeigen</option>
         </select>
+      </label>
+      <label className={stil.haken}>
+        <input type="checkbox" checked={d.ohneNullen} onChange={(e) => k.aendere(setzeOhneNullen(k.vorlage, e.target.checked))} />
+        Führende Nullen der Zugnummern weglassen: „510“ statt „000510“
       </label>
       <label className={stil.feld} title="Die Gattung je Fahrt (ICE, IC, RE …) bestimmen die Gattungsregeln der Verwaltung.">
         <span>Gattungen</span>

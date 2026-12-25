@@ -161,6 +161,8 @@ export interface Kopf {
   zugnummern: boolean | null;
   /** null = nur in Tabellen mit Fernverkehr. */
   gattungen: boolean | null;
+  /** Führende Nullen der Zugnummern weglassen (Vorgabe). */
+  ohneNullen: boolean;
 }
 
 export function kopf(v: Roh): Kopf {
@@ -181,6 +183,7 @@ export function kopf(v: Roh): Kopf {
     fluegel: k.fluegel === true,
     zugnummern: typeof k.zugnummern === 'boolean' ? k.zugnummern : null,
     gattungen: typeof k.gattungen === 'boolean' ? k.gattungen : null,
+    ohneNullen: k.zugnummernMitNullen !== true,
   };
 }
 
@@ -755,6 +758,14 @@ export function setzeGattungen(v: Roh, an: boolean | null): Roh {
   const k: Record<string, unknown> = { ...kursbuch(v) };
   if (an === null) delete k.gattungen;
   else k.gattungen = an;
+  return { ...v, kursbuch: k };
+}
+
+/** Führende Nullen der Zugnummern, siehe `KursbuchZusatz.zugnummernMitNullen`. */
+export function setzeOhneNullen(v: Roh, ohne: boolean): Roh {
+  const k: Record<string, unknown> = { ...kursbuch(v) };
+  if (ohne) delete k.zugnummernMitNullen;
+  else k.zugnummernMitNullen = true;
   return { ...v, kursbuch: k };
 }
 

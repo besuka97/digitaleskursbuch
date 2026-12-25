@@ -266,7 +266,7 @@ test('Zugnummer und Durchbindung über block_id: Weiterfahrt als andere Linie ja
     anpassen: (o) => {
       const trips = join(o, 'trips.txt');
       const zeilen = readFileSync(trips, 'utf8').trim().split('\n');
-      const zusatz: Record<string, string> = { t0800: '4711,u1', t0830: '77,u2', r0900: '77,u2', t0810: '500,' };
+      const zusatz: Record<string, string> = { t0800: '4711,u1', t0830: '0077,u2', r0900: '0077,u2', t0810: '500,' };
       writeFileSync(
         trips,
         [
@@ -305,6 +305,7 @@ test('Zugnummer und Durchbindung über block_id: Weiterfahrt als andere Linie ja
     });
   writeFileSync(join(ordner, 'ganz.json'), vorlage(true));
   writeFileSync(join(ordner, 'teil.json'), vorlage(false));
+  writeFileSync(join(ordner, 'nullen.json'), JSON.stringify({ ...JSON.parse(vorlage(false)), kursbuch: { zugnummernMitNullen: true } }));
   writeFileSync(join(ordner, 'beide-1-9.json'), vorlage(true, ['r1', 'r9']));
   writeFileSync(join(ordner, 'beide-9-1.json'), vorlage(true, ['r9', 'r1']));
   const verzeichnis = oeffneVerzeichnis(ordner, db, () => {});
@@ -331,6 +332,8 @@ test('Zugnummer und Durchbindung über block_id: Weiterfahrt als andere Linie ja
   expect(d.fahrt('t0810')!.gueltigkeit).toEqual({ text: 'Mo-Do[vS+S]', von: '2026-12-21', bis: '2026-12-30', anzahl: 6 });
   // t0830 und die Rückfahrt r0900 teilen Umlauf und Zugnummer (Wagennummer im Feed), aber das Fahrzeug wendet nur
   expect(um(8 * 3600 + 30 * 60)).toMatchObject({ zugnummer: '77', durchNach: null });
+  // Im Feed heißt sie „0077“: Die führenden Nullen stehen nur, wenn die Vorlage es wünscht.
+  expect((d.tabelle('nullen', { art: 'mo-fr' }) as Tabelle).spalten.find((s) => s.zellen[0] === 8 * 3600 + 30 * 60)!.zugnummer).toBe('0077');
   // „Ganze Route einschließen“: Die Weiterfahrt als Linie 9 füllt die Zeile Xantener Weg derselben Spalte
   const ganz = (d.tabelle('ganz', { art: 'mo-fr' }) as Tabelle).spalten.find((s) => s.zellen[0] === 8 * 3600)!;
   expect(ganz.zellen).toEqual([8 * 3600, 8 * 3600 + 600, 8 * 3600 + 25 * 60, 8 * 3600 + 40 * 60]); // Endstation: Abfahrt der Weiterfahrt

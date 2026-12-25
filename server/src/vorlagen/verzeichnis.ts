@@ -67,6 +67,8 @@ export interface VorlagenEintrag {
   zugnummern: boolean;
   /** Zeile „Gattung“ zeigen: nach der Vorlage; null überlässt es der Tabelle (nur mit Fernverkehr). */
   gattungen: boolean | null;
+  /** Zugnummern samt führender Nullen zeigen. */
+  zugnummernMitNullen: boolean;
 }
 
 export interface GesamtFilter {
@@ -510,6 +512,7 @@ export function oeffneVerzeichnis(
       takt: k.takt === true,
       zugnummern: k.zugnummern ?? zugnummernUeblich(verkehrsmittel),
       gattungen: k.gattungen ?? null,
+      zugnummernMitNullen: k.zugnummernMitNullen === true,
       suchtext: [t.identifier, t.title, unternehmen, ...halte].join(' ').toLowerCase(),
       routen: k.routeIds ?? [],
     };
