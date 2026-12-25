@@ -1129,16 +1129,25 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           const zeit = z ? (nach ? (z.an ?? z.ab) : (z.ab ?? z.an)) : null;
           // Wer hier nicht aussteigen darf, hat keinen Abbringer; wer nicht einsteigen darf, keinen Zubringer.
           if (!z || zeit === null || ((z.verbot ?? 0) & (nach ? 2 : 1)) !== 0) return null;
-          // Eine Fahrt, die hier endet, fährt nicht ab: kein Zubringer. Eine, die hier beginnt, kommt nicht an: kein
-          // Abbringer. Fährt sie außerhalb der Tabelle oder als andere Linie weiter bzw. kommt von dort, gilt das nicht.
-          const anderswo = s.zeiten.some((x, i) => x !== null && (nach ? i < l.ersteZeile : i > l.letzteZeile));
-          if (!anderswo && (nach ? s.von === null && s.durchVon === null : s.nach === null && s.durchNach === null)) return null;
+          // Es zählt, was die Tabelle zeigt: Einen Abbringer hat nur, wer in ihr an der Bezugsstation ankommt, also davor
+          // schon hält; einen Zubringer nur, wer in ihr von dort weiterfährt. Eine Fahrt, die hier erst in die Tabelle
+          // kommt oder sie hier verlässt, hat keinen – auch wenn sie außerhalb davon weiterläuft.
+          if (!s.zeiten.some((x, i) => x !== null && (nach ? i < l.ersteZeile : i > l.letzteZeile))) return null;
           const eigeneTage = tage.filter((i) => s.tage[i]);
           const wahl = waehleAnschluss(l.kandidaten, { richtung: l.richtung, zeit, tage: eigeneTage, uebergang: l.uebergang, ohne: new Set((s.fahrten ?? []).flatMap((f) => [f.id, ...(f.kette ?? [])])) });
           if (!wahl) return null;
           const fahrt = wahl.kandidat.fahrten.find((f) => f.tage[eigeneTage[0] + wahl.versatz]) ?? wahl.kandidat.fahrten[0];
-          return fahrt ? { kandidat: wahl.kandidat, fahrt: fahrt.id, zellen: anschlussZellen(wahl.kandidat, wahl.versatz), selbst: wahl.selbst } : null;
+          return fahrt
+            ? { kandidat: wahl.kandidat, fahrt: fahrt.id, zellen: anschlussZellen(wahl.kandidat, wahl.versatz), selbst: wahl.selbst, versatz: wahl.versatz, warten: Math.abs(wahl.kandidat.zeit + wahl.versatz * 86_400 - zeit), eigeneTage }
+            : null;
         }),
+      ).map((jeSpalte) =>
+        // Erreichen mehrere Fahrten denselben Anschluss, steht er nur bei der mit dem kürzesten Umstieg: Wer früher
+        // ankommt (bzw. später abfährt), wartet auf ihn nur länger. Das gilt, wenn die bessere Fahrt an allen Tagen
+        // der anderen fährt; die eigene Weiterfahrt einer Spalte ist kein Umstieg und bleibt außen vor.
+        jeSpalte.map((a, si) =>
+          a && !a.selbst && jeSpalte.some((b, sj) => b && !b.selbst && b.kandidat === a.kandidat && b.versatz === a.versatz && b.warten < a.warten && a.eigeneTage.every((i) => spalten[sj].tage[i])) ? null : a,
+        ),
       );
       for (const k of anschluesse.flat()) {
         if (!k || linieVonSchluessel.has(k.kandidat.linieSchluessel)) continue;

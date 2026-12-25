@@ -90,11 +90,13 @@ test('Zubringer steht vor der Ankunftszeile, Abbringer nach der Abfahrtszeile de
   expect(ab).toMatchObject({ fahrt: 's1', zellen: [uhr(8, 14), uhr(8, 24), uhr(8, 34)] });
   expect(t.linien[ab!.linieNr]).toMatchObject({ name: 'S9', nurAnschluss: true });
   expect(t.linien.filter((l) => !l.nurAnschluss).map((l) => l.name)).toEqual(['1']);
-  // 8:10 ab A ist 8:18 in C: Die S9 um 8:14 ist weg, es bleibt die um 8:44
-  expect(spalte(t, uhr(8, 10)).leisten![1]).toMatchObject({ fahrt: 's2' });
-  // 8:20 ab A endet in C um 8:30: kein Zubringer zu einer Abfahrt, die es nicht gibt … doch ein Abbringer
+  // 8:10 ab A ist 8:18 in C, 8:20 ab A 8:30: Die S9 um 8:14 ist weg, es bliebe die um 8:44. Die erreicht aber auch
+  // die Fahrt um 8:30 mit kürzerem Umstieg, also steht sie nur dort.
+  expect(spalte(t, uhr(8, 10)).leisten![1]).toBeNull();
+  expect(spalte(t, uhr(8, 20)).leisten![1]).toBeNull();
+  expect(spalte(t, uhr(8, 30)).leisten![1]).toMatchObject({ fahrt: 's2' });
+  // 8:20 ab A endet in C: kein Zubringer zu einer Abfahrt, die die Tabelle nicht zeigt.
   expect(spalte(t, uhr(8, 20)).leisten![0]).toBeNull();
-  expect(spalte(t, uhr(8, 20)).leisten![1]).toMatchObject({ fahrt: 's2' });
 });
 
 test('Anschluss an anderer Station rechnet mit deren Zeiten und zeigt sie als erste Zeile; ohne Halt an der Bezugsstation gibt es keinen', () => {
