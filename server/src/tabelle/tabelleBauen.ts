@@ -1129,11 +1129,15 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           const zeit = z ? (nach ? (z.an ?? z.ab) : (z.ab ?? z.an)) : null;
           // Wer hier nicht aussteigen darf, hat keinen Abbringer; wer nicht einsteigen darf, keinen Zubringer.
           if (!z || zeit === null || ((z.verbot ?? 0) & (nach ? 2 : 1)) !== 0) return null;
+          // Eine Fahrt, die hier endet, fährt nicht ab: kein Zubringer. Eine, die hier beginnt, kommt nicht an: kein
+          // Abbringer. Fährt sie außerhalb der Tabelle oder als andere Linie weiter bzw. kommt von dort, gilt das nicht.
+          const anderswo = s.zeiten.some((x, i) => x !== null && (nach ? i < l.ersteZeile : i > l.letzteZeile));
+          if (!anderswo && (nach ? s.von === null && s.durchVon === null : s.nach === null && s.durchNach === null)) return null;
           const eigeneTage = tage.filter((i) => s.tage[i]);
           const wahl = waehleAnschluss(l.kandidaten, { richtung: l.richtung, zeit, tage: eigeneTage, uebergang: l.uebergang, ohne: new Set((s.fahrten ?? []).flatMap((f) => [f.id, ...(f.kette ?? [])])) });
           if (!wahl) return null;
           const fahrt = wahl.kandidat.fahrten.find((f) => f.tage[eigeneTage[0] + wahl.versatz]) ?? wahl.kandidat.fahrten[0];
-          return fahrt ? { kandidat: wahl.kandidat, fahrt: fahrt.id, zellen: anschlussZellen(wahl.kandidat, wahl.versatz) } : null;
+          return fahrt ? { kandidat: wahl.kandidat, fahrt: fahrt.id, zellen: anschlussZellen(wahl.kandidat, wahl.versatz), selbst: wahl.selbst } : null;
         }),
       );
       for (const k of anschluesse.flat()) {
@@ -1198,7 +1202,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           zellenHinweise: s.zeiten.some((z) => z?.hinweis) ? s.zeiten.map((z) => (z?.hinweis ? zeichenFuer(z.hinweis) : null)) : undefined,
           zellenSteige: s.zeiten.some((z) => z?.steig) ? s.zeiten.map((z) => z?.steig ?? null) : undefined,
           ...(anschluesse.length > 0
-            ? { leisten: anschluesse.map((jeSpalte) => (jeSpalte[si] ? { linieNr: linieNr.get(jeSpalte[si].kandidat.linieSchluessel)!, fahrt: jeSpalte[si].fahrt, zellen: jeSpalte[si].zellen } : null)) }
+            ? { leisten: anschluesse.map((jeSpalte) => (jeSpalte[si] ? { linieNr: linieNr.get(jeSpalte[si].kandidat.linieSchluessel)!, fahrt: jeSpalte[si].fahrt, zellen: jeSpalte[si].zellen, ...(jeSpalte[si].selbst ? { selbst: true as const } : {}) } : null)) }
             : {}),
         };
       });
@@ -1226,12 +1230,12 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           s.zellenHinweise = s.zellenHinweise?.filter((_, i) => bedient[i]);
           s.zellenSteige = s.zellenSteige?.filter((_, i) => bedient[i]);
           s.zellenGegenzeit = s.zellenGegenzeit?.filter((_, i) => bedient[i]);
+          s.zellenRand = s.zellenRand?.filter((_, i) => bedient[i]);
+          if (s.zellenRand && s.zellenRand.every((t) => t === null)) delete s.zellenRand;
           s.zellenFluegel = s.zellenFluegel?.filter((_, i) => bedient[i]);
         }
       }
       // Die Leisten stehen an den verbliebenen Zeilen ihrer Bezugsstation: der Zubringer vor der ersten, der Abbringer
-          s.zellenRand = s.zellenRand?.filter((_, i) => bedient[i]);
-          if (s.zellenRand && s.zellenRand.every((t) => t === null)) delete s.zellenRand;
       // nach der letzten. Ohne solche Zeile entfällt die Leiste, ebenso ohne einen einzigen Anschluss – außer wenn
       // alle Zeilen bleiben sollen: Fortlaufend haben alle Tage dieselben Leisten.
       const neueZeile = (i: number) => bedient.slice(0, i).filter(Boolean).length;

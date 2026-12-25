@@ -25,7 +25,10 @@ export interface AnschlussFrage {
   tage: number[];
   /** Mindestübergang in Sekunden. */
   uebergang: number;
-  /** Fahrten der Spalte selbst: Sie sind nicht ihr eigener Anschluss. */
+  /**
+   * Fahrten der Spalte selbst, samt denen desselben Umlaufs davor und danach (Durchbindung): Fährt eine davon die
+   * Leiste ab, ist die Spalte selbst ihr Anschluss – ohne Umstieg, also ohne Mindestübergang.
+   */
   ohne: Set<string>;
 }
 
@@ -33,20 +36,22 @@ export interface AnschlussFrage {
  * Wählt den Anschluss einer Spalte: den frühesten Abbringer ab Ankunft plus Übergang bzw. den spätesten Zubringer
  * bis Abfahrt minus Übergang, höchstens `ANSCHLUSS_FENSTER` Minuten entfernt. Der Kandidat muss an allen Tagen
  * der Spalte fahren, damit gilt, was in der Leiste steht. `versatz`: Er fährt am Tag danach (+1) oder davor (−1),
- * von den Tagen der Spalte aus gezählt.
+ * von den Tagen der Spalte aus gezählt. Fährt die Spalte selbst die Leiste ab (dieselbe Fahrt oder ihre Durchbindung),
+ * geht sie jedem Umstieg vor: `selbst`.
  */
-export function waehleAnschluss(kandidaten: AnschlussKandidat[], f: AnschlussFrage): { kandidat: AnschlussKandidat; versatz: -1 | 0 | 1 } | null {
+export function waehleAnschluss(kandidaten: AnschlussKandidat[], f: AnschlussFrage): { kandidat: AnschlussKandidat; versatz: -1 | 0 | 1; selbst: boolean } | null {
   if (f.tage.length === 0) return null;
-  let bester: { kandidat: AnschlussKandidat; versatz: -1 | 0 | 1 } | null = null;
+  let bester: { kandidat: AnschlussKandidat; versatz: -1 | 0 | 1; selbst: boolean } | null = null;
   let besterAbstand = Infinity;
   for (const k of kandidaten) {
     for (const versatz of [-1, 0, 1] as const) {
       const abstand = k.zeit + versatz * TAG - f.zeit;
       const warten = f.richtung === 'nach' ? abstand : -abstand;
-      if (warten < f.uebergang || warten > FENSTER || warten >= besterAbstand) continue;
+      if (warten < 0 || warten > FENSTER) continue;
       if (!f.tage.every((t) => k.tage[t + versatz] === 1)) continue;
-      if (k.fahrten.some((x) => f.ohne.has(x.id) && f.tage.some((t) => x.tage[t + versatz] === 1))) continue;
-      bester = { kandidat: k, versatz };
+      const selbst = k.fahrten.some((x) => f.ohne.has(x.id) && f.tage.some((t) => x.tage[t + versatz] === 1));
+      if (selbst ? bester?.selbst && warten >= besterAbstand : bester?.selbst || warten < f.uebergang || warten >= besterAbstand) continue;
+      bester = { kandidat: k, versatz, selbst };
       besterAbstand = warten;
     }
   }

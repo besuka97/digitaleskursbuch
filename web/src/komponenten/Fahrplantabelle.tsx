@@ -295,8 +295,17 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
   /** Zeilen der Leisten, die zwischen den Zeilen `von` und `bis` der Tabelle liegen (nicht über `von`, nicht unter `bis`). */
   const leistenZwischen = (von: number, bis: number) =>
     leisten.reduce((n, l, li) => n + ((l.richtung === 'von' ? l.zeile > von && l.zeile <= bis : l.zeile >= von && l.zeile < bis) ? leistenHoehe(li) : 0), 0);
+  // Um jeden Anschlussblock steht eine Trennlinie, auch zwischen zwei Blöcken – aber nie doppelt: Folgt ein weiterer
+  // Block oder trägt die Zeile davor schon eine Trennlinie, zieht nur einer von beiden den Strich.
   const leistenReihen = (li: number) => {
     const l = leisten[li]!;
+    const bei = leistenBei(l.zeile, l.richtung);
+    const erster = bei[0] === li;
+    const letzter = bei[bei.length - 1] === li;
+    const linieDavor = erster && (l.richtung === 'von' ? l.zeile > 0 && tabelle.zeilen[l.zeile - 1]!.trennlinie && leistenBei(l.zeile - 1, 'nach').length === 0 : tabelle.zeilen[l.zeile]!.trennlinie);
+    const blockDanach = !letzter || (l.richtung === 'nach' && leistenBei(l.zeile + 1, 'von').length > 0);
+    const oben = linieDavor ? '' : ` ${stil.anschlussOben}`;
+    const unten = blockDanach ? '' : ` ${stil.anschlussUnten}`;
     // Über der ersten Zeile der Tabelle beginnt die Zelle „kein Verkehr“ noch nicht.
     const vorDerTabelle = l.richtung === 'von' && l.zeile === 0;
     const zellen = (inhalt: (si: number, a: NonNullable<NonNullable<TabellenSpalte['leisten']>[number]>) => React.ReactNode, klasse: string) =>
@@ -309,14 +318,14 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
         const linien = istLaufend ? grenzen(l.zeile, si).replace(` ${stil.tagesgrenze}`, '') : linieVor(si);
         const a = s.leisten?.[li] ?? null;
         return (
-          <td key={sk(si)} className={`${klasse}${linien}`}>
+          <td key={sk(si)} className={`${klasse}${linien}${a?.selbst ? ` ${stil.anschlussSelbst}` : ''}`}>
             {a && inhalt(si, a)}
           </td>
         );
       });
     return (
       <React.Fragment key={`leiste${li}`}>
-        <tr className={`${stil.anschluss} ${stil.anschlussLinie}`}>
+        <tr className={`${stil.anschluss} ${stil.anschlussLinie}${oben}`}>
           <th scope="row" className={stil.halt}>
             {l.richtung === 'von' ? 'Anschluss von' : 'Anschluss nach'}
           </th>
@@ -332,7 +341,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
           }, stil.linie)}
         </tr>
         {l.zeilen.map((z, zi) => (
-          <tr key={zi} className={stil.anschluss}>
+          <tr key={zi} className={`${stil.anschluss}${zi === l.zeilen.length - 1 ? unten : ''}`}>
             <th scope="row" className={stil.halt}>
               <span className={stil.haltName}>
                 {z.bahnhoefe?.length ? (

@@ -93,6 +93,7 @@ test('Zubringer steht vor der Ankunftszeile, Abbringer nach der Abfahrtszeile de
   // 8:10 ab A ist 8:18 in C: Die S9 um 8:14 ist weg, es bleibt die um 8:44
   expect(spalte(t, uhr(8, 10)).leisten![1]).toMatchObject({ fahrt: 's2' });
   // 8:20 ab A endet in C um 8:30: kein Zubringer zu einer Abfahrt, die es nicht gibt … doch ein Abbringer
+  expect(spalte(t, uhr(8, 20)).leisten![0]).toBeNull();
   expect(spalte(t, uhr(8, 20)).leisten![1]).toMatchObject({ fahrt: 's2' });
 });
 
@@ -119,10 +120,12 @@ test('an einem Tag ohne Anschluss entfällt die Leiste; fortlaufend (alle Zeilen
   for (const s of t.spalten) expect(s.leisten).toEqual([null, null]);
 });
 
-test('die Weiterfahrt desselben Fahrzeugs (Durchbindung) ist kein Anschluss der eigenen Spalte', () => {
+test('die Weiterfahrt desselben Fahrzeugs (Durchbindung) steht als eigene Fahrt in der Leiste, nicht als Umstieg', () => {
   const t = tabelle('kette', DIENSTAG, true);
   // K kommt 9:10 in C an und fährt 9:15 als S9 weiter; eine andere S9 gibt es danach nicht.
-  expect(spalte(t, uhr(9, 0)).leisten![0]).toBeNull();
+  expect(spalte(t, uhr(9, 0)).leisten![0]).toMatchObject({ selbst: true, zellen: [uhr(9, 15), uhr(9, 25), null] });
+  // Ein gewöhnlicher Umstieg trägt das Kennzeichen nicht.
+  expect(spalte(tabelle('beide'), uhr(8, 0)).leisten![1]).not.toHaveProperty('selbst');
 });
 
 test('der Linienfilter einer Leiste wählt nach Kategorie: Die S9 (im Feed schlicht „Eisenbahn“) ist S-Bahn, nicht Regionalverkehr', () => {

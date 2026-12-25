@@ -41,7 +41,12 @@ test('über Mitternacht: der Anschluss des Folgetags und der im Feed über 24 Uh
   expect(waehleAnschluss([kandidat(uhr(23, 50), [0])], frage('von', uhr(0, 5), [1]))?.versatz).toBe(-1);
 });
 
-test('die Fahrt der Spalte ist nicht ihr eigener Anschluss', () => {
-  const k = [kandidat(uhr(8, 5), [0], 't1'), kandidat(uhr(8, 20))];
-  expect(waehleAnschluss(k, { ...frage('nach', uhr(8, 0)), ohne: new Set(['t1']) })?.kandidat.zeit).toBe(uhr(8, 20));
+test('fährt die Spalte selbst weiter, ist sie ihr eigener Anschluss: ohne Mindestübergang und vor jedem Umstieg, auch einem früheren', () => {
+  const k = [kandidat(uhr(8, 4)), kandidat(uhr(8, 6), [0], 't1'), kandidat(uhr(8, 20))];
+  const eigene = { ...frage('nach', uhr(8, 5)), ohne: new Set(['t1']) };
+  expect(waehleAnschluss(k, eigene)).toMatchObject({ kandidat: { zeit: uhr(8, 6) }, selbst: true });
+  // Ohne die eigene Weiterfahrt bleibt der Umstieg mit Übergangszeit.
+  expect(waehleAnschluss(k, frage('nach', uhr(8, 5)))).toMatchObject({ kandidat: { zeit: uhr(8, 20) }, selbst: false });
+  // An einem Tag, an dem die eigene Weiterfahrt nicht fährt, zählt sie nicht.
+  expect(waehleAnschluss(k, { ...eigene, tage: [1] })).toMatchObject({ kandidat: { zeit: uhr(8, 20) }, selbst: false });
 });

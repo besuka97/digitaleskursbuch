@@ -502,6 +502,8 @@ export interface SpaltenAnschluss {
   fahrt: string;
   /** Je Zeile der Leiste die Zeit in der Zählung der Spalte. */
   zellen: Zelle[];
+  /** Die Spalte fährt die Leiste selbst ab (dieselbe Fahrt oder ihre Durchbindung): kein Umstieg, in der Tabelle wie eigene Halte gesetzt. */
+  selbst?: true;
 }
 
 export interface TabellenSpalte {
@@ -534,13 +536,13 @@ export interface TabellenSpalte {
    */
   zellenGegenzeit?: (number | null)[];
   /**
-   * Vermutete Flügelungen (`kursbuch.fluegel`): Die Fahrt läuft von `von` bis `bis` (Namen der Halte; gleich, wenn
-  /**
    * Je Zeile eine Zeit, die die Tabelle üblicherweise weglässt: die Ankunft am ersten Halt (in dessen Ankunftszeile),
    * wenn die Fahrt von außerhalb der Tabelle kommt, und die Abfahrt am letzten Halt (in dessen Abfahrtszeile), wenn
    * sie außerhalb weiterfährt. Die Oberfläche setzt sie auf Wunsch in die leere Zelle; fehlt, wenn es keine gibt.
    */
   zellenRand?: (number | null)[];
+  /**
+   * Vermutete Flügelungen (`kursbuch.fluegel`): Die Fahrt läuft von `von` bis `bis` (Namen der Halte; gleich, wenn
    * sie sich nur an einem Halt trennen oder vereinen) gemeinsam mit einer anderen, `mit` ist deren Zugnummer.
    */
   fluegel?: { von: string; bis: string; mit: string | null }[];
