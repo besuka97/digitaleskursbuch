@@ -30,9 +30,16 @@ test('ein Eilzug wartet auf den anderen Zugteil: Dieselben Halte davor zu andere
   expect(vermerke([eilzug, alle])).toEqual([['2-4 mit alle an 111'], ['2-4 mit eil an 111']]);
 });
 
-test('kein Flügel: andere Linie, oder nur ein gemeinsamer Halt – auch wenn dort eine Fahrt zur selben Minute beginnt', () => {
-  const stamm = spalte('stamm', [halt(100), halt(200), halt(290, 300), halt(400), halt(500)]);
+test('Zugteile verschiedener Linien sind ein Flügelzug, wenn sie am selben Steig halten; an verschiedenen Steigen fahren sie nur nebeneinander', () => {
+  const an = (steig: string) => (z: ZeitZelle | null, i: number) => (z ? { ...z, halt: `${i}:${steig}` } : z);
+  const zeiten = [halt(100), halt(200), halt(290, 300), halt(400), null];
+  const s7 = spalte('s7', zeiten.map(an('1')));
+  const s8 = (steig: string) => spalte('s8', [halt(100), halt(200), halt(290, 310), null, halt(450)].map(an(steig)), [1, 1, 1], { linie: 'S8', linieSchluessel: '8' });
+  expect(vermerke([s7, s8('1')])).toEqual([['0-2 mit s8 an 111'], ['0-2 mit s7 an 111']]);
+  expect(vermerke([s7, s8('2')])).toEqual([[], []]);
+});
+
+test('kein Flügel: nur ein gemeinsamer Halt – auch wenn dort eine Fahrt zur selben Minute beginnt', () => {
   const keiner = (a: RohSpalte, b: RohSpalte) => expect(vermerke([a, b])).toEqual([[], []]);
-  keiner(stamm, spalte('andere Linie', [null, null, halt(300), halt(400), halt(500)], [1, 1, 1], { linie: 'S2', linieSchluessel: '2' }));
   keiner(spalte('stamm', [halt(100), halt(200), halt(290, 300), halt(400), null]), spalte('ab T', [null, null, halt(300), null, halt(380)]));
 });

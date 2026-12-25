@@ -807,7 +807,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
             hinweis: hinweisText(fahrt.hinweis),
             zeiten: sortierZeilen.map((z) => {
               const h = zuordnungFest[z.platz];
-              return h < 0 ? null : { an: halte[anfang(h)].an, ab: halte[ende(h)].ab, hinweis: halte[h].hinweis ?? null, steig: amRegelhalt(z.platz, halte[h]) ? null : steigVon(halte[h].stopId), verbot: halte[h].verbot || undefined };
+              return h < 0 ? null : { an: halte[anfang(h)].an, ab: halte[ende(h)].ab, hinweis: halte[h].hinweis ?? null, steig: amRegelhalt(z.platz, halte[h]) ? null : steigVon(halte[h].stopId), halt: halte[h].stopId, verbot: halte[h].verbot || undefined };
             }),
           });
           }

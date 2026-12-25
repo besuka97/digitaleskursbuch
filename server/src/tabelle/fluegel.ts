@@ -15,14 +15,15 @@ export interface RohFluegel {
 const zeitenVon = (z: ZeitZelle): number[] => [z.an, z.ab].filter((t): t is number => t !== null);
 
 /**
- * Die gemeinsamen Läufe zweier Fahrten derselben Linie: zusammenhängende Abschnitte über mindestens zwei Halte, auf
- * denen beide an denselben Zeilen zu denselben Zeiten halten. Am ersten Halt eines Abschnitts zählt nur die Abfahrt,
+ * Die gemeinsamen Läufe zweier Fahrten, auch verschiedener Linien (ein Zugteil S7, der andere S8): zusammenhängende
+ * Abschnitte über mindestens zwei Halte, auf denen beide an denselben Zeilen zu denselben Zeiten am selben Steig
+ * halten. Zwei Fahrten, die nur zeitgleich nebeneinander fahren, stehen an verschiedenen Steigen und zählen nicht;
+ * fehlt die Angabe des Halts, entscheiden die Zeiten allein. Am ersten Halt eines Abschnitts zählt nur die Abfahrt,
  * am letzten nur die Ankunft: Die Zugteile kommen dort getrennt an bzw. fahren getrennt weiter. Davor und danach
  * dürfen beide dieselben Halte zu anderen Zeiten bedienen (ein Eilzug, der auf den anderen Zugteil wartet).
  * Liefert je Abschnitt die erste und letzte Zeile.
  */
 function gemeinsameLaeufe(a: RohSpalte, b: RohSpalte, zeilen: SortierZeile[]): { von: number; bis: number }[] {
-  if (a.linieSchluessel !== b.linieSchluessel || a.linie !== b.linie) return [];
   const laeufe: { von: number; bis: number }[] = [];
   /** Der Abschnitt, der gerade wächst: erste und letzte Zeile, erster und letzter Platz. */
   let lauf: { von: number; bis: number; erster: number; letzter: number } | null = null;
@@ -35,6 +36,10 @@ function gemeinsameLaeufe(a: RohSpalte, b: RohSpalte, zeilen: SortierZeile[]): {
     const y = b.zeiten[i];
     if (!x && !y) continue;
     if (!x || !y) {
+      schliesse();
+      continue;
+    }
+    if (x.halt && y.halt && x.halt !== y.halt) {
       schliesse();
       continue;
     }

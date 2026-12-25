@@ -9,6 +9,8 @@ export interface ZeitZelle {
   hinweis?: string | null;
   /** Steig, wenn die Fahrt hier nicht am Regelhalt der Zeile hält. */
   steig?: string | null;
+  /** Der Halt des Feeds (stop_id), an dem die Fahrt hier steht: Flügelzüge halten am selben (`markiereFluegel`). */
+  halt?: string;
   /** Verbot am Halt (1 = kein Einstieg, 2 = kein Ausstieg), für die Anschlüsse. */
   verbot?: number;
 }
