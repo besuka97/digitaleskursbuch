@@ -271,10 +271,11 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
       eintraege[(hier + (e.key === 'ArrowDown' ? 1 : eintraege.length - 1)) % eintraege.length]?.focus();
     }
   };
-  // Flügelzüge: ein Rahmen um den gemeinsamen Lauf. Stehen die beiden Zugteile nebeneinander, teilen sie sich einen.
+  // Flügelzüge: ein Rahmen um den gemeinsamen Lauf. Stehen die beiden Zugteile nebeneinander, teilen sie sich einen;
+  // der nächste Flügelzug daneben bekommt seinen eigenen.
   const imFluegel = (zi: number, si: number) => tabelle.spalten[si]?.zellenFluegel?.[zi] === true;
   const zugteile = (a: number, b: number) =>
-    tabelle.spalten[a]!.fluegel?.some((f) => tabelle.spalten[b]?.fluegel?.some((g) => g.von === f.von && g.bis === f.bis)) === true;
+    tabelle.spalten[a]!.fluegel?.some((f) => f.mit === tabelle.spalten[b]?.zugnummer && tabelle.spalten[b]?.fluegel?.some((g) => g.von === f.von && g.bis === f.bis)) === true;
   /** Die Kanten des Rahmens an dieser Zelle, mit der Erklärung dazu; nichts außerhalb eines gemeinsamen Laufs. */
   const fluegelRahmen = (zi: number, si: number): { style?: CSSProperties; 'data-tipp'?: string } => {
     if (!imFluegel(zi, si)) return {};
