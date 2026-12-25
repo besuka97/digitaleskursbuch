@@ -886,7 +886,8 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         kandidaten,
       });
     }
-    return { leisten, eintrag, zeilen, sortierZeilen, platzAnzahl: plaetze.length, spalten: datei.kursbuch?.fluegel ? markiereFluegel(fasseZusammen(spalten.map(aufKalendertag), sortierZeilen), sortierZeilen) : fasseZusammen(spalten.map(aufKalendertag), sortierZeilen), gueltig, schnellerToleranz: (datei.kursbuch?.schnellerToleranz ?? SCHNELLER_TOLERANZ_VORGABE) * 60 };
+    // Flügel sucht die Tabelle je Fahrt des Feeds, vor dem Zusammenfassen: Steige und Zeiten gelten dann für genau deren Tage.
+    return { leisten, eintrag, zeilen, sortierZeilen, platzAnzahl: plaetze.length, spalten: fasseZusammen(datei.kursbuch?.fluegel ? markiereFluegel(spalten.map(aufKalendertag), sortierZeilen) : spalten.map(aufKalendertag), sortierZeilen), gueltig, schnellerToleranz: (datei.kursbuch?.schnellerToleranz ?? SCHNELLER_TOLERANZ_VORGABE) * 60 };
   }
 
   /** Woher eine Tabelle ihre Vorlage bezieht: aus dem Verzeichnis oder aus der Anfrage. */

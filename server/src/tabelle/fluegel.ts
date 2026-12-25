@@ -18,10 +18,12 @@ const zeitenVon = (z: ZeitZelle): number[] => [z.an, z.ab].filter((t): t is numb
  * Die gemeinsamen Läufe zweier Fahrten, auch verschiedener Linien (ein Zugteil S7, der andere S8): zusammenhängende
  * Abschnitte über mindestens zwei Halte, auf denen beide an denselben Zeilen zu denselben Zeiten am selben Steig
  * halten. Zwei Fahrten, die nur zeitgleich nebeneinander fahren, stehen an verschiedenen Steigen und zählen nicht;
- * fehlt die Angabe des Halts, entscheiden die Zeiten allein. Am ersten Halt eines Abschnitts zählt nur die Abfahrt,
+ * fehlt die Angabe des Halts, entscheiden die Zeiten allein. Nur am letzten Halt darf der Steig abweichen (der Feed
+ * trennt die Zugteile dort mitunter schon bei der Ankunft). Am ersten Halt eines Abschnitts zählt nur die Abfahrt,
  * am letzten nur die Ankunft: Die Zugteile kommen dort getrennt an bzw. fahren getrennt weiter. Davor und danach
  * dürfen beide dieselben Halte zu anderen Zeiten bedienen (ein Eilzug, der auf den anderen Zugteil wartet).
- * Liefert je Abschnitt die erste und letzte Zeile.
+ * Liefert je Abschnitt die erste und letzte Zeile; hat der erste Halt eine Ankunfts- und eine Abfahrtszeile, beginnt
+ * der Abschnitt an der Abfahrtszeile.
  */
 function gemeinsameLaeufe(a: RohSpalte, b: RohSpalte, zeilen: SortierZeile[]): { von: number; bis: number }[] {
   const laeufe: { von: number; bis: number }[] = [];
@@ -39,24 +41,29 @@ function gemeinsameLaeufe(a: RohSpalte, b: RohSpalte, zeilen: SortierZeile[]): {
       schliesse();
       continue;
     }
-    if (x.halt && y.halt && x.halt !== y.halt) {
-      schliesse();
-      continue;
-    }
+    const selberHalt = !x.halt || !y.halt || x.halt === y.halt;
     const platz = zeilen[i]!.platz;
     // Ankunfts- und Abfahrtszeile desselben Halts tragen dieselben Zeiten: Die zweite verlängert nur den Abschnitt.
+    // Am ersten Halt beginnt er erst mit der Abfahrtszeile: Die Ankunft davor ist nicht gemeinsam.
     if (lauf && lauf.letzter === platz) {
+      if (lauf.erster === platz) lauf.von = i;
       lauf.bis = i;
       continue;
     }
     if (lauf && x.an === y.an) {
+      // Am Trennbahnhof nennt der Feed den Zugteilen mitunter verschiedene Steige: Die gemeinsame Ankunft zählt
+      // trotzdem, wenn davor schon zwei gemeinsame Halte liegen. Weiter geht der Abschnitt dort nicht.
+      if (!selberHalt && lauf.erster === lauf.letzter) {
+        lauf = null;
+        continue;
+      }
       lauf.bis = i;
       lauf.letzter = platz;
-      if (x.ab !== y.ab) schliesse();
+      if (x.ab !== y.ab || !selberHalt) schliesse();
       continue;
     }
     schliesse();
-    if (x.ab === y.ab) lauf = { von: i, bis: i, erster: platz, letzter: platz };
+    if (selberHalt && x.ab === y.ab) lauf = { von: i, bis: i, erster: platz, letzter: platz };
   }
   schliesse();
   return laeufe;
@@ -80,6 +87,15 @@ export function markiereFluegel(spalten: RohSpalte[], zeilen: SortierZeile[]): R
       }
     });
   });
+  // Die Tage je Spalte als Bits, 32 je Zahl: Gesucht wird je Fahrt des Feeds, das sind bei Feeds mit einem Dienst je
+  // Datum Tausende Spalten und Hunderttausende Paare.
+  const gepackt = spalten.map((s) => {
+    const bits = new Uint32Array(Math.ceil(s.tage.length / 32));
+    s.tage.forEach((t, i) => {
+      if (t) bits[i >> 5]! |= 1 << (i & 31);
+    });
+    return bits;
+  });
   const vermerke = new Map<number, RohFluegel[]>();
   const merke = (nr: number, f: RohFluegel) => {
     const liste = vermerke.get(nr);
@@ -93,8 +109,9 @@ export function markiereFluegel(spalten: RohSpalte[], zeilen: SortierZeile[]): R
     });
     for (const p of partner) {
       const anderer = spalten[p]!;
+      // Die meisten Paare sind Tagesvarianten derselben Fahrt und fahren nie am selben Tag: erst prüfen, dann rechnen.
+      if (!gepackt[nr]!.some((bits, i) => (bits & gepackt[p]![i]!) !== 0)) continue;
       const tage = s.tage.map((t, i) => (t && anderer.tage[i] ? 1 : 0));
-      if (!tage.includes(1)) continue;
       for (const lauf of gemeinsameLaeufe(s, anderer, zeilen)) {
         merke(nr, { ...lauf, mit: anderer.zugnummer, tage });
         merke(p, { ...lauf, mit: s.zugnummer, tage });

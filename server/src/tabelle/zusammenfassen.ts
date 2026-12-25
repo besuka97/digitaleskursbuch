@@ -127,8 +127,14 @@ export function fasseZusammen(spalten: RohSpalte[], zeilen: SortierZeile[]): Roh
     });
     const vorhanden = jeSchluessel.get(schluessel);
     if (!vorhanden) {
-      jeSchluessel.set(schluessel, { ...s, tage: Uint8Array.from(s.tage), fahrten: s.fahrten?.map((f) => ({ ...f, tage: Uint8Array.from(f.tage) })) });
+      jeSchluessel.set(schluessel, { ...s, tage: Uint8Array.from(s.tage), fahrten: s.fahrten?.map((f) => ({ ...f, tage: Uint8Array.from(f.tage) })), ...(s.fluegel ? { fluegel: s.fluegel.map((f) => ({ ...f, tage: Uint8Array.from(f.tage) })) } : {}) });
     } else {
+      // Flügelungen gelten je Fahrt und Tag: Gleiche Abschnitte mit demselben Partner vereinen ihre Tage, andere kommen dazu.
+      for (const f of s.fluegel ?? []) {
+        const gleiche = (vorhanden.fluegel ??= []).find((x) => x.von === f.von && x.bis === f.bis && x.mit === f.mit);
+        if (!gleiche) vorhanden.fluegel.push({ ...f, tage: Uint8Array.from(f.tage) });
+        else for (let i = 0; i < f.tage.length; i++) if (f.tage[i]) gleiche.tage[i] = 1;
+      }
       const t = vorhanden.tage;
       for (let i = 0; i < t.length; i++) if (s.tage[i]) t[i] = 1;
       for (const f of s.fahrten ?? []) {

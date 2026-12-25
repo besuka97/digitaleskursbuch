@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { markiereFluegel } from './fluegel.js';
 import type { SortierZeile } from './spaltenSortierung.js';
-import type { RohSpalte, ZeitZelle } from './zusammenfassen.js';
+import { fasseZusammen, type RohSpalte, type ZeitZelle } from './zusammenfassen.js';
 
 // Zeilen: A, B, Trennbahnhof T, Ast X, Ast Y.
 const zeilen: SortierZeile[] = [0, 1, 2, 3, 4].map((platz) => ({ art: 'beide', platz, inSortierung: true }));
@@ -37,9 +37,34 @@ test('Zugteile verschiedener Linien sind ein Flügelzug, wenn sie am selben Stei
   const s8 = (steig: string) => spalte('s8', [halt(100), halt(200), halt(290, 310), null, halt(450)].map(an(steig)), [1, 1, 1], { linie: 'S8', linieSchluessel: '8' });
   expect(vermerke([s7, s8('1')])).toEqual([['0-2 mit s8 an 111'], ['0-2 mit s7 an 111']]);
   expect(vermerke([s7, s8('2')])).toEqual([[], []]);
+  // Nennt der Feed nur am Trennbahnhof verschiedene Steige, zählt die gemeinsame Ankunft dort trotzdem.
+  const getrennt = s8('1');
+  getrennt.zeiten[2] = { ...getrennt.zeiten[2]!, halt: '2:9' };
+  expect(vermerke([s7, getrennt])).toEqual([['0-2 mit s8 an 111'], ['0-2 mit s7 an 111']]);
+});
+
+test('hat der erste gemeinsame Halt eine Ankunfts- und eine Abfahrtszeile, beginnt der Lauf an der Abfahrtszeile', () => {
+  // Zeilen: A an, A ab, B, T, X – die Plätze 0, 0, 1, 2, 3.
+  const mitAnkunft: SortierZeile[] = [0, 0, 1, 2, 3].map((platz, i) => ({ art: i === 0 ? 'an' : i === 1 ? 'ab' : 'beide', platz, inSortierung: true }));
+  const a = spalte('a', [halt(100), halt(100), halt(200), halt(300, 310), halt(400)]);
+  const b = spalte('b', [halt(100), halt(100), halt(200), halt(300, 320), null]);
+  expect(markiereFluegel([a, b], mitAnkunft).map((s) => s.fluegel?.map((f) => [f.von, f.bis]))).toEqual([[[1, 3]], [[1, 3]]]);
 });
 
 test('kein Flügel: nur ein gemeinsamer Halt – auch wenn dort eine Fahrt zur selben Minute beginnt', () => {
   const keiner = (a: RohSpalte, b: RohSpalte) => expect(vermerke([a, b])).toEqual([[], []]);
   keiner(spalte('stamm', [halt(100), halt(200), halt(290, 300), halt(400), null]), spalte('ab T', [null, null, halt(300), null, halt(380)]));
+});
+
+test('tagesscharf: Fährt ein Zugteil an einem Tag von einem anderen Steig, ist die zusammengefasste Spalte nur für die übrigen Tage Flügelzug', () => {
+  const an = (steig: string) => (z: ZeitZelle | null, i: number) => (z ? { ...z, halt: `${i}:${steig}` } : z);
+  const zeiten = [halt(100), halt(200), halt(300), halt(400), null];
+  const s7 = spalte('s7', zeiten.map(an('1')));
+  // Dieselbe S8 als zwei Fahrten des Feeds: an den ersten beiden Tagen am Steig der S7, am dritten durchweg an Steig 2.
+  const s8 = (steig: string, tage: number[]) => spalte('s8', zeiten.map(an(steig)), tage, { linie: 'S8', linieSchluessel: '8' });
+  const spalten = fasseZusammen(markiereFluegel([s7, s8('1', [1, 1, 0]), s8('2', [0, 0, 1])], zeilen), zeilen);
+  expect(spalten.map((s) => [s.zugnummer, [...s.tage].join(''), (s.fluegel ?? []).map((f) => [...f.tage].join(''))])).toEqual([
+    ['s7', '111', ['110']],
+    ['s8', '111', ['110']],
+  ]);
 });
