@@ -216,7 +216,7 @@ export interface Anschlussleiste {
   verkehrsmittel: VerkehrsmittelId[];
   /** Bestimmte Linien; hat wie `kursbuch.routeIds` Vorrang vor den Textfeldern. */
   routeIds?: string[];
-  /** Anschlussstation, wenn sie nicht die Bezugsstation ist (Fußweg). Sie steht als eigene Zeile in der Leiste. */
+  /** Anschlussstation, wenn sie nicht die Bezugsstation ist (Fußweg). Die Anschlussstation steht immer als eigene Zeile in der Leiste, auch die Bezugsstation selbst. */
   umstieg?: { stopRef: string; label?: string };
   /** Mindestübergang in Minuten, bei `umstieg` samt Fußweg; fehlt: `ANSCHLUSS_UEBERGANG_VORGABE`. */
   uebergang?: number;

@@ -81,13 +81,13 @@ test('Zubringer steht vor der Ankunftszeile, Abbringer nach der Abfahrtszeile de
   const t = tabelle('beide');
   const an = t.zeilen.findIndex((z) => z.name === 'Kronenplatz' && z.art === 'an');
   expect(t.leisten).toEqual([
-    { zeile: an, richtung: 'von', zeilen: [expect.objectContaining({ name: 'Friedhof' }), expect.objectContaining({ name: 'Gartenstadt' })] },
-    { zeile: an + 1, richtung: 'nach', zeilen: [expect.objectContaining({ name: 'Gartenstadt' }), expect.objectContaining({ name: 'Friedhof' })] },
+    { zeile: an, richtung: 'von', zeilen: [expect.objectContaining({ name: 'Friedhof' }), expect.objectContaining({ name: 'Gartenstadt' }), expect.objectContaining({ name: 'Kronenplatz' })] },
+    { zeile: an + 1, richtung: 'nach', zeilen: [expect.objectContaining({ name: 'Kronenplatz' }), expect.objectContaining({ name: 'Gartenstadt' }), expect.objectContaining({ name: 'Friedhof' })] },
   ]);
-  // 8:00 ab A ist 8:10 in C: Zubringer an 8:05, Abbringer ab 8:14
+  // 8:00 ab A ist 8:10 in C: Zubringer an 8:05, Abbringer ab 8:14. Die Bezugsstation steht mit der Zeit des Anschlusses in der Leiste.
   const [zu, ab] = spalte(t, uhr(8, 0)).leisten!;
-  expect(zu).toMatchObject({ fahrt: 'z1', zellen: [uhr(7, 40), uhr(7, 50)] });
-  expect(ab).toMatchObject({ fahrt: 's1', zellen: [uhr(8, 24), uhr(8, 34)] });
+  expect(zu).toMatchObject({ fahrt: 'z1', zellen: [uhr(7, 40), uhr(7, 50), uhr(8, 5)] });
+  expect(ab).toMatchObject({ fahrt: 's1', zellen: [uhr(8, 14), uhr(8, 24), uhr(8, 34)] });
   expect(t.linien[ab!.linieNr]).toMatchObject({ name: 'S9', nurAnschluss: true });
   expect(t.linien.filter((l) => !l.nurAnschluss).map((l) => l.name)).toEqual(['1']);
   // 8:10 ab A ist 8:18 in C: Die S9 um 8:14 ist weg, es bleibt die um 8:44
@@ -127,7 +127,7 @@ test('die Weiterfahrt desselben Fahrzeugs (Durchbindung) ist kein Anschluss der 
 
 test('der Linienfilter einer Leiste wählt nach Kategorie: Die S9 (im Feed schlicht „Eisenbahn“) ist S-Bahn, nicht Regionalverkehr', () => {
   const s = tabelle('sbahn', DIENSTAG, true);
-  expect(spalte(s, uhr(8, 0)).leisten![0]).toMatchObject({ zellen: [uhr(8, 24), uhr(8, 34)] });
+  expect(spalte(s, uhr(8, 0)).leisten![0]).toMatchObject({ zellen: [uhr(8, 14), uhr(8, 24), uhr(8, 34)] });
   expect(s.linien[spalte(s, uhr(8, 0)).leisten![0]!.linieNr]!.name).toBe('S9');
   expect(tabelle('regional', DIENSTAG, true).spalten.every((x) => (x.leisten ?? []).every((l) => l === null))).toBe(true);
 });

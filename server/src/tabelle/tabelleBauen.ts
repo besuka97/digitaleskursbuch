@@ -874,14 +874,15 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         const von = Math.min(si, bedient[0]);
         const bis = Math.max(si, bedient[bedient.length - 1]);
         const zellen: Zelle[] = zeiten.map((t, i) => t ?? (i > von && i < bis ? '|' : null));
-        kandidaten.push({ linie: s.linie, linieSchluessel: s.linieSchluessel, tage: s.tage, zeit, zellen: a.umstieg ? zellen : zellen.filter((_, i) => i !== si), fahrten: s.fahrten ?? [] });
+        kandidaten.push({ linie: s.linie, linieSchluessel: s.linieSchluessel, tage: s.tage, zeit, zellen, fahrten: s.fahrten ?? [] });
       }
       leisten.push({
         richtung: a.richtung,
         uebergang: (a.uebergang ?? ANSCHLUSS_UEBERGANG_VORGABE) * 60,
         ersteZeile,
         letzteZeile,
-        zeilen: g.zeilen.filter((_, i) => a.umstieg !== undefined || i !== si).map((z) => ({ name: z.name, ...(z.bahnhoefe ? { bahnhoefe: z.bahnhoefe } : {}) })),
+        // Die Anschlussstation steht immer als eigene Zeile da, auch wenn sie die Bezugsstation ist: mit der Zeit des Anschlusses.
+        zeilen: g.zeilen.map((z) => ({ name: z.name, ...(z.bahnhoefe ? { bahnhoefe: z.bahnhoefe } : {}) })),
         kandidaten,
       });
     }
