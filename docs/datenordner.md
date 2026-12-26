@@ -15,8 +15,25 @@ Die Feeds, die ein Import lädt. Die Verwaltung pflegt die Liste unter
 ```
 
 `quelle` ist eine http(s)-Adresse oder eine Datei auf dem Server; `url` nennt
-bei einer Datei nur die Herkunft. Das Land (`de`, `fr`, …) kommt ohne Angabe
+bei einer Datei die Herkunft, von der sie sich in der Verwaltung neu
+herunterladen lässt. Feeds mit Adresse liegen nach dem Herunterladen unter
+`feeds/<Kennung>.download.zip`. Das Land (`de`, `fr`, …) kommt ohne Angabe
 aus der Kennung, wenn sie mit dem Kürzel beginnt.
+
+Liefern zwei Feeds dasselbe und lassen sich ihre Bahnhöfe nicht
+zusammenführen (ein Feed ohne IFOPT-Kennungen), stünden die Linien doppelt
+da. Dann nimmt `ohneVerkehrsmittel` einem Feed ganze Verkehrsmittel:
+
+```json
+{ "kennung": "de-vbn", "quelle": "/pfad/vbn.zip", "land": "de",
+  "ohneVerkehrsmittel": ["fernverkehr", "regionalverkehr", "sbahn"] }
+```
+
+Der Import übergeht die Routen dieser Verkehrsmittel samt ihren Fahrten;
+maßgeblich ist die Einstufung im Kursbuch, also nach `verkehrsmittel.json`.
+Das Feld steht nur in der Datei: Die Verwaltung zeigt es nicht, lässt es beim
+Speichern der Liste aber stehen. Es wirkt beim nächsten Import. Was zwei
+Feeds gemeinsam haben, zeigt `npm run feedvergleich -- <Feed A> <Feed B>`.
 
 ## gattungen.json
 
@@ -137,6 +154,11 @@ freiwillig, mindestens eine außer `ohne` muss da sein:
 heißen, etwa die „S1“ zweier Netze von DB Regio Südost. Bei Unternehmen,
 Linien und Halt zählen Groß- und Kleinschreibung nicht. In einem Bestand mit
 nur einem Feed ohne Kennung trifft eine Auswahl mit `feed` nichts.
+
+Ein System kann neben `name` und `auswahl` ein `verkehrsmittel` tragen: seine
+Kategorie. In der Gliederung nach System stehen dann alle seine Linien unter
+dieser Kategorie, auch ein RE7 in einer S-Bahn. In der Gliederung nach
+Unternehmen und in den Tabellen bleibt die Linie, was sie ist.
 
 Die Reihenfolge der Systeme spielt keine Rolle: Trifft eine Linie mehrere
 (S-Bahn Rheinland und S-Bahn Rhein-Ruhr), steht sie unter jedem. Linien ohne

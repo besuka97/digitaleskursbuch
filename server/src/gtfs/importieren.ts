@@ -6,7 +6,8 @@ import { datumAusIndex, gtfsDatumZuIso, heuteIso } from '../kalender/datum.js';
 import { dienstBitmaske, type KalenderAusnahme, type KalenderZeile } from '../kalender/dienstBitmaske.js';
 import { berechneAbleitungen } from './ableitungen.js';
 import type { FeedAngaben } from './db.js';
-import { KORREKTUR_DATEI, leseVerkehrsmittelKorrekturen } from './korrekturen.js';
+import { KORREKTUR_DATEI, leseVerkehrsmittelKorrekturen, type VerkehrsmittelKorrektur } from './korrekturen.js';
+import { verkehrsmittelVon } from './verkehrsmittel.js';
 import { landVon, leseQuellen, oeffneQuelle, ohneZugangsdaten, type FeedAngabe, type GtfsQuelle } from './quelle.js';
 import { INDIZES, NUMMER_INDIZES, SCHEMA } from './schema.js';
 import { nameMitOrt } from './ortsnamen.js';
@@ -86,7 +87,7 @@ export async function importiereGtfs(o: ImportOptionen): Promise<void> {
         const praefix = feed.kennung ? `${feed.kennung}:` : '';
         const meldeFeed = feeds.length > 1 ? (t: string) => melde(`[${feed.kennung}] ${t}`) : melde;
         meldeFeed(`Öffne Feed: ${ohneZugangsdaten(feed.quelle)}`);
-        const quelle = await oeffneQuelle(feed.quelle, ordner, feed.kennung);
+        const quelle = await oeffneQuelle(feed.datei ?? feed.quelle, ordner, feed.kennung);
         try {
           for (const datei of PFLICHT) {
             if (!quelle.hat(datei)) throw new Error(`Pflichtdatei fehlt im Feed${feed.kennung ? ` ${feed.kennung}` : ''}: ${datei}`);
@@ -94,8 +95,11 @@ export async function importiereGtfs(o: ImportOptionen): Promise<void> {
           if (!quelle.hat('calendar.txt') && !quelle.hat('calendar_dates.txt')) {
             throw new Error('Im Feed fehlen calendar.txt und calendar_dates.txt; mindestens eine ist nötig.');
           }
-          await fuelle(db, quelle, meldeFeed, praefix, feeds.length > 1);
-          kalender.feeds.push(await liesKalender(quelle, meldeFeed, praefix, kalender, { kennung: feed.kennung, quelle: ohneZugangsdaten(feed.quelle), land: landVon(feed) }));
+          const ohne = feed.ohneVerkehrsmittel ?? [];
+          await fuelle(db, quelle, meldeFeed, praefix, feeds.length > 1, { ohne: new Set(ohne), korrektur });
+          kalender.feeds.push(await liesKalender(quelle, meldeFeed, praefix, kalender, {
+            kennung: feed.kennung, quelle: ohneZugangsdaten(feed.quelle), land: landVon(feed), ...(ohne.length > 0 ? { ohneVerkehrsmittel: ohne } : {}),
+          }));
         } finally {
           await quelle.schliessen();
         }
@@ -188,22 +192,41 @@ async function tabelle(
   melde(`  ${datei}: ${anzahl} Zeilen`);
 }
 
-async function fuelle(db: Database.Database, quelle: GtfsQuelle, melde: (t: string) => void, praefix: string, mehrereFeeds: boolean): Promise<void> {
+async function fuelle(
+  db: Database.Database, quelle: GtfsQuelle, melde: (t: string) => void, praefix: string, mehrereFeeds: boolean,
+  auslassen: { ohne: ReadonlySet<string>; korrektur: VerkehrsmittelKorrektur | null },
+): Promise<void> {
   /** Verweis auf eine ID desselben Feeds; ein leerer Verweis bleibt leer. */
   const p = (id: string | undefined): string | null => (id ? praefix + id : null);
   const unternehmen: string[] = [];
+  const unternehmensName = new Map<string, string>();
   await tabelle(db, quelle, 'agency.txt', ['agency_id', 'agency_name'],
     'INSERT OR IGNORE INTO agency VALUES (?, ?)', (w) => {
       unternehmen.push(w[0]);
+      unternehmensName.set(w[0], w[1] ?? '');
       return [praefix + w[0], w[1]];
     }, melde);
   // Feeds mit einem einzigen Unternehmen dürfen agency_id in routes.txt weglassen.
   const einziges = unternehmen.length === 1 ? unternehmen[0] : '';
+  /** Routen und Fahrten der Verkehrsmittel, die dieser Feed nicht liefern soll (IDs des Feeds, ohne Kennung). */
+  const ohneRouten = new Set<string>();
+  const ohneFahrten = new Set<string>();
 
   await tabelle(db, quelle, 'routes.txt',
     ['route_id', 'agency_id', 'route_short_name', 'route_long_name', 'route_type', 'route_color', 'route_text_color'],
     'INSERT OR IGNORE INTO routes VALUES (?, ?, ?, ?, ?, ?, ?, NULL)',
-    (w) => [praefix + w[0], praefix + (w[1] || einziges), w[2], w[3], Number(w[4]) || 0, w[5] || null, w[6] || null], melde);
+    (w) => {
+      if (auslassen.ohne.size > 0) {
+        // Dasselbe Verkehrsmittel, das die Ableitung der Route gäbe: aus dem Feed, dann nach den Vorgaben von Hand.
+        const ausFeed = verkehrsmittelVon(Number(w[4]) || 0, w[2] ?? '');
+        const vm = auslassen.korrektur?.(unternehmensName.get(w[1] || einziges) ?? '', w[2] || w[3] || '', ausFeed) ?? ausFeed;
+        if (auslassen.ohne.has(vm)) {
+          ohneRouten.add(w[0]);
+          return null;
+        }
+      }
+      return [praefix + w[0], praefix + (w[1] || einziges), w[2], w[3], Number(w[4]) || 0, w[5] || null, w[6] || null];
+    }, melde);
 
   // Koordinaten dienen der Zuordnung von Feiertags- und Ferienregeln nach Lage; 0/0 und Unlesbares gelten als fehlend.
   const grad = (text: string | undefined, grenze: number): number | null => {
@@ -222,7 +245,14 @@ async function fuelle(db: Database.Database, quelle: GtfsQuelle, melde: (t: stri
 
   await tabelle(db, quelle, 'trips.txt', ['trip_id', 'route_id', 'service_id', 'trip_headsign', 'direction_id', 'trip_short_name', 'block_id', 'trip_note'],
     'INSERT OR IGNORE INTO trips VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL, NULL, ?)',
-    (w) => [praefix + w[0], praefix + w[1], praefix + w[2], w[3] || null, w[4] === '1' ? 1 : 0, w[5] || null, p(w[6]), p(w[7])], melde);
+    (w) => {
+      if (ohneRouten.has(w[1])) {
+        ohneFahrten.add(w[0]);
+        return null;
+      }
+      return [praefix + w[0], praefix + w[1], praefix + w[2], w[3] || null, w[4] === '1' ? 1 : 0, w[5] || null, p(w[6]), p(w[7])];
+    }, melde);
+  if (auslassen.ohne.size > 0) melde(`  Ausgelassen (${[...auslassen.ohne].join(', ')}): ${ohneRouten.size} Routen, ${ohneFahrten.size} Fahrten`);
 
   // Hinweistexte (keine GTFS-Norm, aber verbreitet): notes.txt, darauf verweisen trip_note und stop_note,
   // z. B. „Voranmeldung mindestens 30 Min. vor Abfahrt unter Tel. …“.
@@ -235,6 +265,7 @@ async function fuelle(db: Database.Database, quelle: GtfsQuelle, melde: (t: stri
   await tabelle(db, quelle, 'stop_times.txt', ['trip_id', 'stop_sequence', 'stop_id', 'arrival_time', 'departure_time', 'pickup_type', 'drop_off_type', 'stop_note'],
     'INSERT OR IGNORE INTO stop_times VALUES (?, ?, ?, ?, ?, ?, ?)',
     (w) => {
+      if (ohneFahrten.has(w[0])) return null;
       const an = zeitZuSekunden(w[3]);
       const ab = zeitZuSekunden(w[4]);
       return [praefix + w[0], Number(w[1]) || 0, praefix + w[2], an ?? ab, ab ?? an, (w[5]?.trim() === '1' ? 1 : 0) + (w[6]?.trim() === '1' ? 2 : 0), p(w[7])];
@@ -244,7 +275,7 @@ async function fuelle(db: Database.Database, quelle: GtfsQuelle, melde: (t: stri
 
 /** Liest die Kalenderdateien eines Feeds in die Sammlung und liefert seinen Gültigkeitszeitraum. */
 async function liesKalender(
-  quelle: GtfsQuelle, melde: (t: string) => void, praefix: string, sammlung: KalenderSammlung, feed: { kennung: string; quelle: string | null; land: string },
+  quelle: GtfsQuelle, melde: (t: string) => void, praefix: string, sammlung: KalenderSammlung, feed: { kennung: string; quelle: string | null; land: string; ohneVerkehrsmittel?: string[] },
 ): Promise<FeedAngaben> {
   let frueh = '9999-99-99';
   let spaet = '0000-00-00';

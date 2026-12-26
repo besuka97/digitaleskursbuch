@@ -18,3 +18,16 @@ test('die Herkunftsadresse einer lokal abgelegten Datei übersteht Speichern, Le
   );
   expect(neu[0]).toEqual(lokal);
 });
+
+test('was ein Feed auslässt, übersteht das Speichern aus der Verwaltung; ein unbekanntes Verkehrsmittel wird beim Lesen gemeldet', () => {
+  const ordner = tmpOrdner();
+  const vbn = { kennung: 'de-vbn', quelle: 'https://example.org/vbn.zip', land: 'de', ohneVerkehrsmittel: ['regionalverkehr', 'sbahn'] as const };
+  schreibeFeedliste(ordner, [{ ...vbn, ohneVerkehrsmittel: [...vbn.ohneVerkehrsmittel] }]);
+  const gelesen = leseFeedliste(ordner)!;
+  // Die Oberfläche kennt das Feld nicht und schickt eine neue Adresse.
+  const neu = pruefeFeedliste([{ kennung: 'de-vbn', quelle: 'https://example.org/vbn-neu.zip', land: 'de' }], gelesen, ordner);
+  expect(neu[0]).toEqual({ ...vbn, quelle: 'https://example.org/vbn-neu.zip' });
+
+  schreibeFeedliste(ordner, [{ kennung: 'de-vbn', quelle: 'https://example.org/vbn.zip', ohneVerkehrsmittel: ['eisenbahn' as never] }]);
+  expect(() => leseFeedliste(ordner)).toThrow(/eisenbahn/);
+});

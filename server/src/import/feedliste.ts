@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AdminFeed } from '@kursbuch/shared';
+import { VERKEHRSMITTEL, type AdminFeed, type VerkehrsmittelId } from '@kursbuch/shared';
 import { KENNUNG, landVon, ohneZugangsdaten, type FeedAngabe } from '../gtfs/quelle.js';
 
 export const FEEDLISTE_DATEI = 'feeds.json';
@@ -18,6 +18,18 @@ const istAdresse = (quelle: string): boolean => {
     return false;
   }
 };
+
+/** Die Verkehrsmittel, die ein Feed nicht liefern soll, als Feld für die Angabe; leer, wenn keine genannt sind. */
+function ohneVerkehrsmittel(wert: unknown, kennung: string): { ohneVerkehrsmittel?: VerkehrsmittelId[] } {
+  if (wert === undefined || wert === null) return {};
+  if (!Array.isArray(wert)) throw new FeedlisteFehlerhaft(`Feed „${kennung}“: "ohneVerkehrsmittel" ist keine Liste.`);
+  const liste = wert.map((w) => {
+    const vm = VERKEHRSMITTEL.find((v) => v.id === w)?.id;
+    if (!vm) throw new FeedlisteFehlerhaft(`Feed „${kennung}“: Verkehrsmittel „${String(w)}“ ist unbekannt (erlaubt: ${VERKEHRSMITTEL.map((v) => v.id).join(', ')}).`);
+    return vm;
+  });
+  return liste.length > 0 ? { ohneVerkehrsmittel: [...new Set(liste)] } : {};
+}
 
 /** Wo ein hochgeladener Feed mit dieser Kennung liegt. */
 export const uploadPfad = (datenOrdner: string, kennung: string): string => join(datenOrdner, UPLOAD_ORDNER, `${kennung}.zip`);
@@ -38,6 +50,7 @@ export function leseFeedliste(datenOrdner: string): FeedAngabe[] | null {
     quelle: String(f.quelle ?? ''),
     land: landVon({ kennung: String(f.kennung ?? ''), land: f.land }),
     ...(typeof f.url === 'string' && f.url !== '' ? { url: f.url } : {}),
+    ...ohneVerkehrsmittel(f.ohneVerkehrsmittel, String(f.kennung ?? '')),
   }));
 }
 
@@ -48,8 +61,8 @@ export function schreibeFeedliste(datenOrdner: string, feeds: FeedAngabe[]): voi
 }
 
 /** Für die Oberfläche: Adressen ohne Zugangsdaten. */
-export function zeigeFeed(f: FeedAngabe): AdminFeed {
-  return { kennung: f.kennung, quelle: ohneZugangsdaten(f.quelle) ?? '', land: landVon(f) };
+export function zeigeFeed(f: FeedAngabe, heruntergeladenAm?: string | null): AdminFeed {
+  return { kennung: f.kennung, quelle: ohneZugangsdaten(f.quelle) ?? '', land: landVon(f), ...(heruntergeladenAm === undefined ? {} : { heruntergeladenAm }) };
 }
 
 /**
@@ -77,10 +90,13 @@ export function pruefeFeedliste(roh: unknown, bisher: FeedAngabe[], datenOrdner:
 
     // Unverändert übernommene Einträge behalten ihre Quelle samt Zugangsdaten, die die Oberfläche nie gesehen hat.
     const alt = bisher.find((b) => b.kennung === kennung && (b.quelle === quelle || ohneZugangsdaten(b.quelle) === quelle));
+    // Was ein Feed auslässt, hängt an seiner Kennung und steht nur in der Datei: Es bleibt auch bei neuer Quelle.
+    const ohne = bisher.find((b) => b.kennung === kennung)?.ohneVerkehrsmittel;
+    const auslassen = ohne ? { ohneVerkehrsmittel: ohne } : {};
     // Ebenso die Herkunftsadresse einer lokal abgelegten Datei: Die Oberfläche kennt sie nicht.
-    if (alt) return { kennung, quelle: alt.quelle, land, ...(alt.url ? { url: alt.url } : {}) };
-    if (istAdresse(quelle)) return { kennung, quelle, land };
-    if (quelle === uploadPfad(datenOrdner, kennung) && existsSync(quelle)) return { kennung, quelle, land };
+    if (alt) return { kennung, quelle: alt.quelle, land, ...(alt.url ? { url: alt.url } : {}), ...auslassen };
+    if (istAdresse(quelle)) return { kennung, quelle, land, ...auslassen };
+    if (quelle === uploadPfad(datenOrdner, kennung) && existsSync(quelle)) return { kennung, quelle, land, ...auslassen };
     throw new FeedlisteFehlerhaft(`Die Quelle von „${kennung}“ ist weder eine http(s)-Adresse noch eine hochgeladene Datei.`);
   });
 }

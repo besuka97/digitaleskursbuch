@@ -52,6 +52,8 @@ export interface FeedAngaben {
   quelle: string | null;
   /** ISO-Kürzel in Kleinbuchstaben; fehlt bei Datenbanken aus einem Import vor dieser Angabe. */
   land?: string;
+  /** Verkehrsmittel, die der Import aus diesem Feed ausgelassen hat. */
+  ohneVerkehrsmittel?: string[];
   herausgeber: string;
   version: string;
   von: string;

@@ -1,3 +1,4 @@
+import type { VerkehrsmittelId } from '@kursbuch/shared';
 import { createReadStream, createWriteStream, existsSync, rmSync, statSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -91,6 +92,13 @@ export interface FeedAngabe {
    * nur dabei, damit sich die Datei später von dort erneuern lässt.
    */
   url?: string;
+  /**
+   * Verkehrsmittel, die der Import aus diesem Feed nicht übernimmt, weil ein anderer Feed sie liefert: Routen
+   * dieser Art entfallen mit ihren Fahrten. Maßgeblich ist das Verkehrsmittel im Kursbuch, also nach `verkehrsmittel.json`.
+   */
+  ohneVerkehrsmittel?: VerkehrsmittelId[];
+  /** Nur für einen Importlauf, nie in der Liste: die schon heruntergeladene Datei, die statt `quelle` gelesen wird. */
+  datei?: string;
 }
 
 /**

@@ -855,6 +855,8 @@ export interface SystemAuswahl {
 /** Ein System aus `systeme.json` (S-Bahn RheinNeckar, ein Netz, ein Verbund): Eine Linie gehört dazu, wenn eine Auswahl zutrifft. */
 export interface SystemVorgabe {
   name: string;
+  /** Kategorie des Systems: In der Gliederung nach System zählen alle seine Linien dazu, gleich wie sie selbst eingestuft sind. */
+  verkehrsmittel?: VerkehrsmittelId;
   auswahl: SystemAuswahl[];
 }
 
@@ -1071,6 +1073,11 @@ export interface AdminFeed {
   quelle: string;
   /** ISO-Kürzel in Kleinbuchstaben (`de`); leer = unbekannt. */
   land: string;
+  /**
+   * Feeds mit Adresse: wann die Datei auf dem Server geholt wurde (ISO), null solange sie fehlt. Fehlt bei
+   * hochgeladenen Feeds.
+   */
+  heruntergeladenAm?: string | null;
 }
 
 export interface ImportOptionen {
@@ -1080,6 +1087,13 @@ export interface ImportOptionen {
   nurLinien: boolean;
   /** Die Feeds nicht neu einlesen: nur Linien und Laufwege der geladenen Daten neu berechnen. */
   ohneEinlesen?: boolean;
+  /**
+   * Ohne Angabe liest der Import die schon heruntergeladenen Dateien und holt nur, was fehlt. `vorher` holt erst
+   * alle Feeds neu, `nur` holt sie und importiert nicht.
+   */
+  herunterladen?: 'nur' | 'vorher';
+  /** Bei `herunterladen: 'nur'`: nur den Feed mit dieser Kennung. */
+  nurFeed?: string;
 }
 
 export interface AdminImport {

@@ -59,7 +59,12 @@ export function erstelleImportSteuerung(o: {
         dieser.meldungen.push(t);
         if (dieser.meldungen.length > HOECHSTENS_MELDUNGEN) dieser.meldungen.shift();
       };
-      o.melde(auftrag.optionen.ohneEinlesen ? 'Neuberechnung von Linien und Laufwegen gestartet' : `Import gestartet: ${auftrag.feeds.map((f) => f.kennung || 'Feed').join(', ')}`);
+      // Nur herunterladen: Die Daten in Betrieb bleiben, wie sie sind.
+      const nurLaden = auftrag.optionen.herunterladen === 'nur' && !auftrag.optionen.ohneEinlesen;
+      o.melde(
+        auftrag.optionen.ohneEinlesen ? 'Neuberechnung von Linien und Laufwegen gestartet'
+          : `${nurLaden ? 'Herunterladen' : 'Import'} gestartet: ${auftrag.feeds.map((f) => f.kennung || 'Feed').join(', ')}`,
+      );
       // Ab dem Schreiben der Vorlagen liegt die neue Datenbank schon an ihrem Platz.
       let dbErsetzt = false;
       o.lauf(auftrag, merke, () => {
@@ -67,6 +72,11 @@ export function erstelleImportSteuerung(o: {
         o.vorVorlagen?.();
       })
         .then(async () => {
+          if (nurLaden) {
+            merke('Fertig: Die Feeds sind heruntergeladen. In Betrieb gehen sie mit dem nächsten Import.');
+            o.melde('Herunterladen abgeschlossen.');
+            return;
+          }
           merke('Stelle den Server auf die neuen Daten um …');
           await o.uebernimm();
           merke('Fertig: Die neuen Daten sind in Betrieb.');

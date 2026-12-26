@@ -26,9 +26,14 @@ Neustart.
 
 ### Import (`/admin/import`)
 
-Lädt alle Feeds der Liste neu und ersetzt die
+Liest alle Feeds der Liste ein und ersetzt die
 Fahrplandaten, im Hintergrund und ohne Neustart; bis zum Ende bleiben die
-bisherigen Daten in Betrieb. Quellen sind der Katalog von Transitous, eine
+bisherigen Daten in Betrieb. Herunterladen und Importieren sind getrennt:
+Ein heruntergeladener Feed bleibt unter `data/feeds/` liegen, „Import
+starten“ liest ihn von dort und holt nur, was noch fehlt. Neu geholt wird mit
+„Neu herunterladen“ je Feed oder „Alle neu herunterladen“; in Betrieb geht
+das erst mit dem nächsten Import. Die Dateien belegen dauerhaft Platz (der
+Deutschland-Feed etwa 400 MB). Quellen sind der Katalog von Transitous, eine
 http(s)-Adresse oder eine hochgeladene ZIP-Datei (bis 2 GiB). Mit
 `ADMIN_PASSWORT` startet der Server auch ohne Daten; der erste Feed kommt dann
 über diese Seite. Die Liste liegt in
@@ -104,10 +109,11 @@ Dienst als Benutzer `kursbuch` läuft; die Pfade entsprechend anpassen.
 
 ### Fahrplandaten nach Zeitplan neu laden
 
-`npm run import:starten` stößt am
-laufenden Server denselben Import an wie der Knopf unter `/admin/import`: im
-Hintergrund, ohne Neustart, die bisherigen Daten bleiben bis zum Ende in
-Betrieb. Der Befehl meldet sich mit `ADMIN_PASSWORT` aus der `.env` an,
+`npm run import:starten` lädt am laufenden Server alle Feeds mit Adresse neu
+herunter und stößt dann denselben Import an wie der Knopf unter
+`/admin/import`: im Hintergrund, ohne Neustart, die bisherigen Daten bleiben
+bis zum Ende in Betrieb. Mit `--ohne-herunterladen` gelten die Dateien, die
+schon da sind. Der Befehl meldet sich mit `ADMIN_PASSWORT` aus der `.env` an,
 wartet auf das Ende und meldet sich wieder ab.
 
 ```

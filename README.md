@@ -111,6 +111,7 @@ Vorlagen bearbeiten, Farben und Quellenangaben pflegen
 | `npm run verkehrsmittel` | Bestand auf den Stand von `verkehrsmittel.json` bringen, ohne Import |
 | `npm run regeln` | Zuordnung der Kalenderregeln zeigen |
 | `npm run pruefen` | alle Tabellen bauen, Dauer und Auffälligkeiten melden |
+| `npm run feedvergleich -- <Feed A> <Feed B>` | zwei Feeds des Bestands Fahrt für Fahrt abgleichen: was nur einer von beiden liefert |
 
 ## Mitmachen
 

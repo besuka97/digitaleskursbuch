@@ -18,8 +18,8 @@ export interface SystemLinie {
   halte: ReadonlySet<string>;
 }
 
-/** Die Namen der Systeme einer Linie, in der Reihenfolge der Datei. */
-export type SystemZuordnung = (linie: SystemLinie) => string[];
+/** Die Namen der Systeme einer Linie, in der Reihenfolge der Datei; `kategorien` nennt je System das festgelegte Verkehrsmittel. */
+export type SystemZuordnung = ((linie: SystemLinie) => string[]) & { kategorien?: ReadonlyMap<string, VerkehrsmittelId> };
 
 export const KEINE_SYSTEME: SystemZuordnung = () => [];
 
@@ -38,6 +38,13 @@ const liste = (wert: unknown, wo: string, feld: string): string[] | undefined =>
   return namen.length > 0 ? namen : undefined;
 };
 
+const verkehrsmittelAus = (wert: unknown, wo: string): VerkehrsmittelId | undefined => {
+  if (wert === undefined || wert === null || wert === '') return undefined;
+  const verkehrsmittel = VERKEHRSMITTEL.find((v) => v.id === wert)?.id;
+  if (!verkehrsmittel) throw new Error(`${wo}: "verkehrsmittel" ist unbekannt (erlaubt: ${VERKEHRSMITTEL.map((v) => v.id).join(', ')})`);
+  return verkehrsmittel;
+};
+
 function pruefeAuswahl(roh: unknown, wo: string): SystemAuswahl {
   const e = (typeof roh === 'object' && roh !== null ? roh : {}) as Record<string, unknown>;
   const feed = text(e.feed, wo, 'feed');
@@ -46,11 +53,7 @@ function pruefeAuswahl(roh: unknown, wo: string): SystemAuswahl {
   const halt = text(e.halt, wo, 'halt');
   const linien = liste(e.linien, wo, 'linien');
   const ohne = liste(e.ohne, wo, 'ohne');
-  let verkehrsmittel: VerkehrsmittelId | undefined;
-  if (e.verkehrsmittel !== undefined && e.verkehrsmittel !== null && e.verkehrsmittel !== '') {
-    verkehrsmittel = VERKEHRSMITTEL.find((v) => v.id === e.verkehrsmittel)?.id;
-    if (!verkehrsmittel) throw new Error(`${wo}: "verkehrsmittel" ist unbekannt (erlaubt: ${VERKEHRSMITTEL.map((v) => v.id).join(', ')})`);
-  }
+  const verkehrsmittel = verkehrsmittelAus(e.verkehrsmittel, wo);
   if (muster !== undefined) {
     try {
       new RegExp(muster);
@@ -85,7 +88,8 @@ export function pruefeSysteme(roh: unknown): SystemVorgabe[] {
     if (namen.has(gleich(name))) throw new Error(`${wo}: Den Namen „${name}“ gibt es schon`);
     namen.add(gleich(name));
     if (!Array.isArray(e.auswahl) || e.auswahl.length === 0) throw new Error(`${wo} („${name}“): "auswahl" fehlt oder ist leer`);
-    return { name, auswahl: e.auswahl.map((a: unknown, j) => pruefeAuswahl(a, `${wo}, Auswahl ${j + 1}`)) };
+    const verkehrsmittel = verkehrsmittelAus(e.verkehrsmittel, wo);
+    return { name, ...(verkehrsmittel ? { verkehrsmittel } : {}), auswahl: e.auswahl.map((a: unknown, j) => pruefeAuswahl(a, `${wo}, Auswahl ${j + 1}`)) };
   });
 }
 
@@ -135,5 +139,6 @@ export function trifft(auswahl: SystemAuswahl, linie: SystemLinie): boolean {
 export function zuordnungAus(vorgaben: SystemVorgabe[]): SystemZuordnung {
   if (vorgaben.length === 0) return KEINE_SYSTEME;
   const systeme = vorgaben.map((s) => ({ name: s.name, auswahl: s.auswahl.map(bereite) }));
-  return (linie) => systeme.filter((s) => s.auswahl.some((a) => a(linie))).map((s) => s.name);
+  const kategorien = new Map(vorgaben.flatMap((s) => (s.verkehrsmittel ? [[s.name, s.verkehrsmittel] as const] : [])));
+  return Object.assign((linie: SystemLinie) => systeme.filter((s) => s.auswahl.some((a) => a(linie))).map((s) => s.name), { kategorien });
 }

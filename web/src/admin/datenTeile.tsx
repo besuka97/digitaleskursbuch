@@ -16,6 +16,8 @@ export function Abschnitt(p: {
   stand: unknown;
   /** Der Anfangsstand ist schon eine Änderung (eine vorbereitete Zeile). */
   neu?: boolean;
+  /** Der Speichern-Knopf steht über dem Inhalt statt darunter: bei langen Listen, die oben wachsen. */
+  speichernOben?: boolean;
   children: ReactNode | ((fehlerZeile: number | null) => ReactNode);
   /** Liefert die Meldung nach gelungenem Speichern. */
   onSpeichern: () => Promise<string>;
@@ -61,23 +63,27 @@ export function Abschnitt(p: {
     setLaeuft(false);
   }
   const fehlerZeile = fehler?.zeile !== undefined && fehler.stand === stand ? fehler.zeile : null;
+  const speichern = (
+    <div className={stil.datenFuss}>
+      <button type="button" className={`${stil.knopf} ${stil.haupt}`} disabled={laeuft} onClick={speichere}>
+        {laeuft ? 'Speichert …' : 'Speichern'}
+      </button>
+      {meldung && !geaendert && <span role="status">{meldung}</span>}
+      {geaendert && !fehler && <span className={stil.offen}>Ungespeicherte Änderungen</span>}
+      {fehler && (
+        <span className={stil.fehler} role="alert">
+          {fehler.meldung}
+        </span>
+      )}
+    </div>
+  );
   return (
     <section ref={abschnitt} className={stil.block} aria-labelledby={kennung}>
       <h2 id={kennung}>{p.titel}</h2>
       <p className={stil.leise}>{p.erklaerung}</p>
+      {p.speichernOben && speichern}
       {typeof p.children === 'function' ? p.children(fehlerZeile) : p.children}
-      <div className={stil.datenFuss}>
-        <button type="button" className={`${stil.knopf} ${stil.haupt}`} disabled={laeuft} onClick={speichere}>
-          {laeuft ? 'Speichert …' : 'Speichern'}
-        </button>
-        {meldung && !geaendert && <span role="status">{meldung}</span>}
-        {geaendert && !fehler && <span className={stil.offen}>Ungespeicherte Änderungen</span>}
-        {fehler && (
-          <span className={stil.fehler} role="alert">
-            {fehler.meldung}
-          </span>
-        )}
-      </div>
+      {!p.speichernOben && speichern}
     </section>
   );
 }

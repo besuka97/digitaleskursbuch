@@ -46,6 +46,18 @@ test('der Filter system liefert nur dessen Linien, auch bei Schrägstrich im Nam
   expect(seite.verschieden).toBe(1);
 });
 
+test('die Kategorie eines Systems gilt in der Gliederung nach System für seine Linien, nach Unternehmen nicht', async () => {
+  const { app, linien } = await server({ systeme: [{ name: 'Netz West', verkehrsmittel: 'sbahn', auswahl: [{ unternehmen: 'Verkehrsbetriebe A', linien: ['1'] }] }] });
+  const eigene = (await linien('')).linien.find((l) => l.unternehmen === 'Verkehrsbetriebe A' && l.name === '1')!.verkehrsmittel;
+  expect(eigene).not.toBe('sbahn');
+  expect(kurz(await linien('?gruppe=system&verkehrsmittel=sbahn'))).toEqual(['Netz West|Verkehrsbetriebe A|1']);
+  expect(kurz(await linien(`?gruppe=system&verkehrsmittel=${eigene}`))).not.toContain('Netz West|Verkehrsbetriebe A|1');
+  expect((await linien('?system=Netz%20West')).linien.map((l) => l.verkehrsmittel)).toEqual(['sbahn']);
+  expect((await linien('?gruppe=unternehmen&verkehrsmittel=sbahn')).linien).toEqual([]);
+  const uebersicht = (await app.inject('/api/uebersicht')).json() as Uebersicht;
+  expect(uebersicht.verkehrsmittel.find((v) => v.id === 'sbahn')?.linien).toBe(1);
+});
+
 test('die Übersicht nennt die Systeme, die Suche findet Linien über den Systemnamen', async () => {
   const { app, linien } = await server(ZWEI_NETZE);
   const uebersicht = (await app.inject('/api/uebersicht')).json() as Uebersicht;

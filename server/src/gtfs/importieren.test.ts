@@ -64,6 +64,23 @@ test('zwei Feeds: IDs bleiben getrennt, Bahnhöfe mit IFOPT fallen zusammen, der
   expect((db.prepare("SELECT bitmaske FROM dienste WHERE service_id='a:wt'").pluck().get() as Buffer).length).toBe(21);
 });
 
+test('ein Feed ohne ein Verkehrsmittel: dessen Routen, Fahrten und Halte entfallen nur dort', async () => {
+  const ziel = join(tmpOrdner(), 'gtfs.sqlite');
+  await importiereGtfs({
+    quelle: [],
+    feeds: [{ kennung: 'a', quelle: minifeedOrdner }, { kennung: 'b', quelle: minifeedOrdner, ohneVerkehrsmittel: ['tram'] }],
+    zielDb: ziel,
+  });
+  const db = oeffneDb(ziel);
+  const zahl = (sql: string) => db.prepare(sql).pluck().get() as number;
+  // Die Linie 1 des Minifeeds ist die einzige Straßenbahn.
+  expect(db.prepare("SELECT route_id FROM routes WHERE short_name = '1'").pluck().all()).toEqual(['a:r1']);
+  expect(zahl("SELECT count(*) FROM trips WHERE route_id = 'a:r1'")).toBeGreaterThan(0);
+  expect(zahl("SELECT count(*) FROM trips WHERE trip_id LIKE 'b:%'")).toBe(zahl("SELECT count(*) FROM trips WHERE trip_id LIKE 'a:%' AND route_id <> 'a:r1'"));
+  expect(zahl('SELECT count(*) FROM stop_times st LEFT JOIN trips t USING (trip_id) WHERE t.trip_id IS NULL')).toBe(0);
+  expect(feedMeta(db).feeds.map((f) => f.ohneVerkehrsmittel)).toEqual([undefined, ['tram']]);
+});
+
 test('Kennungen der Feeds: aus dem Dateinamen, doppelte werden abgelehnt', () => {
   expect(leseQuellen(['https://example.org/gtfs/de_KVV.gtfs.zip', 'delfi=/daten/x.zip'])).toEqual([
     { kennung: 'de-kvv', quelle: 'https://example.org/gtfs/de_KVV.gtfs.zip' },

@@ -125,7 +125,8 @@ test('Feed-Liste: neue Quellen nur als Adresse oder hochgeladene Datei, nicht al
   // Zugangsdaten bleiben auf dem Server; das Land kommt ohne Angabe aus der Kennung.
   expect((await s.zustand()).feeds).toEqual([
     { kennung: 'de-hoch', quelle: ziel, land: 'de' },
-    { kennung: 'at-wien', quelle: 'https://example.org/wien.zip', land: 'at' },
+    // Der Feed mit Adresse ist noch nicht heruntergeladen; beim hochgeladenen gibt es nichts zu holen.
+    { kennung: 'at-wien', quelle: 'https://example.org/wien.zip', land: 'at', heruntergeladenAm: null },
   ]);
   // Unverändert zurückgeschickt, behält der Eintrag seine Zugangsdaten.
   await s.setzeFeeds([{ kennung: 'at-wien', quelle: 'https://example.org/wien.zip', land: 'at' }]);

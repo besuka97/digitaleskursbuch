@@ -17,6 +17,8 @@ interface AuswahlZeile {
 }
 interface SystemZeile {
   name: string;
+  /** Kategorie des Systems; leer = jede Linie mit ihrer eigenen. */
+  verkehrsmittel: VerkehrsmittelId | '';
   /** Zahl der Linien beim letzten Speichern; null, solange das System neu oder geändert ist. */
   linien: number | null;
   auswahl: AuswahlZeile[];
@@ -39,8 +41,8 @@ const alsAuswahl = (z: AuswahlZeile): SystemAuswahl => ({
   ...(liste(z.ohne).length ? { ohne: liste(z.ohne) } : {}),
   ...(z.halt.trim() ? { halt: z.halt.trim() } : {}),
 });
-const alsSystem = (s: SystemStand): SystemZeile => ({ name: s.name, linien: s.linien, auswahl: s.auswahl.map(alsZeile) });
-const alsVorgabe = (s: SystemZeile): SystemVorgabe => ({ name: s.name.trim(), auswahl: s.auswahl.map(alsAuswahl) });
+const alsSystem = (s: SystemStand): SystemZeile => ({ name: s.name, verkehrsmittel: s.verkehrsmittel ?? '', linien: s.linien, auswahl: s.auswahl.map(alsZeile) });
+const alsVorgabe = (s: SystemZeile): SystemVorgabe => ({ name: s.name.trim(), ...(s.verkehrsmittel ? { verkehrsmittel: s.verkehrsmittel } : {}), auswahl: s.auswahl.map(alsAuswahl) });
 
 const QUELLE: Record<SystemVorschlag['quelle'], string> = {
   kuerzel: 'Kürzel der Linienfarben',
@@ -99,7 +101,7 @@ export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege
   }
 
   const alsNeues = (v: SystemVorschlag) => {
-    setSysteme([...systeme, { name: v.name ?? '', linien: null, auswahl: v.auswahl.map(alsZeile) }]);
+    setSysteme([{ name: v.name ?? '', verkehrsmittel: '', linien: null, auswahl: v.auswahl.map(alsZeile) }, ...systeme]);
     setUebernommen([...uebernommen, kennung(v)]);
   };
   const zuSystem = (v: SystemVorschlag, i: number) => {
@@ -128,8 +130,9 @@ export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege
   return (
     <Abschnitt
       titel="Systeme"
+      speichernOben
       stand={systeme.map(alsVorgabe)}
-      erklaerung="Wonach die Linienlisten gegliedert sind: S-Bahn RheinNeckar statt „DB Regio AG Mitte Region Südwest“. Eine Linie gehört zu einem System, wenn eine seiner Auswahlen zutrifft; in einer Auswahl müssen alle ausgefüllten Felder zutreffen. Eine Linie kann in mehreren Systemen stehen, Linien ohne System stehen unter ihrem Unternehmen. Wirkt sofort, ohne Import."
+      erklaerung="Wonach die Linienlisten gegliedert sind: S-Bahn RheinNeckar statt „DB Regio AG Mitte Region Südwest“. Eine Linie gehört zu einem System, wenn eine seiner Auswahlen zutrifft; in einer Auswahl müssen alle ausgefüllten Felder zutreffen. Eine Linie kann in mehreren Systemen stehen, Linien ohne System stehen unter ihrem Unternehmen. Mit einer Kategorie stehen alle Linien des Systems unter dieser, auch ein RE in einer S-Bahn. Wirkt sofort, ohne Import."
       onSpeichern={async () => {
         setSysteme((await speichereSysteme(systeme.map(alsVorgabe))).map(alsSystem));
         setUebernommen([]);
@@ -149,6 +152,10 @@ export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege
           <option key={f} value={f} />
         ))}
       </datalist>
+      {/* Neue Systeme kommen oben in die Liste, gleich unter den Knopf. */}
+      <button type="button" className={stil.textknopf} onClick={() => setSysteme([{ name: '', verkehrsmittel: '', linien: null, auswahl: [LEERE_AUSWAHL] }, ...systeme])}>
+        System hinzufügen
+      </button>
       <Listenfilter name="Systeme durchsuchen" wert={filter} onChange={setFilter} treffer={systeme.filter(passt).length} gesamt={systeme.length} />
       <ol className={stil.regeln}>
         {systeme.map((s, i) => (
@@ -157,6 +164,22 @@ export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege
               <label>
                 <span>Name</span>
                 <input aria-label={`Name, System ${i + 1}`} size={28} value={s.name} onChange={(e) => aendere(i, { name: e.target.value, linien: s.linien, vorschau: s.vorschau })} />
+              </label>
+              <label>
+                <span>Kategorie</span>
+                <select
+                  aria-label={`Kategorie, System ${i + 1}`}
+                  title="Unter dieser Kategorie stehen alle Linien des Systems, gleich wie sie selbst eingestuft sind"
+                  value={s.verkehrsmittel}
+                  onChange={(e) => aendere(i, { verkehrsmittel: e.target.value as VerkehrsmittelId | '', linien: s.linien, vorschau: s.vorschau })}
+                >
+                  <option value="">wie die Linien</option>
+                  {VERKEHRSMITTEL.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
               </label>
               <span className={stil.regelWort}>
                 {s.linien === null ? 'ungespeichert' : s.linien === 0 ? <span className={stil.fehler}>trifft keine Linie</span> : s.linien === 1 ? '1 Linie' : `${s.linien} Linien`}
@@ -211,9 +234,6 @@ export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege
           </li>
         ))}
       </ol>
-      <button type="button" className={stil.textknopf} onClick={() => setSysteme([...systeme, { name: '', linien: null, auswahl: [LEERE_AUSWAHL] }])}>
-        System hinzufügen
-      </button>
 
       <h3>Vorschläge</h3>
       <p className={stil.leise}>

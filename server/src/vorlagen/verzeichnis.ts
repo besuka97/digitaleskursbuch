@@ -781,6 +781,8 @@ export function oeffneVerzeichnis(
     // ersten dieser Linien.
     const familien: Linie[] = [];
     const familienNachSystem: Linie[] = [];
+    // Legt ein System seine Kategorie fest, zählen seine Linien und Familien in der Liste nach System dazu.
+    const imSystem = (system: string, sonst: VerkehrsmittelId): VerkehrsmittelId => systeme.kategorien?.get(system) ?? sonst;
     const ohneZuordnung = { feeds: new Set<string>(), routen: new Set<string>(), halte: new Set<string>(), systeme: [] };
     for (const g of gesamtListe) {
       if (g.kurz.art !== 'familie' || g.linien.length < 2) continue;
@@ -794,7 +796,8 @@ export function oeffneVerzeichnis(
       for (const [k, x] of jeGruppe) {
         const erste = g.linien.find((l) => l.name === x.name && l.unternehmen === x.unternehmen)!;
         familienNachSystem.push({
-          schluessel: `${g.kurz.id}\u0001${k}`, land: g.land, letzterTag: g.letzterTag, name: erste.name, verkehrsmittel: e.verkehrsmittel,
+          schluessel: `${g.kurz.id}\u0001${k}`, land: g.land, letzterTag: g.letzterTag, name: erste.name,
+          verkehrsmittel: x.system === undefined ? e.verkehrsmittel : imSystem(x.system, e.verkehrsmittel),
           unternehmen: x.unternehmen, farbe: erste.farbe, textfarbe: erste.textfarbe, form: erste.form, rand: erste.rand, vorlagen: [kurz(e)],
           nameKlein: erste.name.toLowerCase(), suchtext: g.suchtext, familie: g.kurz.linien, ...ohneZuordnung,
           ...(x.system === undefined ? {} : { system: x.system }),
@@ -810,7 +813,7 @@ export function oeffneVerzeichnis(
       }
     }
     // Array.sort ist stabil: Erst die Folge der Linien (die Familie hinter ihrer Linie), dann nach Gruppe.
-    linienNachSystem = [...sortiert.flatMap((l) => (l.systeme.length === 0 ? [l] : l.systeme.map((system) => ({ ...l, system })))), ...familienNachSystem]
+    linienNachSystem = [...sortiert.flatMap((l) => (l.systeme.length === 0 ? [l] : l.systeme.map((system) => ({ ...l, system, verkehrsmittel: imSystem(system, l.verkehrsmittel) })))), ...familienNachSystem]
       .sort(linienFolge)
       .sort(gruppenFolge);
     // Array.sort ist stabil: Bei gleichem Namen bleibt die Linie vor ihrer Familie.
@@ -1037,7 +1040,10 @@ export function oeffneVerzeichnis(
         if (l.letzterTag < ab) continue;
         jeLand.set(l.land, (jeLand.get(l.land) ?? 0) + 1);
         if (land !== undefined && l.land !== land) continue;
-        jeVm.set(l.verkehrsmittel, (jeVm.get(l.verkehrsmittel) ?? 0) + 1);
+        // Wie in der Liste nach System: Die Linie zählt bei der Kategorie ihres Systems.
+        for (const vm of new Set(l.systeme.length === 0 ? [l.verkehrsmittel] : l.systeme.map((s) => systeme.kategorien?.get(s) ?? l.verkehrsmittel))) {
+          jeVm.set(vm, (jeVm.get(vm) ?? 0) + 1);
+        }
         if (l.unternehmen) {
           const k = `${l.land}\u0001${l.unternehmen}`;
           const u = jeUnternehmen.get(k);

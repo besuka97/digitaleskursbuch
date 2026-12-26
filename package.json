@@ -17,6 +17,7 @@
     "verkehrsmittel": "tsx server/src/cli/verkehrsmittel.ts",
     "vorlagen:erzeugen": "tsx server/src/cli/vorlagenErzeugen.ts",
     "pruefen": "tsx server/src/cli/pruefen.ts",
+    "feedvergleich": "tsx server/src/cli/feedvergleich.ts",
     "regeln": "tsx server/src/cli/regeln.ts",
     "start": "node --env-file-if-exists=.env server/dist/start.js"
   },

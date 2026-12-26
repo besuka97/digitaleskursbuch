@@ -85,11 +85,11 @@ export function Import() {
     }
   }
 
-  async function starte(ohneEinlesen = false) {
+  async function starte(ohneEinlesen = false, laden: { herunterladen?: 'nur'; nurFeed?: string } = {}) {
     setBeschaeftigt(true);
     setFehler(null);
     try {
-      setZustand(await starteImport({ vorlagen: vorlagenNeu ? 'alle' : 'fehlende', nurLinien: !gesamt, ohneEinlesen }));
+      setZustand(await starteImport({ vorlagen: vorlagenNeu ? 'alle' : 'fehlende', nurLinien: !gesamt, ohneEinlesen, ...laden }));
     } catch (f) {
       setFehler((f as ApiFehler).meldung);
     } finally {
@@ -154,7 +154,10 @@ export function Import() {
 
       <section className={stil.block} aria-labelledby="import-feeds">
         <h2 id="import-feeds">Feeds für den nächsten Import</h2>
-        <p className={stil.leise}>Ein Import lädt alle Feeds dieser Liste neu und ersetzt die bisherigen Fahrplandaten.</p>
+        <p className={stil.leise}>
+          Ein Import liest alle Feeds dieser Liste ein und ersetzt die bisherigen Fahrplandaten. Heruntergeladene Dateien bleiben auf dem Server liegen: Der Import
+          holt nur, was noch fehlt. Neu geholt wird hier auf Knopfdruck; in Betrieb geht das erst mit dem nächsten Import.
+        </p>
         {feeds.length === 0 ? (
           <p>Die Liste ist leer.</p>
         ) : (
@@ -166,6 +169,20 @@ export function Import() {
                   <li key={f.kennung}>
                     <span className={stil.feedname}>{f.kennung || 'Feed ohne Kennung'}</span>
                     <span className={`${stil.leise} ${stil.feedquelle}`}>{f.quelle}</span>
+                    {f.heruntergeladenAm !== undefined && (
+                      <>
+                        <span className={stil.leise}>{f.heruntergeladenAm ? `heruntergeladen am ${zeitpunkt(f.heruntergeladenAm)}` : 'noch nicht heruntergeladen'}</span>
+                        <button
+                          type="button"
+                          className={stil.textknopf}
+                          disabled={gesperrt}
+                          aria-label={`${f.kennung || 'Feed'} herunterladen`}
+                          onClick={() => void starte(false, { herunterladen: 'nur', nurFeed: f.kennung })}
+                        >
+                          {f.heruntergeladenAm ? 'Neu herunterladen' : 'Herunterladen'}
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       className={stil.textknopf}
@@ -180,6 +197,11 @@ export function Import() {
               </ul>
             </div>
           ))
+        )}
+        {feeds.some((f) => f.heruntergeladenAm !== undefined) && (
+          <button type="button" className={stil.knopf} disabled={gesperrt} onClick={() => void starte(false, { herunterladen: 'nur' })}>
+            Alle neu herunterladen
+          </button>
         )}
       </section>
 
@@ -198,7 +220,7 @@ export function Import() {
       <section className={stil.block} aria-labelledby="import-start">
         <h2 id="import-start">Import starten</h2>
         <p className={stil.leise}>
-          Der Import läuft im Hintergrund und dauert je nach Feed Sekunden bis viele Minuten. Bis er fertig ist, bleiben die bisherigen Daten in Betrieb; danach
+          Der Import liest die heruntergeladenen Feeds ein, ohne sie neu zu holen. Er läuft im Hintergrund und dauert je nach Feed Sekunden bis viele Minuten. Bis er fertig ist, bleiben die bisherigen Daten in Betrieb; danach
           stellt der Server von selbst um.
         </p>
         <div className={stil.optionen}>
@@ -212,7 +234,7 @@ export function Import() {
           </label>
         </div>
         <button type="button" className={stil.knopf} disabled={gesperrt || feeds.length === 0} onClick={() => void starte()}>
-          {laeuft ? 'Import läuft …' : 'Import starten'}
+          {laeuft ? 'Läuft …' : 'Import starten'}
         </button>
         <p className={stil.leise}>
           Ohne die Feeds neu zu laden: Linien, Laufwege und doppelt gelieferte Fahrten der Daten in Betrieb neu berechnen, etwa nach einer neuen Fassung des
