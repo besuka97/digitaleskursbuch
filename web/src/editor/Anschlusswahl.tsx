@@ -1,9 +1,10 @@
-import { ANSCHLUESSE_HOECHSTENS, ANSCHLUSS_HALTE_HOECHSTENS, ANSCHLUSS_UEBERGANG_HOECHSTENS, ANSCHLUSS_UEBERGANG_VORGABE, VERKEHRSMITTEL, type Anschlussleiste, type EditorLinie } from '@kursbuch/shared';
+import { ANSCHLUESSE_HOECHSTENS, ANSCHLUSS_HALTE_HOECHSTENS, ANSCHLUSS_UEBERGANG_HOECHSTENS, ANSCHLUSS_UEBERGANG_VORGABE, type Anschlussleiste, type EditorLinie } from '@kursbuch/shared';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
 import { Auswahl } from './Auswahl';
 import { sucheHalte, sucheLinien } from './editorApi';
 import type { EditorKontext } from './kontext';
 import { linienOption, linienOptionen } from './Kopfdaten';
+import { ausgenommenText, Linienfilter } from './Linienfilter';
 import { abschnitte, anschluesse, anschluesseOhneBezug, fuegeAnschlussEin, loescheAnschluss, setzeAnschluss, verschiebeAnschluss } from './modell';
 import { haltOptionen, type HaltWahl } from './Zeilenliste';
 import stil from './Editor.module.css';
@@ -40,6 +41,9 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
         const titel = `${l.richtung === 'von' ? 'Zubringer' : 'Abbringer'} ${i + 1}${bezugName ? ` in ${bezugName}` : ''}`;
         const setze = (felder: Partial<Omit<Anschlussleiste, 'id'>>, gruppe?: string) => k.aendere(setzeAnschluss(k.vorlage, l.id, felder), gruppe ? `${gruppe}-${l.id}` : undefined);
         const bestimmte = l.routeIds !== undefined;
+        // „Alle Linien“ ist als Filter „alle außer“ gespeichert; dessen Namensliste nimmt wie der feste Ausschluss aus.
+        const alle = !bestimmte && l.lineFilterMode === 'negative';
+        const ausgenommen = alle && l.linePrimaryText.trim() ? ausgenommenText(l.linePrimaryText, l.lineHardExcludeText) : l.lineHardExcludeText;
         // Die gewählten Linien nennt die Auskunft; bis sie da ist, bleibt nur die Zahl der Routen.
         const linien = auskunft?.linien ?? [];
         const ohneLinie = (weg: EditorLinie) => setze({ routeIds: (l.routeIds ?? []).filter((r) => !weg.routeIds.includes(r)) });
@@ -128,10 +132,25 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
               <span>Linien des Anschlusses</span>
               <div className={stil.wahlzeile} role="radiogroup" aria-label={`Art der Linienwahl für ${titel}`}>
                 <label>
+                  <input
+                    type="radio"
+                    name={`anschlusslinien-${l.id}`}
+                    checked={alle}
+                    onChange={() => setze({ routeIds: undefined, lineFilterMode: 'negative', linePrimaryText: '', lineHardExcludeText: ausgenommen })}
+                  />{' '}
+                  alle Linien
+                </label>
+                <label>
                   <input type="radio" name={`anschlusslinien-${l.id}`} checked={bestimmte} onChange={() => setze({ routeIds: l.routeIds ?? [] })} /> bestimmte Linien
                 </label>
                 <label>
-                  <input type="radio" name={`anschlusslinien-${l.id}`} checked={!bestimmte} onChange={() => setze({ routeIds: undefined })} /> nach Liniennamen
+                  <input
+                    type="radio"
+                    name={`anschlusslinien-${l.id}`}
+                    checked={!bestimmte && !alle}
+                    onChange={() => setze({ routeIds: undefined, lineFilterMode: 'positive', linePrimaryText: alle ? '' : l.linePrimaryText, lineHardExcludeText: ausgenommen })}
+                  />{' '}
+                  nach Liniennamen
                 </label>
               </div>
               {bestimmte ? (
@@ -158,35 +177,17 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
                 </>
               ) : (
                 <>
-                  <div className={stil.wahlzeile} role="radiogroup" aria-label={`Wirkung des Filters für ${titel}`}>
-                    <label>
-                      <input type="radio" name={`anschlussfilter-${l.id}`} checked={l.lineFilterMode === 'positive'} onChange={() => setze({ lineFilterMode: 'positive' })} /> nur diese Linien
-                    </label>
-                    <label>
-                      <input type="radio" name={`anschlussfilter-${l.id}`} checked={l.lineFilterMode === 'negative'} onChange={() => setze({ lineFilterMode: 'negative' })} /> alle außer diesen
-                    </label>
-                  </div>
-                  <label className={stil.feld}>
-                    <span>Liniennamen, mit Komma getrennt</span>
-                    <input type="text" value={l.linePrimaryText} placeholder="z. B. S7, S8" onChange={(e) => setze({ linePrimaryText: e.target.value }, 'namen')} />
-                  </label>
-                  <label className={stil.feld}>
-                    <span>Immer ausschließen</span>
-                    <input type="text" value={l.lineHardExcludeText} onChange={(e) => setze({ lineHardExcludeText: e.target.value }, 'ausschluss')} />
-                  </label>
-                  <div className={stil.wahlzeile} role="group" aria-label={`Verkehrsmittel für ${titel}`}>
-                    {VERKEHRSMITTEL.map(({ id, name }) => (
-                      <label key={id}>
-                        <input
-                          type="checkbox"
-                          checked={l.verkehrsmittel.includes(id)}
-                          onChange={(e) => setze({ verkehrsmittel: e.target.checked ? [...l.verkehrsmittel, id] : l.verkehrsmittel.filter((t) => t !== id) })}
-                        />{' '}
-                        {name}
-                      </label>
-                    ))}
-                  </div>
-                  <p className={stil.leise}>Ohne Haken bei den Verkehrsmitteln zählen alle.</p>
+                  <Linienfilter
+                    alle={alle}
+                    namen={l.linePrimaryText}
+                    ausgenommen={ausgenommen}
+                    arten={l.verkehrsmittel}
+                    fuer={titel}
+                    platzhalter="z. B. S7, S8"
+                    onNamen={(t) => setze({ linePrimaryText: t }, 'namen')}
+                    onAusgenommen={(t) => setze(alle ? { linePrimaryText: '', lineHardExcludeText: t } : { lineHardExcludeText: t }, 'ausschluss')}
+                    onArten={(verkehrsmittel) => setze({ verkehrsmittel })}
+                  />
                 </>
               )}
             </div>

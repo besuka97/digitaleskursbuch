@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
-import { VERKEHRSMITTEL, type EditorLinie } from '@kursbuch/shared';
+import type { EditorLinie } from '@kursbuch/shared';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
 import { Auswahl } from './Auswahl';
 import { sucheLinien } from './editorApi';
 import type { EditorKontext } from './kontext';
 import { linienOption, linienOptionen, mehrdeutig, verkehrsmittelName } from './Kopfdaten';
+import { ausText, Linienfilter } from './Linienfilter';
 import { istNurSchneller, linienwahl, nurSchnellerRouten, schnellerToleranz, setzeFilter, setzeLinien, setzeNurSchneller, setzeSchnellerToleranz } from './modell';
 import stil from './Editor.module.css';
 
 const gleicheLinie = (a: EditorLinie, b: EditorLinie) => a.name === b.name && a.verkehrsmittel === b.verkehrsmittel && a.unternehmen === b.unternehmen;
-export const ausText = (t: string) => t.split(',').map((s) => s.trim()).filter(Boolean);
 
-/** Welche Linien in die Tabelle gehören: bestimmte Linien oder ein Filter nach Liniennamen. */
+/** Welche Linien in die Tabelle gehören: alle, bestimmte Linien oder ein Filter nach Liniennamen. */
 export function Linienwahl({ k }: { k: EditorKontext }) {
   const wahl = linienwahl(k.vorlage);
   // Die gewählten Linien kommen aus der Auskunft; zwischen zwei Auskünften gilt, was hier zuletzt gewählt wurde.
@@ -19,13 +19,17 @@ export function Linienwahl({ k }: { k: EditorKontext }) {
   useEffect(() => {
     if (k.auskunft) setGewaehlt(k.auskunft.gewaehlt.linien);
   }, [k.auskunft]);
+  // „Alle Linien“ ist als Filter „alle außer“ gespeichert; dessen Namensliste nimmt wie der feste Ausschluss aus.
+  const alle = wahl.modus === 'namen' && wahl.filter.mode === 'negative';
+  const namen = alle ? [] : wahl.filter.primary;
+  const ausgenommen = alle ? [...new Set([...wahl.filter.primary, ...wahl.filter.exclude])] : wahl.filter.exclude;
   // Textfelder behalten, was getippt wird (auch ein Komma am Ende), bis die Vorlage von außen wechselt.
-  const [nur, setNur] = useState(wahl.filter.primary.join(', '));
-  const [ausschluss, setAusschluss] = useState(wahl.filter.exclude.join(', '));
-  const vonAussen = `${wahl.filter.primary.join(',')}|${wahl.filter.exclude.join(',')}`;
+  const [nur, setNur] = useState(namen.join(', '));
+  const [ausschluss, setAusschluss] = useState(ausgenommen.join(', '));
+  const vonAussen = `${namen.join(',')}|${ausgenommen.join(',')}`;
   useEffect(() => {
-    if (ausText(nur).join(',') !== wahl.filter.primary.join(',')) setNur(wahl.filter.primary.join(', '));
-    if (ausText(ausschluss).join(',') !== wahl.filter.exclude.join(',')) setAusschluss(wahl.filter.exclude.join(', '));
+    if (ausText(nur).join(',') !== namen.join(',')) setNur(namen.join(', '));
+    if (ausText(ausschluss).join(',') !== ausgenommen.join(',')) setAusschluss(ausgenommen.join(', '));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vonAussen]);
 
@@ -47,10 +51,13 @@ export function Linienwahl({ k }: { k: EditorKontext }) {
       <legend>Linien</legend>
       <div className={stil.wahlzeile} role="radiogroup" aria-label="Art der Linienwahl">
         <label>
+          <input type="radio" name="linienmodus" checked={alle} onChange={() => filter({ mode: 'negative', primary: [], exclude: ausgenommen })} /> alle Linien
+        </label>
+        <label>
           <input type="radio" name="linienmodus" checked={wahl.modus === 'bestimmte'} onChange={() => setze(gewaehlt)} /> bestimmte Linien
         </label>
         <label>
-          <input type="radio" name="linienmodus" checked={wahl.modus === 'namen'} onChange={() => filter({})} /> nach Liniennamen
+          <input type="radio" name="linienmodus" checked={wahl.modus === 'namen' && !alle} onChange={() => filter({ mode: 'positive', primary: namen, exclude: ausgenommen })} /> nach Liniennamen
         </label>
       </div>
 
@@ -132,53 +139,21 @@ export function Linienwahl({ k }: { k: EditorKontext }) {
         </>
       ) : (
         <>
-          <div className={stil.wahlzeile} role="radiogroup" aria-label="Wirkung des Filters">
-            <label>
-              <input type="radio" name="filtermodus" checked={wahl.filter.mode === 'positive'} onChange={() => filter({ mode: 'positive' })} /> nur diese Linien
-            </label>
-            <label>
-              <input type="radio" name="filtermodus" checked={wahl.filter.mode === 'negative'} onChange={() => filter({ mode: 'negative' })} /> alle außer diesen
-            </label>
-          </div>
-          <label className={stil.feld}>
-            <span>Liniennamen, mit Komma getrennt</span>
-            <input
-              type="text"
-              value={nur}
-              placeholder="z. B. S1, S11"
-              onChange={(e) => {
-                setNur(e.target.value);
-                filter({ primary: ausText(e.target.value) }, 'liniennamen');
-              }}
-            />
-          </label>
-          <label className={stil.feld}>
-            <span>Immer ausschließen</span>
-            <input
-              type="text"
-              value={ausschluss}
-              placeholder="z. B. SEV"
-              onChange={(e) => {
-                setAusschluss(e.target.value);
-                filter({ exclude: ausText(e.target.value) }, 'ausschluss');
-              }}
-            />
-          </label>
-          <div className={stil.feld} role="group" aria-label="Verkehrsmittel">
-            <span>Nur diese Verkehrsmittel (nichts gewählt = alle)</span>
-            <p className={stil.wahlzeile}>
-              {VERKEHRSMITTEL.map(({ id, name }) => (
-                <label key={id}>
-                  <input
-                    type="checkbox"
-                    checked={wahl.filter.arten.includes(id)}
-                    onChange={(e) => filter({ arten: e.target.checked ? [...wahl.filter.arten, id] : wahl.filter.arten.filter((t) => t !== id) })}
-                  />{' '}
-                  {name}
-                </label>
-              ))}
-            </p>
-          </div>
+          <Linienfilter
+            alle={alle}
+            namen={nur}
+            ausgenommen={ausschluss}
+            arten={wahl.filter.arten}
+            onNamen={(t) => {
+              setNur(t);
+              filter({ primary: ausText(t) }, 'liniennamen');
+            }}
+            onAusgenommen={(t) => {
+              setAusschluss(t);
+              filter(alle ? { primary: [], exclude: ausText(t) } : { exclude: ausText(t) }, 'ausschluss');
+            }}
+            onArten={(arten) => filter({ arten })}
+          />
           <p className={stil.leise}>In die Tabelle kommen nur Linien, die mindestens einen Halt der Vorlage bedienen.</p>
         </>
       )}

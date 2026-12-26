@@ -366,6 +366,21 @@ test('selbst gewählte Signets stehen nach dem Speichern in gewählter Reihenfol
   expect(tabelle.signete![0]!.name).toBe(neu);
 });
 
+test('„alle Linien“ mit einer Ausnahme wird als Filter ohne Namensliste gespeichert', async () => {
+  const nutzer = await oeffneEditor();
+  const art = within(screen.getByRole('radiogroup', { name: /art der linienwahl/i }));
+  await nutzer.click(art.getByRole('radio', { name: /^alle/i }));
+  // Die Namen der bisher gewählten Linien dürfen nicht als Ausnahmen stehen bleiben.
+  const ausgenommen = screen.getByRole('textbox', { name: /^ausgenommen/i }) as HTMLInputElement;
+  expect(ausgenommen.value).toBe('');
+  await nutzer.type(ausgenommen, 'SEV, N1');
+  await speichere(nutzer);
+
+  const d = (await ladeVorlage(id)) as { timetable: Record<string, unknown>; kursbuch?: Record<string, unknown> };
+  expect(d.timetable).toMatchObject({ lineFilterMode: 'negative', linePrimaryText: '', lineHardExcludeText: 'SEV, N1' });
+  expect(d.kursbuch ?? {}).not.toHaveProperty('routeIds');
+});
+
 test('Löschen entfernt die geöffnete Vorlage erst nach Rückfrage und führt zur Übersicht', async () => {
   const nutzer = await oeffneEditor();
   const vorhanden = async () => linienImBaum(await ladeBaum()).some((l) => l.vorlagen.some((v) => v.ids.includes(id)));
