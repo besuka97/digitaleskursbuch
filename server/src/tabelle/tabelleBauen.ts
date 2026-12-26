@@ -254,7 +254,7 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
   // Der Laufweg je Fahrt fehlt in Datenbanken aus älteren Importen; dann wird jede Fahrt einzeln angesehen.
   const mitLaufweg = db.prepare("SELECT 1 FROM pragma_table_info('trips') WHERE name = 'laufweg_id'").get() !== undefined;
   const sqlFahrten = db.prepare(
-    `SELECT trip_id, service_id, ${mitUmlauf ? 'short_name, block_id' : 'NULL AS short_name, NULL AS block_id'}, ${mitHinweisen ? 'hinweis' : 'NULL AS hinweis'}, ${mitLaufweg ? 'laufweg_id' : 'NULL AS laufweg_id'} FROM trips WHERE route_id = ?`,
+    `SELECT trip_id, service_id, ${mitUmlauf ? 'short_name, block_id, erste_ab, letzte_an' : 'NULL AS short_name, NULL AS block_id, NULL AS erste_ab, NULL AS letzte_an'}, ${mitHinweisen ? 'hinweis' : 'NULL AS hinweis'}, ${mitLaufweg ? 'laufweg_id' : 'NULL AS laufweg_id'} FROM trips WHERE route_id = ?`,
   );
   const sqlLaufweg = mitLaufweg ? db.prepare('SELECT bahnhoefe FROM laufwege WHERE laufweg_id = ?').pluck() : null;
   const sqlUmlauf = mitUmlauf
@@ -267,7 +267,8 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
   const sqlNummerDavor = mitUmlauf ? db.prepare(`SELECT ${NUMMER_SPALTEN} FROM trips WHERE short_name = ? AND letzte_an >= ? AND letzte_an <= ? ORDER BY letzte_an DESC`) : null;
   // Ein- und Ausstiegsverbote fehlen in Datenbanken aus älteren Importen.
   const mitVerbot = db.prepare("SELECT 1 FROM pragma_table_info('stop_times') WHERE name = 'verbot'").get() !== undefined;
-  const sqlHaltezeiten = db.prepare(`SELECT stop_id, an, ab, ${mitVerbot ? 'verbot' : '0 AS verbot'}, ${mitHinweisen ? 'hinweis' : 'NULL AS hinweis'} FROM stop_times WHERE trip_id = ? ORDER BY seq`);
+  // Als Listen statt Objekte gelesen: Die Rechnung liest Hunderttausende Zeilen, und jede würde gleich umgepackt.
+  const sqlHaltezeiten = db.prepare(`SELECT stop_id, an, ab, ${mitVerbot ? 'verbot' : '0 AS verbot'}, ${mitHinweisen ? 'hinweis' : 'NULL AS hinweis'} FROM stop_times WHERE trip_id = ? ORDER BY seq`).raw();
   const sqlDienst = db.prepare('SELECT bitmaske FROM dienste WHERE service_id = ?').pluck();
 
   const gattungsRegel = o.gattungen ?? gattungsFinder(GATTUNGS_VORGABEN);
@@ -316,14 +317,27 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
     `SELECT t.route_id, ${mitUmlauf ? 't.short_name' : 'NULL'} AS zugnummer, r.short_name, r.long_name, coalesce(a.name, '') AS unternehmen
      FROM trips t JOIN routes r ON r.route_id = t.route_id LEFT JOIN agency a ON a.agency_id = r.agency_id WHERE t.trip_id = ?`,
   );
-  const sqlUnternehmen = db.prepare("SELECT coalesce(a.name, '') FROM trips t JOIN routes r ON r.route_id = t.route_id LEFT JOIN agency a ON a.agency_id = r.agency_id WHERE t.trip_id = ?").pluck();
-  /** Kennzeichen einer Fahrt auf ganzer Länge: gleich bei gleichen Bahnhöfen, Steigen, Zeiten und gleichem Unternehmen. */
-  const gleichVon = (tripId: string): string => {
-    const h = createHash('sha1');
-    h.update(String(sqlUnternehmen.get(tripId) ?? ''));
-    // Verglichen wird, was die Einzelheiten zeigen: Zwei Halte desselben Bahnhofs ohne oder mit gleichem Steig sind gleich.
-    for (const x of halteDer(tripId)) h.update(`|${x.bahnhofId},${steigVon(x.stopId) ?? ''},${x.an},${x.ab},${x.verbot}`);
-    return h.digest('base64').slice(0, 12);
+  const unternehmenJeRoute = new Map<string, string>();
+  const gleichCache = new Lru<string>(100_000);
+  /**
+   * Kennzeichen einer Fahrt auf ganzer Länge: gleich bei gleichen Bahnhöfen, Steigen, Zeiten und gleichem Unternehmen.
+   * `routeId`: die Route dieser Fahrt.
+   */
+  const gleichVon = (tripId: string, routeId: string): string => {
+    let gleich = gleichCache.hole(tripId);
+    if (gleich === undefined) {
+      let unternehmen = unternehmenJeRoute.get(routeId);
+      if (unternehmen === undefined) {
+        unternehmen = String(sqlRouteUnternehmen.get(routeId) ?? '');
+        unternehmenJeRoute.set(routeId, unternehmen);
+      }
+      // Verglichen wird, was die Einzelheiten zeigen: Zwei Halte desselben Bahnhofs ohne oder mit gleichem Steig sind gleich.
+      let text = unternehmen;
+      for (const x of halteDer(tripId)) text += `|${x.bahnhofId},${steigVon(x.stopId) ?? ''},${x.an},${x.ab},${x.verbot}`;
+      gleich = createHash('sha1').update(text).digest('base64').slice(0, 12);
+      gleichCache.setze(tripId, gleich);
+    }
+    return gleich;
   };
   const dienstCache = new Lru<{ tage: Uint8Array | null }>(20_000);
   const tageVonDienst = (serviceId: string): Uint8Array | null => {
@@ -354,8 +368,18 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
     return u;
   };
   /** Fahrten mit dieser Zugnummer, die höchstens `grenze` Sekunden nach (richtung 1) bzw. vor `zeit` beginnen bzw. enden. */
-  const fahrtenMitNummer = (zugnummer: string, zeit: number, richtung: 1 | -1, grenze: number): UmlaufFahrt[] =>
-    ((richtung === 1 ? sqlNummerDanach?.all(zugnummer, zeit, zeit + grenze) : sqlNummerDavor?.all(zugnummer, zeit - grenze, zeit)) as UmlaufFahrt[] | undefined) ?? [];
+  // Zwischengespeichert: Viele Fahrten fragen dasselbe (gleiche Nummer, gleiche Zeit), und eine Anschlussleiste
+  // sieht die Fahrten ihrer Tabelle ein zweites Mal an.
+  const nummerCache = new Lru<UmlaufFahrt[]>(20_000);
+  const fahrtenMitNummer = (zugnummer: string, zeit: number, richtung: 1 | -1, grenze: number): UmlaufFahrt[] => {
+    const schluessel = `${richtung}|${zeit}|${grenze}|${zugnummer}`;
+    let f = nummerCache.hole(schluessel);
+    if (!f) {
+      f = ((richtung === 1 ? sqlNummerDanach?.all(zugnummer, zeit, zeit + grenze) : sqlNummerDavor?.all(zugnummer, zeit - grenze, zeit)) as UmlaufFahrt[] | undefined) ?? [];
+      nummerCache.setze(schluessel, f);
+    }
+    return f;
+  };
   /**
    * Gilt die Zugnummer als Zeichen einer Weiterfahrt? Nur bei der Eisenbahn (Fern-, Regionalverkehr, S-Bahn):
    * Bei Bus und Straßenbahn ist sie meist eine laufende Nummer, die auch fremde Linien tragen.
@@ -372,6 +396,41 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
     }
     return gilt;
   };
+  const sqlErsterHalt = db.prepare('SELECT an, ab FROM stop_times WHERE trip_id = ? ORDER BY seq LIMIT 1');
+  const sqlLetzterHalt = db.prepare('SELECT an, ab FROM stop_times WHERE trip_id = ? ORDER BY seq DESC LIMIT 1');
+  /**
+   * Findet `ketten` zu dieser Fahrt eine Weiterfahrt davor oder danach? Entschieden wie dort im ersten Schritt, aber
+   * ohne alle Halte zu lesen: Es zählen nur Abfahrt am ersten und Ankunft am letzten Halt. Beide stehen als
+   * `erste_ab` und `letzte_an` schon an der Fahrt; nur wo sie fehlen, wird nachgelesen. false heißt nein;
+   * true heißt nur, dass es zeitlich passende Fahrten gibt.
+   */
+  const kannKetteHaben = (f: { trip_id: string; block_id: string | null; short_name: string | null; erste_ab: number | null; letzte_an: number | null }, routeId: string): boolean => {
+    if (!sqlUmlauf) return false;
+    if (!f.block_id && !(f.short_name && nummerGilt(routeId))) return false;
+    let ab = f.erste_ab;
+    let an = f.letzte_an;
+    if (ab === null || an === null) {
+      const erster = sqlErsterHalt.get(f.trip_id) as { an: number | null; ab: number | null } | undefined;
+      const letzter = sqlLetzterHalt.get(f.trip_id) as { an: number | null; ab: number | null } | undefined;
+      if (!erster || !letzter) return false;
+      ab = erster.ab ?? erster.an;
+      an = letzter.an ?? letzter.ab;
+    }
+    for (const richtung of [1, -1] as const) {
+      const zeit = richtung === 1 ? an : ab;
+      if (zeit === null) continue;
+      const nah = (x: UmlaufFahrt, grenze: number): boolean => {
+        if (x.trip_id === f.trip_id) return false;
+        const rand = richtung === 1 ? x.erste_ab : x.letzte_an;
+        if (rand === null) return false;
+        const abstand = richtung === 1 ? rand - zeit : zeit - rand;
+        return abstand >= 0 && abstand <= grenze;
+      };
+      if (f.block_id && umlaufVon(f.block_id).some((x) => nah(x, LAENGSTE_STANDZEIT))) return true;
+      if (f.short_name && nummerGilt(routeId) && fahrtenMitNummer(f.short_name, zeit, richtung, LAENGSTE_STANDZEIT_ZUG).some((x) => nah(x, LAENGSTE_STANDZEIT_ZUG))) return true;
+    }
+    return false;
+  };
   const gemeinsamerTag = (a: Uint8Array, b: Uint8Array): boolean => {
     for (let i = 0; i < a.length; i++) if (a[i] && b[i]) return true;
     return false;
@@ -379,13 +438,19 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
   const und = (a: Uint8Array, b: Uint8Array): Uint8Array => a.map((x, i) => (x && b[i] ? 1 : 0));
   const ohne = (a: Uint8Array, b: Uint8Array): Uint8Array => a.map((x, i) => (x && !b[i] ? 1 : 0));
   const halteCache = new Lru<HaltDerFahrt[]>(5_000);
+  /**
+   * Solange eine Tabelle mit Anschlussleisten gebaut wird: die Halte aller dabei gelesenen Fahrten. Die Leisten sehen
+   * großenteils dieselben Fahrten an wie die Tabelle (durchgebundene Linien), der allgemeine Speicher ist dafür zu klein.
+   */
+  let halteDerRechnung: Lru<HaltDerFahrt[]> | null = null;
   const halteDer = (tripId: string): HaltDerFahrt[] => {
-    let h = halteCache.hole(tripId);
+    const speicher = halteDerRechnung ?? halteCache;
+    let h = speicher.hole(tripId);
     if (!h) {
-      h = (sqlHaltezeiten.all(tripId) as { stop_id: string; an: number | null; ab: number | null; verbot: number; hinweis: string | null }[]).map((z) => ({
-        stopId: z.stop_id, bahnhofId: bahnhofFuer(z.stop_id) ?? z.stop_id, an: z.an, ab: z.ab, verbot: z.verbot, hinweis: hinweisText(z.hinweis),
+      h = (sqlHaltezeiten.all(tripId) as [stopId: string, an: number | null, ab: number | null, verbot: number, hinweis: string | null][]).map((z) => ({
+        stopId: z[0], bahnhofId: bahnhofFuer(z[0]) ?? z[0], an: z[1], ab: z[2], verbot: z[3], hinweis: hinweisText(z[4]),
       }));
-      halteCache.setze(tripId, h);
+      speicher.setze(tripId, h);
     }
     return h;
   };
@@ -421,6 +486,7 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
       { fahrten: start.short_name && nummerGilt(start.route_id) ? fahrtenMitNummer(start.short_name, zeit, richtung, LAENGSTE_STANDZEIT_ZUG) : [], grenze: LAENGSTE_STANDZEIT_ZUG },
     ];
     for (const q of quellen) {
+      if (q.fahrten.length === 0) continue;
       if (!gemeinsamerTag(rest, rest)) break;
       // Kandidaten nach zeitlicher Nähe; je Tag zählt nur der nächste.
       const kandidaten = q.fahrten
@@ -541,6 +607,21 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
   function baueGrundlage(
     eintrag: VorlagenEintrag, datei: VorlagenDatei, betrieb: boolean, frei?: { fahrtenGrenze?: number; zeitGrenzeMs?: number },
     /** Für die Anschlussleisten einer Tabelle: Sie zählen in deren Grenzen mit. */
+    geteilt?: { angesehen: number; schluss: number },
+  ): Grundlage {
+    // Die Tabelle selbst (nicht ihre Leisten) hält die gelesenen Halte fest, bis auch die Leisten gebaut sind.
+    const mitLeisten = !geteilt && halteDerRechnung === null && (datei.kursbuch?.anschluesse ?? []).some((a) => a.halte.length > 0);
+    if (!mitLeisten) return baueGrundlageAus(eintrag, datei, betrieb, frei, geteilt);
+    halteDerRechnung = new Lru<HaltDerFahrt[]>(30_000);
+    try {
+      return baueGrundlageAus(eintrag, datei, betrieb, frei, geteilt);
+    } finally {
+      halteDerRechnung = null;
+    }
+  }
+
+  function baueGrundlageAus(
+    eintrag: VorlagenEintrag, datei: VorlagenDatei, betrieb: boolean, frei?: { fahrtenGrenze?: number; zeitGrenzeMs?: number },
     geteilt?: { angesehen: number; schluss: number },
   ): Grundlage {
     const fahrtenGrenze = frei?.fahrtenGrenze ?? Infinity;
@@ -678,20 +759,55 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       // Eine Spalte braucht Halte an zwei Bahnhöfen der Tabelle. Ob der Laufweg einer Fahrt so viele berührt, steht
       // schon in `laufwege`: Die übrigen Fahrten (eine S-Bahn, die nur den Knoten streift) werden gar nicht erst geladen.
       const noetig = Math.min(2, bahnhoefe.size);
-      const laufwegPasst = new Map<number, boolean>();
-      const kommtInFrage = (laufwegId: number | null): boolean => {
-        if (laufwegId === null || !sqlLaufweg) return true;
+      // Zeigt die Spalte nur die Fahrt selbst (keine ganze Kette, kein Ring), braucht sie Halte an zwei verschiedenen
+      // Bahnhöfen in der Reihenfolge der Zeilen. Auch das steht im Laufweg: Fahrten der Gegenrichtung fallen weg,
+      // bevor ihre Haltezeiten gelesen und ihre Weiterfahrten gesucht werden.
+      const gerichtet = !ganzeRoute && !ring && bahnhoefe.size > 1;
+      const zeilenVon = new Map<string, { erste: number; letzte: number }>();
+      plaetzeRoh.forEach((p, i) => {
+        for (const b of p.bezuege ? p.bezuege.map((x) => x.bahnhofId) : [p.bahnhofId]) {
+          const z = zeilenVon.get(b);
+          if (z) z.letzte = i;
+          else zeilenVon.set(b, { erste: i, letzte: i });
+        }
+      });
+      const inReihenfolge = (folge: string[]): boolean => {
+        /** Je schon berührtem Bahnhof der Tabelle sein oberster Platz. */
+        const davor = new Map<string, number>();
+        for (const b of folge) {
+          const z = zeilenVon.get(b);
+          if (!z) continue;
+          for (const [frueher, erste] of davor) if (frueher !== b && erste < z.letzte) return true;
+          if (!davor.has(b)) davor.set(b, z.erste);
+        }
+        return false;
+      };
+      // Mit ganzer Route zeigt die Spalte auch die Weiterfahrten: Eine Fahrt der Gegenrichtung kann dann nur über
+      // eine Kette in die Tabelle kommen. Hat sie sicher keine, fällt sie ebenso früh weg.
+      const gerichtetOhneKette = ganzeRoute && bahnhoefe.size > 1;
+      const laufwegPasst = new Map<number, { beruehrt: boolean; gerichtet: boolean }>();
+      const laufwegVon = (laufwegId: number): { beruehrt: boolean; gerichtet: boolean } => {
         let passt = laufwegPasst.get(laufwegId);
         if (passt === undefined) {
-          const json = sqlLaufweg.get(laufwegId) as string | undefined;
-          passt = json === undefined || new Set((JSON.parse(json) as string[]).filter((b) => bahnhoefe.has(b))).size >= noetig;
+          const json = sqlLaufweg!.get(laufwegId) as string | undefined;
+          const folge = json === undefined ? null : (JSON.parse(json) as string[]);
+          passt = {
+            beruehrt: folge === null || new Set(folge.filter((b) => bahnhoefe.has(b))).size >= noetig,
+            gerichtet: folge === null || !(gerichtet || gerichtetOhneKette) || inReihenfolge(folge),
+          };
           laufwegPasst.set(laufwegId, passt);
         }
         return passt;
       };
+      const kommtInFrage = (fahrt: { trip_id: string; laufweg_id: number | null; block_id: string | null; short_name: string | null; erste_ab: number | null; letzte_an: number | null }, routeId: string): boolean => {
+        if (fahrt.laufweg_id === null || !sqlLaufweg) return true;
+        const weg = laufwegVon(fahrt.laufweg_id);
+        if (!weg.beruehrt) return false;
+        return weg.gerichtet || (gerichtetOhneKette && kannKetteHaben(fahrt, routeId));
+      };
       for (const route of routen) {
-        for (const fahrt of sqlFahrten.all(route.route_id) as { trip_id: string; service_id: string; short_name: string | null; block_id: string | null; hinweis: string | null; laufweg_id: number | null }[]) {
-          if (!kommtInFrage(fahrt.laufweg_id)) continue;
+        for (const fahrt of sqlFahrten.all(route.route_id) as { trip_id: string; service_id: string; short_name: string | null; block_id: string | null; erste_ab: number | null; letzte_an: number | null; hinweis: string | null; laufweg_id: number | null }[]) {
+          if (!kommtInFrage(fahrt, route.route_id)) continue;
           if (++zaehler.angesehen > fahrtenGrenze) throw new ZuVieleFahrten();
           if (Date.now() >= zaehler.schluss) throw new ZuAufwendig();
           const tageDerFahrt = tageVonDienst(fahrt.service_id);
@@ -823,7 +939,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           const eigene = ganzeRoute && mitKette ? (alleGlieder[bestesGlied]?.fahrt.trip_id ?? fahrt.trip_id) : fahrt.trip_id;
           const gattung = gattungMitSignet(eigene, massgeblich, zugnummer);
           spalten.push({
-            fahrten: [{ id: eigene, gleich: gleichVon(eigene), tage, ...(mitKette ? { kette: [...vor.glieder, ...nach.glieder].map((x) => x.fahrt.trip_id).concat(fahrt.trip_id) } : {}) }],
+            fahrten: [{ id: eigene, gleich: gleichVon(eigene, massgeblich.route_id), tage, ...(mitKette ? { kette: [...vor.glieder, ...nach.glieder].map((x) => x.fahrt.trip_id).concat(fahrt.trip_id) } : {}) }],
             nurSchneller: nurSchneller.has(massgeblich.route_id) || undefined,
             linie,
             linieSchluessel: massgeblich.linie_id !== null ? String(massgeblich.linie_id) : `n:${linie}`,

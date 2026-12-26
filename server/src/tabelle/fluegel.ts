@@ -12,7 +12,6 @@ export interface RohFluegel {
   tage: Uint8Array;
 }
 
-const zeitenVon = (z: ZeitZelle): number[] => [z.an, z.ab].filter((t): t is number => t !== null);
 
 /**
  * Die gemeinsamen Läufe zweier Fahrten, auch verschiedener Linien (ein Zugteil S7, der andere S8): zusammenhängende
@@ -78,17 +77,20 @@ function gemeinsameLaeufe(a: RohSpalte, b: RohSpalte, zeilen: SortierZeile[]): {
 export function markiereFluegel(spalten: RohSpalte[], zeilen: SortierZeile[], ohne: (s: RohSpalte) => boolean = () => false): RohSpalte[] {
   const draussen = spalten.map(ohne);
   // Wer zur selben Zeit an derselben Zeile steht, kommt als Partner in Frage.
-  const jeZeit = new Map<string, number[]>();
+  // Schlüssel aus Zeile und Zeit als Zahl: Hier laufen je Spalte alle Zellen durch, Texte wären das Teuerste daran.
+  const jeZeit = new Map<number, number[]>();
+  const breite = zeilen.length;
+  const trageEin = (i: number, t: number, nr: number) => {
+    const liste = jeZeit.get(t * breite + i);
+    if (liste) liste.push(nr);
+    else jeZeit.set(t * breite + i, [nr]);
+  };
   spalten.forEach((s, nr) => {
     if (draussen[nr]) return;
     s.zeiten.forEach((z, i) => {
       if (!z) return;
-      for (const t of new Set(zeitenVon(z))) {
-        const k = `${i}|${t}`;
-        const liste = jeZeit.get(k);
-        if (liste) liste.push(nr);
-        else jeZeit.set(k, [nr]);
-      }
+      if (z.an !== null) trageEin(i, z.an, nr);
+      if (z.ab !== null && z.ab !== z.an) trageEin(i, z.ab, nr);
     });
   });
   // Die Tage je Spalte als Bits, 32 je Zahl: Gesucht wird je Fahrt des Feeds, das sind bei Feeds mit einem Dienst je
@@ -106,16 +108,34 @@ export function markiereFluegel(spalten: RohSpalte[], zeilen: SortierZeile[], oh
     if (liste) liste.push(f);
     else vermerke.set(nr, [f]);
   };
+  /** Je Spalte die letzte, für die sie schon als Partner geprüft wurde. */
+  const geprueftFuer = new Int32Array(spalten.length).fill(-1);
   spalten.forEach((s, nr) => {
     if (draussen[nr]) return;
-    const partner = new Set<number>();
+    const eigeneBits = gepackt[nr]!;
+    const partner: number[] = [];
+    // Die meisten Paare sind Tagesvarianten derselben Fahrt und fahren nie am selben Tag: erst prüfen, dann rechnen.
+    const pruefe = (liste: number[] | undefined) => {
+      if (!liste) return;
+      for (const p of liste) {
+        if (p <= nr || geprueftFuer[p] === nr) continue;
+        geprueftFuer[p] = nr;
+        const bits = gepackt[p]!;
+        for (let k = 0; k < bits.length; k++) {
+          if ((eigeneBits[k]! & bits[k]!) !== 0) {
+            partner.push(p);
+            break;
+          }
+        }
+      }
+    };
     s.zeiten.forEach((z, i) => {
-      if (z) for (const t of zeitenVon(z)) for (const p of jeZeit.get(`${i}|${t}`) ?? []) if (p > nr) partner.add(p);
+      if (!z) return;
+      if (z.an !== null) pruefe(jeZeit.get(z.an * breite + i));
+      if (z.ab !== null) pruefe(jeZeit.get(z.ab * breite + i));
     });
     for (const p of partner) {
       const anderer = spalten[p]!;
-      // Die meisten Paare sind Tagesvarianten derselben Fahrt und fahren nie am selben Tag: erst prüfen, dann rechnen.
-      if (!gepackt[nr]!.some((bits, i) => (bits & gepackt[p]![i]!) !== 0)) continue;
       const tage = s.tage.map((t, i) => (t && anderer.tage[i] ? 1 : 0));
       for (const lauf of gemeinsameLaeufe(s, anderer, zeilen)) {
         merke(nr, { ...lauf, mit: anderer.zugnummer, tage });
