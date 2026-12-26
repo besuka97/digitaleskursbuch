@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import type { AdminFeed, AdminImport, KatalogFeed } from '@kursbuch/shared';
+import { VERKEHRSMITTEL, type AdminFeed, type AdminImport, type KatalogFeed } from '@kursbuch/shared';
 import type { ApiFehler } from '../api';
 import { landName, nachLand } from '../land';
 import { ladeFeedHoch, ladeImport, ladeKatalog, setzeFeeds, starteImport } from './adminApi';
@@ -193,6 +193,26 @@ export function Import() {
                         onChange={(e) => void speichere(feeds.map((x) => (x.kennung === f.kennung ? { ...x, tabellenAb: e.target.value } : x)))}
                       />
                     </label>
+                    <details className={stil.leise}>
+                      <summary title="Diese Verkehrsmittel liest der Import aus diesem Feed nicht ein, etwa weil ein anderer Feed sie besser liefert. Gilt ab dem nächsten Import.">
+                        Auslassen{f.ohneVerkehrsmittel?.length ? `: ${f.ohneVerkehrsmittel.map((id) => VERKEHRSMITTEL.find((v) => v.id === id)?.name ?? id).join(', ')}` : ''}
+                      </summary>
+                      {VERKEHRSMITTEL.map((v) => (
+                        <label key={v.id} className={stil.auslassen}>
+                          <input
+                            type="checkbox"
+                            checked={f.ohneVerkehrsmittel?.includes(v.id) ?? false}
+                            disabled={gesperrt}
+                            aria-label={`${f.kennung || 'Feed'}: ${v.name} auslassen`}
+                            onChange={(e) => {
+                              const ohne = VERKEHRSMITTEL.map((x) => x.id).filter((id) => (id === v.id ? e.target.checked : f.ohneVerkehrsmittel?.includes(id)));
+                              void speichere(feeds.map((x) => (x.kennung === f.kennung ? { ...x, ohneVerkehrsmittel: ohne } : x)));
+                            }}
+                          />{' '}
+                          {v.name}
+                        </label>
+                      ))}
+                    </details>
                     <button
                       type="button"
                       className={stil.textknopf}

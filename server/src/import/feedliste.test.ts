@@ -48,3 +48,14 @@ test('der Stichtag eines Feeds übersteht das Speichern aus der Verwaltung; ein 
   schreibeFeedliste(ordner, [{ ...feed, tabellenAb: '13.12.2026' }]);
   expect(() => leseFeedliste(ordner)).toThrow(/tabellenAb/);
 });
+
+test('die Verwaltung setzt, was ein Feed auslässt; ohne Angabe bleibt der Wert der Datei', () => {
+  const ordner = tmpOrdner();
+  const feed = { kennung: 'de-vbn', quelle: 'https://example.org/vbn.zip', land: 'de', ohneVerkehrsmittel: ['sbahn' as const] };
+  schreibeFeedliste(ordner, [feed]);
+  const von = (mehr: object) => pruefeFeedliste([{ kennung: 'de-vbn', quelle: feed.quelle, land: 'de', ...mehr }], leseFeedliste(ordner)!, ordner)[0]!.ohneVerkehrsmittel;
+  expect(von({})).toEqual(['sbahn']);
+  expect(von({ ohneVerkehrsmittel: ['bus', 'tram'] })).toEqual(['bus', 'tram']);
+  expect(von({ ohneVerkehrsmittel: [] })).toBeUndefined();
+  expect(() => von({ ohneVerkehrsmittel: ['eisenbahn'] })).toThrow(/eisenbahn/);
+});

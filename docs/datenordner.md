@@ -31,8 +31,8 @@ da. Dann nimmt `ohneVerkehrsmittel` einem Feed ganze Verkehrsmittel:
 
 Der Import übergeht die Routen dieser Verkehrsmittel samt ihren Fahrten;
 maßgeblich ist die Einstufung im Kursbuch, also nach `verkehrsmittel.json`.
-Das Feld steht nur in der Datei: Die Verwaltung zeigt es nicht, lässt es beim
-Speichern der Liste aber stehen. Es wirkt beim nächsten Import. Was zwei
+In der Verwaltung steht es je Feed unter „Auslassen“ als Reihe von Häkchen.
+Es wirkt beim nächsten Import. Was zwei
 Feeds gemeinsam haben, zeigt `npm run feedvergleich -- <Feed A> <Feed B>`.
 
 Enthält ein Feed noch den alten Fahrplan, entstünden auch für Linien und

@@ -25,6 +25,11 @@ export interface Kartennetz {
   /** Strecken, die das Rechteck berühren, mit den Linien, die bei dieser Zoomstufe zu sehen sind. */
   /** `immer`: Diese Linie gehört auch dann dazu, wenn ihr Verkehrsmittel bei der Zoomstufe noch nicht erscheint, samt ihren Stationen. */
   ausschnitt(west: number, sued: number, ost: number, nord: number, zoom: number, immer?: number): Rohausschnitt;
+  /**
+   * Der Weg über die genannten Stationen, von einer zur nächsten je der günstigste durch das Netz, mit den Linien
+   * am Weg. Eine unbekannte Station oder zwei, zwischen denen nichts fährt, ergeben `fehlt` mit ihren Namen.
+   */
+  weg(ueber: string[]): { stationen: Rohausschnitt['stationen']; linien: NetzLinie[] } | { fehlt: [string, string] };
 }
 
 /** Das gebaute Netz in flachen Feldern: so liegt es im Speicher und in der Ablage (`netzAblage.ts`). */
@@ -634,11 +639,116 @@ export async function baueNetzdaten(db: Db, tabellen: Linientabelle[], heute: st
   };
 }
 
+const EISENBAHN: VerkehrsmittelId[] = ['fernverkehr', 'regionalverkehr', 'sbahn'];
+/**
+ * Aufwand je Kilometer bei der Wegsuche: Wo eine Bahn fährt, folgt der Weg ihr und nicht dem Bus daneben.
+ * Nicht genannte Verkehrsmittel zählen wie der Bus.
+ */
+const WEG_AUFWAND: Partial<Record<VerkehrsmittelId, number>> = { fernverkehr: 1, regionalverkehr: 1, sbahn: 1, ubahn: 1.5, tram: 2 };
+/**
+ * Lange Sprünge kosten mehr als ihre Länge: Der Weg nimmt die Strecke mit allen Halten und nicht die des Fernzugs,
+ * der sie überspringt. Bei dieser Länge kostet ein Sprung das Doppelte.
+ */
+const WEG_SPRUNG_KM = 20;
+
+interface Nachbarn {
+  /** Die Strecken der Station s stehen von `ab[s]` bis vor `ab[s + 1]`. */
+  ab: Uint32Array;
+  ziel: Int32Array;
+  kante: Int32Array;
+  aufwand: Float32Array;
+}
+
+/** Der Weg mit dem geringsten Aufwand von a nach b: seine Stationen und Strecken; null, wenn es keinen gibt. */
+function guenstigsterWeg(netz: Nachbarn, a: number, b: number): { stationen: number[]; kanten: number[] } | null {
+  const bisher = new Map<number, number>([[a, 0]]);
+  const her = new Map<number, [station: number, kante: number]>();
+  // Halde nach Aufwand.
+  const halde: [number, number][] = [[0, a]];
+  const nimm = (): [number, number] => {
+    const oben = halde[0]!;
+    const letzter = halde.pop()!;
+    if (halde.length > 0) {
+      halde[0] = letzter;
+      for (let i = 0; ; ) {
+        const [l, r] = [2 * i + 1, 2 * i + 2];
+        let k = i;
+        if (l < halde.length && halde[l]![0] < halde[k]![0]) k = l;
+        if (r < halde.length && halde[r]![0] < halde[k]![0]) k = r;
+        if (k === i) break;
+        [halde[i], halde[k]] = [halde[k]!, halde[i]!];
+        i = k;
+      }
+    }
+    return oben;
+  };
+  const lege = (e: [number, number]): void => {
+    halde.push(e);
+    for (let i = halde.length - 1; i > 0; ) {
+      const eltern = (i - 1) >> 1;
+      if (halde[eltern]![0] <= halde[i]![0]) break;
+      [halde[i], halde[eltern]] = [halde[eltern]!, halde[i]!];
+      i = eltern;
+    }
+  };
+  while (halde.length > 0) {
+    const [aufwand, s] = nimm();
+    if (aufwand > bisher.get(s)!) continue;
+    if (s === b) break;
+    for (let k = netz.ab[s]!; k < netz.ab[s + 1]!; k++) {
+      const t = netz.ziel[k]!;
+      const neu = aufwand + netz.aufwand[k]!;
+      if (neu >= (bisher.get(t) ?? Infinity)) continue;
+      bisher.set(t, neu);
+      her.set(t, [s, netz.kante[k]!]);
+      lege([neu, t]);
+    }
+  }
+  if (a !== b && !her.has(b)) return null;
+  const stationen = [b];
+  const kanten: number[] = [];
+  for (let s = b; s !== a; ) {
+    const [vor, kante] = her.get(s)!;
+    stationen.push(vor);
+    kanten.push(kante);
+    s = vor;
+  }
+  return { stationen: stationen.reverse(), kanten: kanten.reverse() };
+}
+
 /** Die Abfragen über einem gebauten oder aus der Ablage gelesenen Netz. */
 export function kartennetzAus(d: Netzdaten): Kartennetz {
   const { lon, lat, von, nach, abZoom, beginn, linienFeld, zeitenFeld, seltenFeld, stationAb, ids, namen } = d;
   const linien = new Map(d.linien.map((l) => [l.id, l]));
   const n = von.length;
+  let nummer: Map<string, number> | null = null;
+  let nachbarn: Nachbarn | null = null;
+  /** Je Station ihre Strecken mit Nachbar und Aufwand; entsteht mit der ersten Wegsuche. */
+  const baueNachbarn = (): Nachbarn => {
+    const ab = new Uint32Array(ids.length + 1);
+    for (let i = 0; i < n; i++) {
+      ab[von[i]! + 1]!++;
+      ab[nach[i]! + 1]!++;
+    }
+    for (let s = 0; s < ids.length; s++) ab[s + 1]! += ab[s]!;
+    const frei = ab.slice(0, ids.length);
+    const ziel = new Int32Array(2 * n);
+    const kante = new Int32Array(2 * n);
+    const aufwand = new Float32Array(2 * n);
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [von[i]!, nach[i]!];
+      const km = Math.hypot((lon[a]! - lon[b]!) * Math.cos((lat[a]! * Math.PI) / 180), lat[a]! - lat[b]!) * 111.2;
+      // Die erste Linie der Strecke ist die des wichtigsten Verkehrsmittels.
+      const preis = km * (1 + km / WEG_SPRUNG_KM) * (WEG_AUFWAND[linien.get(linienFeld[beginn[i]!]!)!.verkehrsmittel] ?? 3);
+      for (const [s, t] of [[a, b], [b, a]] as const) {
+        const k = frei[s]!++;
+        ziel[k] = t;
+        kante[k] = i;
+        aufwand[k] = preis;
+      }
+    }
+    return { ab, ziel, kante, aufwand };
+  };
   return {
     rahmen: d.rahmen,
     ausschnitt(west, sued, ost, nord, zoom, immer) {
@@ -675,6 +785,44 @@ export function kartennetzAus(d: Netzdaten): Kartennetz {
         linien: [...gezeigt.values()].map(({ id, name, verkehrsmittel, unternehmen, farbe, textfarbe, routen }) => ({ id, name, verkehrsmittel, unternehmen, farbe, textfarbe, routen })),
         strecken: ergebnis,
         stationen: [...stationen].map((s) => ({ id: ids[s]!, name: namen[s]!, ort: [runde(lon[s]!), runde(lat[s]!)] })),
+      };
+    },
+    weg(ueber) {
+      const netz = (nachbarn ??= baueNachbarn());
+      nummer ??= new Map(ids.map((id, i) => [id, i]));
+      const punkte = ueber.map((id) => nummer!.get(id));
+      const folge: number[] = [];
+      const amWeg = new Set<VerkehrsmittelId>();
+      for (let i = 0; i + 1 < punkte.length; i++) {
+        const [a, b] = [punkte[i], punkte[i + 1]];
+        const stueck = a === undefined || b === undefined ? null : guenstigsterWeg(netz, a, b);
+        if (!stueck) return { fehlt: [a === undefined ? ueber[i]! : namen[a]!, b === undefined ? ueber[i + 1]! : namen[b]!] };
+        // Der Wegpunkt selbst steht schon am Ende des vorigen Stücks.
+        folge.push(...(i === 0 ? stueck.stationen : stueck.stationen.slice(1)));
+        // Je Strecke zählt das wichtigste Verkehrsmittel: Der Bus, der ein Stück neben der Bahn fährt, gehört nicht dazu.
+        for (const k of stueck.kanten) amWeg.add(linien.get(linienFeld[beginn[k]!]!)!.verkehrsmittel);
+      }
+      // Die Verkehrsmittel des Wegs; die Eisenbahn zählt als eines, damit der Fernzug neben der Regionalbahn steht.
+      if (EISENBAHN.some((vm) => amWeg.has(vm))) for (const vm of EISENBAHN) amWeg.add(vm);
+      // Linien, die mindestens zwei Stationen des Wegs bedienen: Sie halten an den Enden ihrer Strecken.
+      const aufWeg = new Set(folge);
+      const halte = new Map<number, Set<number>>();
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [aufWeg.has(von[i]!), aufWeg.has(nach[i]!)];
+        if (!a && !b) continue;
+        for (let j = beginn[i]!; j < beginn[i + 1]!; j++) {
+          const l = linienFeld[j]!;
+          if (!amWeg.has(linien.get(l)!.verkehrsmittel)) continue;
+          const dort = halte.get(l) ?? new Set<number>();
+          if (a) dort.add(von[i]!);
+          if (b) dort.add(nach[i]!);
+          halte.set(l, dort);
+        }
+      }
+      return {
+        stationen: folge.map((s) => ({ id: ids[s]!, name: namen[s]!, ort: [runde(lon[s]!), runde(lat[s]!)] })),
+        linien: [...halte].filter(([, dort]) => dort.size >= 2).map(([l]) => linien.get(l)!)
+          .map(({ id, name, verkehrsmittel, unternehmen, farbe, textfarbe, routen }) => ({ id, name, verkehrsmittel, unternehmen, farbe, textfarbe, routen })),
       };
     },
   };

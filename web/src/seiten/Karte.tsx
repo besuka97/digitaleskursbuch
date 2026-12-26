@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Map as Landkarte, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
 import workerAdresse from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { KARTEN_LINIENSICHT, KARTEN_SCHEIBEN, KARTEN_ZOOM, VERKEHRSMITTEL, type KartenAusschnitt, type KartenLinie, type VerkehrsmittelId } from '@kursbuch/shared';
-import { ApiFehler, ladeKarte, ladeKartenrahmen } from '../api';
+import { KARTEN_LINIENSICHT, KARTEN_SCHEIBEN, KARTEN_ZOOM, VERKEHRSMITTEL, type KartenAusschnitt, type KartenLinie, type KartenWeg, type VerkehrsmittelId } from '@kursbuch/shared';
+import { ApiFehler, ladeKarte, ladeKartenrahmen, ladeKartenweg, ladeUebersicht } from '../api';
+import { entwurfAus, merkeEntwurf } from '../karte/entwurf';
 import { hell, hex } from '../farben';
 import { SIGNET_HOEHE, SIGNET_SCHAERFE, signetBreite, zeichneSignet } from '../karte/signetbild';
 import { kategorieMerkmale, linienDerStrecke, mitRand, signetKetten, streckenMerkmale, umfasst, verteileSignets, type Rechteck, type SignetKette } from '../karte/zeichnung';
@@ -29,6 +30,13 @@ const HOHL: VerkehrsmittelId = 'fernverkehr';
 type AuswahlLinie = KartenLinie & { vereinzelt: boolean };
 /** Eine Station mit den Linien, die dort halten, oder die Linien einer Strecke. */
 type Auswahl = { art: 'station'; id: string; name: string; linien: AuswahlLinie[] } | { art: 'linien'; linien: AuswahlLinie[]; strecke: [string, string] | null };
+
+/** Eine angeklickte Station des Wegs einer Tabelle. */
+interface Wegpunkt {
+  id: string;
+  name: string;
+  ort: [number, number];
+}
 
 const NAMEN = new Intl.Collator('de', { numeric: true });
 /** Die Zeitscheiben nach ihrer Gruppe (Mo–Fr, Sa, So, Nacht), je mit ihrem Bit in den Daten der Karte. */
@@ -60,6 +68,46 @@ export default function Karte() {
     hervorJetzt.current = id;
     setHervor(id);
     hebeHervorNeu.current();
+  };
+
+  // Tabelle zusammenstellen: die angeklickten Stationen (null: nicht im Gang), der Weg darüber, abgewählte Linien.
+  const navigiere = useNavigate();
+  const [eigene, setEigene] = useState(false);
+  useEffect(() => {
+    ladeUebersicht().then((u) => setEigene(u.eigeneTabellen === true), () => {});
+  }, []);
+  const [bau, setBauZustand] = useState<Wegpunkt[] | null>(null);
+  const bauJetzt = useRef<Wegpunkt[] | null>(null);
+  const [weg, setWeg] = useState<KartenWeg | null>(null);
+  const [wegFehler, setWegFehler] = useState<string | null>(null);
+  const [ohne, setOhne] = useState<ReadonlySet<number>>(new Set());
+  const zeichneWeg = useRef<(weg: KartenWeg | null, punkte: Wegpunkt[]) => void>(() => {});
+  const setBau = (punkte: Wegpunkt[] | null) => {
+    bauJetzt.current = punkte;
+    setBauZustand(punkte);
+  };
+  useEffect(() => {
+    setWegFehler(null);
+    if (!bau || bau.length < 2) return setWeg(null);
+    const abbruch = new AbortController();
+    ladeKartenweg(bau.map((p) => p.id), abbruch.signal).then(
+      (w) => {
+        if (abbruch.signal.aborted) return;
+        setWeg({ ...w, linien: [...w.linien].sort((a, b) => KARTEN_ZOOM[a.verkehrsmittel] - KARTEN_ZOOM[b.verkehrsmittel] || NAMEN.compare(a.name, b.name)) });
+      },
+      (f) => {
+        if (abbruch.signal.aborted) return;
+        setWeg(null);
+        setWegFehler(f instanceof ApiFehler ? f.meldung : 'Der Weg konnte nicht geladen werden.');
+      },
+    );
+    return () => abbruch.abort();
+  }, [bau]);
+  useEffect(() => zeichneWeg.current(weg, bau ?? []), [weg, bau]);
+  const oeffneTabelle = () => {
+    if (!weg) return;
+    merkeEntwurf(entwurfAus(weg, weg.linien.filter((l) => !ohne.has(l.id))));
+    navigiere('/eigene/entwurf');
   };
 
   useEffect(() => {
@@ -218,6 +266,16 @@ export default function Karte() {
       hebeHervor();
       lade();
     };
+    zeichneWeg.current = (w, punkte) => {
+      if (!bereit) return;
+      (karte.getSource('weg') as GeoJSONSource).setData({
+        type: 'FeatureCollection',
+        features: [
+          ...(w ? [{ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: w.stationen.map((st) => st.ort) }, properties: {} }] : []),
+          ...punkte.map((p) => ({ type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: p.ort }, properties: {} })),
+        ],
+      });
+    };
 
     karte.on('load', () => {
       const leer = { type: 'FeatureCollection' as const, features: [] };
@@ -273,6 +331,16 @@ export default function Karte() {
         id: 'hervor', type: 'line', source: 'hervor', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['get', 'farbe'], 'line-width': jeZoom((b) => b + 1) } as never,
       });
+      // Der Weg einer Tabelle, die gerade zusammengestellt wird, mit seinen Wegpunkten.
+      karte.addSource('weg', { type: 'geojson', data: leer });
+      karte.addLayer({
+        id: 'weg-saum', type: 'line', source: 'weg', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#ffffff', 'line-width': jeZoom((b) => b + 6) } as never,
+      });
+      karte.addLayer({
+        id: 'weg', type: 'line', source: 'weg', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#14233b', 'line-width': jeZoom((b) => b + 2) } as never,
+      });
       karte.addLayer({
         id: 'signets', type: 'symbol', source: 'signets',
         layout: { 'icon-image': ['get', 'bild'], 'icon-rotate': ['get', 'winkel'], 'icon-rotation-alignment': 'map',
@@ -292,6 +360,10 @@ export default function Karte() {
         layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.7], 'text-optional': true },
         paint: { 'text-color': '#14233b', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
       });
+      karte.addLayer({
+        id: 'wegpunkte', type: 'circle', source: 'weg', filter: ['==', ['geometry-type'], 'Point'],
+        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 5, 14, 8, 17, 11], 'circle-color': '#ffd500', 'circle-stroke-color': '#14233b', 'circle-stroke-width': 2.5 },
+      }, 'stationsnamen');
       bereit = true;
       lade();
     });
@@ -330,6 +402,13 @@ export default function Karte() {
         return [...je.values()].sort((a, b) => KARTEN_ZOOM[a.verkehrsmittel] - KARTEN_ZOOM[b.verkehrsmittel] || NAMEN.compare(a.name, b.name));
       };
       const station = gefunden.find((m) => m.layer.id === 'stationen');
+      // Beim Zusammenstellen einer Tabelle ist jede angeklickte Station der nächste Wegpunkt.
+      const punkte = bauJetzt.current;
+      if (punkte) {
+        const st = station && ausschnitt?.stationen.find((s) => s.id === String(station.properties.id));
+        if (st && punkte[punkte.length - 1]?.id !== st.id) setBau([...punkte, { id: st.id, name: st.name, ort: st.ort }]);
+        return;
+      }
       if (station) {
         // An der Station halten die Linien der Strecken, die dort enden: Eine Strecke führt von Halt zu Halt.
         const ort = ausschnitt?.stationen.find((s) => s.id === String(station.properties.id))?.ort.join();
@@ -392,7 +471,64 @@ export default function Karte() {
       <main className={stil.flaeche}>
         <div ref={behaelter} className={stil.karte} />
         {fehler && <p className={stil.meldung} role="alert">{fehler}</p>}
-        {auswahl && (
+        {eigene && !bau && (
+          <button
+            type="button" className={stil.bauen}
+            onClick={() => {
+              setAuswahl(null);
+              hebe(null);
+              setOhne(new Set());
+              setBau([]);
+            }}
+          >
+            Tabelle zusammenstellen
+          </button>
+        )}
+        {bau && (
+          <section className={stil.auswahl} aria-label="Tabelle zusammenstellen">
+            <button type="button" className={stil.schliessen} aria-label="Zusammenstellen beenden" onClick={() => setBau(null)}>
+              ×
+            </button>
+            <h2>Tabelle zusammenstellen</h2>
+            <p className={stil.anzahl}>Stationen auf der Karte anklicken: Start, nach Bedarf Zwischenpunkte, Ziel.</p>
+            <ol className={stil.wegpunkte} aria-label="Wegpunkte">
+              {bau.map((p, i) => (
+                <li key={`${p.id}-${i}`}>
+                  <span>{p.name}</span>
+                  <button type="button" aria-label={`${p.name} entfernen`} onClick={() => setBau(bau.filter((_, k) => k !== i))}>
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ol>
+            {wegFehler && <p role="alert">{wegFehler}</p>}
+            {weg && (
+              <>
+                <p className={stil.anzahl}>
+                  {weg.stationen.length} Stationen, {weg.linien.length - weg.linien.filter((l) => ohne.has(l.id)).length} von {weg.linien.length} Linien
+                </p>
+                <ul className={stil.linien}>
+                  {weg.linien.map((l) => (
+                    <li key={l.id}>
+                      <label className={stil.wahl}>
+                        <input
+                          type="checkbox" checked={!ohne.has(l.id)} aria-label={`${l.name} (${l.unternehmen}) in die Tabelle`}
+                          onChange={(e) => setOhne(new Set(e.target.checked ? [...ohne].filter((id) => id !== l.id) : [...ohne, l.id]))}
+                        />
+                        <Kennzeichen name={l.name} farbe={l.farbe} textfarbe={l.textfarbe} verkehrsmittel={l.verkehrsmittel} form={l.form} rand={l.rand} klein />
+                      </label>
+                      <span className={stil.unternehmen}>{l.unternehmen}</span>
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" className={stil.oeffnen} disabled={weg.linien.every((l) => ohne.has(l.id))} onClick={oeffneTabelle}>
+                  Tabelle öffnen
+                </button>
+              </>
+            )}
+          </section>
+        )}
+        {auswahl && !bau && (
           <section className={stil.auswahl} aria-label="Auswahl auf der Karte">
             <button
               type="button" className={stil.schliessen} aria-label="Schließen"

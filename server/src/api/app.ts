@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { fuelleSeite, indexLeser, robotsTxt, seitenAngaben, sitemapXml } from '../seite.js';
-import { parseTagesauswahl, VERKEHRSMITTEL, type KartenAusschnitt, type Quellenangaben, type Uebersicht, type VerkehrsmittelId } from '@kursbuch/shared';
+import { parseTagesauswahl, VERKEHRSMITTEL, type KartenAusschnitt, type KartenWeg, type Quellenangaben, type Uebersicht, type VerkehrsmittelId } from '@kursbuch/shared';
 import { adminRouten, istAdmin, type AdminOptionen } from '../admin/routen.js';
 import { freieRouten, type EigeneTabellen } from './freieRouten.js';
 import { feedMeta, type Db } from '../gtfs/db.js';
@@ -211,6 +211,23 @@ export function baueApp(o: AppOptionen): FastifyInstance {
         // Die Farbe wie in den Listen: aus der Linienfarben-Sammlung, wo der Feed keine nennt.
         const signet = o.verzeichnis.signet(l.unternehmen, l.name, l.farbe, l.textfarbe);
         return { ...l, farbe: signet.farbe, textfarbe: signet.textfarbe, form: signet.form, rand: signet.rand, tabelle };
+      }),
+    };
+  });
+
+  // Der Weg für eine Tabelle, die sich jemand auf der Karte zusammenstellt: über die genannten Stationen.
+  app.get<{ Querystring: { ueber?: string } }>('/api/karte/weg', async (anfrage, antwort): Promise<KartenWeg> => {
+    const ueber = (anfrage.query.ueber ?? '').split(',').filter(Boolean);
+    if (ueber.length < 2 || ueber.length > 20) return antwort.code(400).send({ meldung: 'Ein Weg braucht zwei bis zwanzig Stationen.' });
+    const w = (await kartennetz()).weg(ueber);
+    if ('fehlt' in w) return antwort.code(404).send({ meldung: `Zwischen ${w.fehlt[0]} und ${w.fehlt[1]} führt auf der Karte kein Weg.` });
+    return {
+      stationen: w.stationen,
+      linien: w.linien.filter((l) => !(l.routen.length > 0 && l.routen.every((r) => o.verzeichnis.routeAbgelaufen(r)))).map(({ routen, ...l }) => {
+        let tabelle: string | null = null;
+        for (const r of routen) if ((tabelle = o.verzeichnis.tabelleDerRoute(r)) !== null) break;
+        const signet = o.verzeichnis.signet(l.unternehmen, l.name, l.farbe, l.textfarbe);
+        return { ...l, farbe: signet.farbe, textfarbe: signet.textfarbe, form: signet.form, rand: signet.rand, tabelle, routeIds: routen };
       }),
     };
   });

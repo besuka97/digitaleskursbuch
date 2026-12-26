@@ -7,10 +7,11 @@ import { MemoryRouter, useLocation } from 'react-router';
 import type { Tabelle } from '../../../shared/src/index';
 import { bereiteAdminAppVor, type AdminAppFabrik } from '../../../server/src/testdaten/adminApp';
 import { verbinde } from '../admin/testhilfe';
-import { ladeLinien, ladeTabelle } from '../api';
+import { ladeKartenweg, ladeLinien, ladeTabelle } from '../api';
+import { entwurfAus, liesEntwurf, merkeEntwurf } from '../karte/entwurf';
 import { App } from '../App';
 import { browserAblage, eigeneKennungen } from '../editor/browserAblage';
-import { ladeVorlage } from '../editor/editorApi';
+import { ladeVorlage, sucheHalte } from '../editor/editorApi';
 import { kopieVon, setzeKopf, setzeOrdner } from '../editor/modell';
 import { packeSicherung } from './sicherung';
 
@@ -185,4 +186,34 @@ test('Dateien lassen sich auf die Liste ziehen: Eine Sicherung und eine einzelne
       .sort();
   await waitFor(() => expect(titel()).toEqual(['Aus der Sicherung', 'Einzelne Vorlage']), lang);
   expect(eigeneKennungen()).toHaveLength(2);
+});
+
+test('eine auf der Karte zusammengestellte Tabelle öffnet als Entwurf mit Gegenrichtung und liegt erst nach „Speichern“ bei den eigenen Tabellen', async () => {
+  // Der Weg über zwei Stationen, wie ihn das Anklicken auf der Karte ergibt.
+  const enden = await Promise.all(['Hauptbahnhof', 'Durlacher Tor'].map(async (name) => (await sucheHalte(name))[0]!.ref));
+  const weg = await ladeKartenweg(enden);
+  expect(weg.linien.length).toBeGreaterThan(0);
+  merkeEntwurf(entwurfAus(weg, weg.linien));
+
+  const nutzer = await starte('/eigene/entwurf');
+  await screen.findByRole('table', {}, lang);
+  // Die Zeilen der Stationen, ohne Kopfzeilen und ohne „an“ und „ab“.
+  const stationen = async () => (await haltnamen()).flatMap((z) => weg.stationen.filter((s) => z.startsWith(s.name)).map((s) => s.name));
+  const hin = await stationen();
+  expect(hin).toEqual(weg.stationen.map((s) => s.name));
+  expect(hin.length).toBeGreaterThan(2);
+  expect(eigeneKennungen()).toHaveLength(0);
+
+  // Die Gegenrichtung entsteht aus dem Entwurf und zeigt die Halte umgekehrt.
+  cleanup();
+  const zurueck = await starte('/eigene/entwurf/gegen');
+  await screen.findByRole('table', {}, lang);
+  expect(await stationen()).toEqual([...hin].reverse());
+  expect(eigeneKennungen()).toHaveLength(0);
+
+  await zurueck.click(screen.getByRole('button', { name: 'Speichern' }));
+  await waitFor(() => expect(eigeneKennungen()).toHaveLength(1), lang);
+  await waitFor(() => expect(ort).toBe(`/eigene/${eigeneKennungen()[0]!}/gegen`), lang);
+  expect(liesEntwurf()).toBeNull();
+  void nutzer;
 });

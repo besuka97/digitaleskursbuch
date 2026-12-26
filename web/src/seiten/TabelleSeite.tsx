@@ -631,6 +631,11 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
             <path d="M7 7l10 10M7 17 17 7" />
           </svg>
         </button>
+        {quelle.speichern && (
+          <button type="button" className={`${stil.gegen} ${stil.speichern}`} title="Als eigene Tabelle auf diesem Gerät speichern. Bis dahin gibt es sie nur in diesem Tab." onClick={quelle.speichern}>
+            Speichern
+          </button>
+        )}
         {bearbeiten.map((w) => (
           <Link key={w.ziel} to={w.ziel} className={w.admin ? `${stil.gegen} ${stil.stiftAdmin}` : stil.gegen} aria-label={w.text} title={`${w.text}. ${w.erklaerung}`}>
             {/* Der Weg der Verwaltung trägt ein A vor dem Stift, damit Angemeldete die beiden auseinanderhalten. */}

@@ -83,3 +83,24 @@ test('der Stichtag eines Feeds wird in der Feed-Liste gespeichert und lässt sic
   fireEvent.change(screen.getByLabelText('de-mini: Tabellen ab Stichtag'), { target: { value: '' } });
   await waitFor(() => expect(gespeichert()).toBeUndefined(), lang);
 });
+
+test('welche Verkehrsmittel ein Feed auslässt, lässt sich ankreuzen und steht danach in der Feed-Liste', async () => {
+  betrieb = leererBetrieb();
+  const datei = join(betrieb.daten, FEEDLISTE_DATEI);
+  writeFileSync(datei, JSON.stringify([{ kennung: 'de-mini', quelle: minifeedOrdner, ohneVerkehrsmittel: ['sbahn'] }]));
+  const nutzer = oeffne(betrieb.app, '/admin/import');
+  await meldeAn(nutzer, ADMIN_TEST_PASSWORT);
+  const gespeichert = () => (JSON.parse(readFileSync(datei, 'utf8')) as { ohneVerkehrsmittel?: string[] }[])[0]!.ohneVerkehrsmittel;
+  const haken = (name: string) => screen.getByRole('checkbox', { name: `de-mini: ${name} auslassen`, hidden: true }) as HTMLInputElement;
+
+  // Was in der Datei steht, ist angekreuzt.
+  await waitFor(() => expect(haken('S-Bahn').checked).toBe(true), lang);
+  fireEvent.click(haken('Regionalverkehr'));
+  await waitFor(() => expect(gespeichert()).toEqual(['regionalverkehr', 'sbahn']), lang);
+  await waitFor(() => expect(haken('Regionalverkehr').checked).toBe(true), lang);
+
+  fireEvent.click(haken('Regionalverkehr'));
+  await waitFor(() => expect(gespeichert()).toEqual(['sbahn']), lang);
+  fireEvent.click(haken('S-Bahn'));
+  await waitFor(() => expect(gespeichert()).toBeUndefined(), lang);
+});

@@ -20,6 +20,8 @@ export interface Tabellenquelle {
   gegenQuelle?: () => Promise<Tabellenquelle | null>;
   /** Adresse, unter der sich die Vorlage dieser Tabelle ändern lässt. */
   bearbeiten?: string;
+  /** Die Tabelle ist ein Entwurf: So wird sie als eigene Tabelle abgelegt. */
+  speichern?: () => void;
   /** `alleZeilen`: auch Zeilen, an denen an diesen Tagen keine Fahrt hält (für die fortlaufende Ansicht). */
   tabelle(tage: string, betrieb: boolean, vergangen: boolean, signal?: AbortSignal, alleZeilen?: boolean): Promise<Tabelle>;
   tagesgruppen(vergangen: boolean): Promise<Tagesgruppe[]>;

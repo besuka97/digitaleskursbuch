@@ -1,6 +1,6 @@
 import { ohneFernverkehr } from './fernverkehr';
 import type { Abfahrtstafel } from '@kursbuch/shared';
-import type { KartenAusschnitt, FahrtDetail, GesamtSeite, LinienSeite, Quellenangaben, Tabelle, Tagesgruppe, Uebersicht, VerkehrsmittelId } from '@kursbuch/shared';
+import type { KartenAusschnitt, KartenWeg, FahrtDetail, GesamtSeite, LinienSeite, Quellenangaben, Tabelle, Tagesgruppe, Uebersicht, VerkehrsmittelId } from '@kursbuch/shared';
 
 export class ApiFehler extends Error {
   /** `zeile`: Stelle der abgelehnten Zeile einer Liste (ab 0), wenn der Server eine nennt. */
@@ -145,6 +145,11 @@ export function ladeTafel(halte: string, datum: string, signal?: AbortSignal): P
 export function ladeKarte(a: { west: number; sued: number; ost: number; nord: number; zoom: number; linie?: number | null }, signal?: AbortSignal): Promise<KartenAusschnitt> {
   const p = new URLSearchParams(Object.entries(a).flatMap(([k, w]) => (w === null || w === undefined ? [] : [[k, String(w)]])));
   return hole<KartenAusschnitt>(`/api/karte?${p}`, { signal });
+}
+
+/** Der Weg über die genannten Stationen mit den Linien daran, für eine Tabelle von der Karte. */
+export function ladeKartenweg(ueber: string[], signal?: AbortSignal): Promise<KartenWeg> {
+  return hole<KartenWeg>(`/api/karte/weg?${new URLSearchParams({ ueber: ueber.join(',') })}`, { signal });
 }
 
 /** Wo die Karte beginnt: [West, Süd, Ost, Nord]; null, wenn der Bestand keine Strecken hat. */

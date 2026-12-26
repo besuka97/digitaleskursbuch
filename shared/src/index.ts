@@ -1094,6 +1094,8 @@ export interface AdminFeed {
    * Linien und Tabellen. Fehlt: kein Stichtag.
    */
   tabellenAb?: string;
+  /** Verkehrsmittel, die der Import aus diesem Feed auslässt, etwa weil ein anderer Feed sie besser liefert. */
+  ohneVerkehrsmittel?: VerkehrsmittelId[];
   /**
    * Feeds mit Adresse: wann die Datei auf dem Server geholt wurde (ISO), null solange sie fehlt. Fehlt bei
    * hochgeladenen Feeds.
@@ -1237,4 +1239,18 @@ export interface KartenAusschnitt {
     selten: number[];
   }[];
   stationen: { id: string; name: string; ort: [number, number] }[];
+}
+
+/** Eine Linie am Weg, mit ihren Routen für die Vorlage einer Tabelle. */
+export interface KartenWegLinie extends KartenLinie {
+  routeIds: string[];
+}
+
+/**
+ * Ein Weg durch das Netz der Karte über gewählte Stationen: alle Stationen der Reihe nach, dazu die Linien, die
+ * mindestens zwei davon bedienen und zu den Verkehrsmitteln des Wegs gehören.
+ */
+export interface KartenWeg {
+  stationen: KartenAusschnitt['stationen'];
+  linien: KartenWegLinie[];
 }

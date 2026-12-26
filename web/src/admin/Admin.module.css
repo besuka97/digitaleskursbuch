@@ -762,3 +762,9 @@
 .daten .farbfeld input[type='color'] {
   padding: 0;
 }
+
+/* Feed-Liste: die Verkehrsmittel, die ein Feed auslässt, als Häkchen unter der aufklappbaren Angabe. */
+.auslassen {
+  display: block;
+  white-space: nowrap;
+}

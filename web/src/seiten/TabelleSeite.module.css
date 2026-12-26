@@ -114,6 +114,14 @@ a.blatt:hover {
   cursor: pointer;
 }
 
+/* „Speichern“ am Entwurf: beschriftet und deshalb breiter als die Zeichenknöpfe. */
+.speichern {
+  width: auto;
+  padding: 0 var(--raum-3);
+  font: inherit;
+  font-weight: 700;
+}
+
 /* Schalter „FV“: durchgestrichen, solange der Fernverkehr ausgeblendet ist. */
 .fern {
   font-size: 0.875rem;

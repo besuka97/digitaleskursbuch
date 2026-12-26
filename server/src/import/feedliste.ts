@@ -72,7 +72,7 @@ export function schreibeFeedliste(datenOrdner: string, feeds: FeedAngabe[]): voi
 
 /** Für die Oberfläche: Adressen ohne Zugangsdaten. */
 export function zeigeFeed(f: FeedAngabe, heruntergeladenAm?: string | null): AdminFeed {
-  return { kennung: f.kennung, quelle: ohneZugangsdaten(f.quelle) ?? '', land: landVon(f), ...(f.tabellenAb ? { tabellenAb: f.tabellenAb } : {}), ...(heruntergeladenAm === undefined ? {} : { heruntergeladenAm }) };
+  return { kennung: f.kennung, quelle: ohneZugangsdaten(f.quelle) ?? '', land: landVon(f), ...(f.tabellenAb ? { tabellenAb: f.tabellenAb } : {}), ...(f.ohneVerkehrsmittel ? { ohneVerkehrsmittel: f.ohneVerkehrsmittel } : {}), ...(heruntergeladenAm === undefined ? {} : { heruntergeladenAm }) };
 }
 
 /**
@@ -100,10 +100,13 @@ export function pruefeFeedliste(roh: unknown, bisher: FeedAngabe[], datenOrdner:
 
     // Unverändert übernommene Einträge behalten ihre Quelle samt Zugangsdaten, die die Oberfläche nie gesehen hat.
     const alt = bisher.find((b) => b.kennung === kennung && (b.quelle === quelle || ohneZugangsdaten(b.quelle) === quelle));
-    // Was ein Feed auslässt, hängt an seiner Kennung und steht nur in der Datei: Es bleibt auch bei neuer Quelle.
+    // Was ein Feed auslässt und sein Stichtag hängen an der Kennung und bleiben auch bei neuer Quelle. Die Oberfläche
+    // setzt beide; nennt sie ein Feld nicht, bleibt der bisherige Wert.
     const { ohneVerkehrsmittel: ohne, tabellenAb: stichtag } = bisher.find((b) => b.kennung === kennung) ?? {};
-    // Den Stichtag setzt die Oberfläche; nennt sie das Feld nicht, bleibt der bisherige.
-    const auslassen = { ...(ohne ? { ohneVerkehrsmittel: ohne } : {}), ...('tabellenAb' in e ? tabellenAb(e.tabellenAb, kennung) : stichtag ? { tabellenAb: stichtag } : {}) };
+    const auslassen = {
+      ...('ohneVerkehrsmittel' in e ? ohneVerkehrsmittel(e.ohneVerkehrsmittel, kennung) : ohne ? { ohneVerkehrsmittel: ohne } : {}),
+      ...('tabellenAb' in e ? tabellenAb(e.tabellenAb, kennung) : stichtag ? { tabellenAb: stichtag } : {}),
+    };
     // Ebenso die Herkunftsadresse einer lokal abgelegten Datei: Die Oberfläche kennt sie nicht.
     if (alt) return { kennung, quelle: alt.quelle, land, ...(alt.url ? { url: alt.url } : {}), ...auslassen };
     if (istAdresse(quelle)) return { kennung, quelle, land, ...auslassen };

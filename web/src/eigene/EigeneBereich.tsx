@@ -14,6 +14,7 @@ import { Signete } from '../komponenten/Signete';
 import { TabellenAnsicht } from '../seiten/TabelleSeite';
 import { useSeitentitel } from '../seitentitel';
 import { freieQuelle, serverQuelle } from '../tabellenquelle';
+import { liesEntwurf, verwirfEntwurf } from '../karte/entwurf';
 import { liesDatei, packeSicherung, type Einleseergebnis } from './sicherung';
 import stil from './Eigene.module.css';
 
@@ -48,6 +49,8 @@ export default function EigeneBereich() {
     <Routes>
       <Route index element={<Liste />} />
       <Route path="neu" element={<Bearbeiten />} />
+      <Route path="entwurf" element={<Entwurfsansicht />} />
+      <Route path="entwurf/gegen" element={<Entwurfsansicht gegen />} />
       <Route path=":id" element={<Ansicht />} />
       <Route path=":id/gegen" element={<Ansicht gegen />} />
       <Route path=":id/bearbeiten" element={<Bearbeiten />} />
@@ -359,6 +362,42 @@ function Bearbeiten() {
       </main>
     </>
   );
+}
+
+const ENTWURF = '/eigene/entwurf';
+
+/** Eine auf der Karte zusammengestellte Tabelle: Sie liegt nur in diesem Tab, bis „Speichern“ sie ablegt. */
+function Entwurfsansicht({ gegen = false }: { gegen?: boolean }) {
+  const navigiere = useNavigate();
+  const entwurf = useMemo(liesEntwurf, []);
+  const quelle = useMemo(() => {
+    if (!entwurf) return null;
+    const speichern = () =>
+      void ablage.legeAn(entwurf.vorlage, entwurf.linien).then((neu) => {
+        verwirfEntwurf();
+        navigiere(`${ablage.pfadTabelle(neu.id)}${gegen ? '/gegen' : ''}`, { replace: true });
+      });
+    const gemeinsam = { eltern: '/karte', bearbeiten: undefined, speichern };
+    const hin = (): ReturnType<typeof freieQuelle> => ({ ...freieQuelle('entwurf', entwurf.vorlage, { gegenrichtung: `${ENTWURF}/gegen`, gegenQuelle: async () => zurueck() }), ...gemeinsam, pfad: ENTWURF });
+    const zurueck = (): ReturnType<typeof freieQuelle> => ({
+      ...freieQuelle(gegenKennung('entwurf'), abgeleiteteGegenrichtung(entwurf.vorlage, 'entwurf'), { gegenrichtung: ENTWURF, gegenQuelle: async () => hin() }),
+      ...gemeinsam, pfad: `${ENTWURF}/gegen`,
+    });
+    return gegen ? zurueck() : hin();
+  }, [entwurf, gegen, navigiere]);
+  if (!quelle) {
+    return (
+      <>
+        <Kopf schlicht />
+        <Hinweis titel="Hier liegt kein Entwurf mehr.">
+          <p>
+            Eine Tabelle lässt sich auf der <Link to="/karte">Karte</Link> zusammenstellen.
+          </p>
+        </Hinweis>
+      </>
+    );
+  }
+  return <TabellenAnsicht quelle={quelle} />;
 }
 
 function Ansicht({ gegen: abgeleitet = false }: { gegen?: boolean }) {
