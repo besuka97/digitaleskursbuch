@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import type { LinienSeite, Tabelle } from '@kursbuch/shared';
@@ -14,8 +16,8 @@ afterEach(() => {
 
 const lang = { timeout: 8000 };
 
-async function oeffneDaten(adresse = '/admin/daten') {
-  betrieb = await minifeedBetrieb();
+async function oeffneDaten(adresse = '/admin/daten', vorStart?: (daten: string) => void) {
+  betrieb = await minifeedBetrieb(vorStart);
   const nutzer = oeffne(betrieb.app, adresse);
   await meldeAn(nutzer, ADMIN_TEST_PASSWORT);
   const app = betrieb.app;
@@ -72,4 +74,45 @@ test('eine neue Gattungsregel, nach oben geschoben, gilt nach dem Speichern für
   const id = (await linie('1')).vorlagen[0]!.id;
   const tabelle = (await betrieb!.app.inject(`/api/tabelle/${id}?tage=mo-fr`)).json() as Tabelle;
   expect(new Set(tabelle.spalten.map((s) => s.gattung))).toEqual(new Set(['Tram']));
+});
+
+/** Die Linienfarben-Sammlung führt die drei Linien „21“ unter einem Kürzel: Daraus entsteht ein Vorschlag. */
+const mitKuerzel = (systeme?: object) => (daten: string) => {
+  mkdirSync(join(daten, 'linienfarben'));
+  const zeile = (firma: string) => `stadtbus-x,21,,,#0069b9,#ffffff,,pill,,1,${firma}`;
+  writeFileSync(
+    join(daten, 'linienfarben', 'line-colors.csv'),
+    ['shortOperatorName,lineName,hafasOperatorCode,hafasLineId,backgroundColor,textColor,borderColor,shape,wikidataQid,delfiAgencyID,delfiAgencyName', zeile('Verkehrsbetriebe A'), zeile('Taxi B'), zeile('Busbetrieb C')].join('\n'),
+  );
+  if (systeme) writeFileSync(join(daten, 'systeme.json'), JSON.stringify(systeme));
+};
+/** Unter welchem System stehen die Linien „21“ für Fahrgäste? */
+const systemeDer21 = async () =>
+  ((await betrieb!.app.inject('/api/linien?gruppe=system')).json() as LinienSeite).linien.filter((l) => l.name === '21').map((l) => l.system ?? null);
+
+test('ein Vorschlag wird als neues System übernommen: ohne Namen lehnt das Speichern ab, mit Namen gilt es für Fahrgäste', async () => {
+  const { nutzer } = await oeffneDaten('/admin/daten', mitKuerzel());
+  const bereich = await screen.findByRole('region', { name: 'Systeme' }, lang);
+  await nutzer.click(await within(bereich).findByRole('button', { name: /Vorschlag 1 als neues System/ }, lang));
+  await nutzer.click(within(bereich).getByRole('button', { name: 'Speichern' }));
+  await within(bereich).findByRole('alert', {}, lang);
+  // Zwei der drei Linien „21“ sind befahren und stehen in den Listen.
+  expect(await systemeDer21()).toEqual([null, null]);
+
+  await nutzer.type(within(bereich).getByLabelText('Name, System 1'), 'Stadtbus X');
+  await nutzer.click(within(bereich).getByRole('button', { name: 'Speichern' }));
+  await within(bereich).findByRole('status', {}, lang);
+  expect(await systemeDer21()).toEqual(['Stadtbus X', 'Stadtbus X']);
+});
+
+test('ein Vorschlag lässt sich einem bestehenden System anhängen', async () => {
+  const bestehend = { systeme: [{ name: 'Stadtnetz A', auswahl: [{ unternehmen: 'Verkehrsbetriebe A', linien: ['1'] }] }] };
+  const { nutzer } = await oeffneDaten('/admin/daten', mitKuerzel(bestehend));
+  const bereich = await screen.findByRole('region', { name: 'Systeme' }, lang);
+  await nutzer.selectOptions(await within(bereich).findByLabelText('Vorschlag 1 zu System', {}, lang), 'Stadtnetz A');
+  await nutzer.click(within(bereich).getByRole('button', { name: 'Speichern' }));
+  await within(bereich).findByRole('status', {}, lang);
+  expect(await systemeDer21()).toEqual(['Stadtnetz A', 'Stadtnetz A']);
+  // Die bisherige Auswahl bleibt: die Linie 1 und die beiden 21.
+  expect(((await betrieb!.app.inject(`/api/linien?system=${encodeURIComponent('Stadtnetz A')}`)).json() as LinienSeite).verschieden).toBe(3);
 });

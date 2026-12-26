@@ -1,4 +1,4 @@
-import type { AdminDaten, EigeneLinienfarbe, GattungsRegel, Quellenangaben, VerkehrsmittelErgebnis, VerkehrsmittelVorgabe, AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, ErzeugeAuftrag, ErzeugeErgebnis, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
+import type { SystemAuswahl, SystemStand, SystemVorgabe, SystemVorschau, SystemVorschlag, VerkehrsmittelId, AdminDaten, EigeneLinienfarbe, GattungsRegel, Quellenangaben, VerkehrsmittelErgebnis, VerkehrsmittelVorgabe, AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, ErzeugeAuftrag, ErzeugeErgebnis, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
 import { ApiFehler, hole, rufe } from '../api';
 
 const abmeldeHoerer = new Set<() => void>();
@@ -124,6 +124,22 @@ export async function speichereGattungen(regeln: GattungsRegel[]): Promise<Gattu
 
 export async function speichereLinienfarben(linien: EigeneLinienfarbe[]): Promise<EigeneLinienfarbe[]> {
   return (await geschuetzt(hole<{ linien: EigeneLinienfarbe[] }>('/api/admin/daten/linienfarben', ersetze({ linien })))).linien;
+}
+
+export function speichereSysteme(systeme: SystemVorgabe[]): Promise<SystemStand[]> {
+  return geschuetzt(hole<SystemStand[]>('/api/admin/daten/systeme', ersetze({ systeme })));
+}
+
+/** Welche Linien träfe ein System mit dieser Auswahl? Speichert nichts. */
+export function ladeSystemVorschau(auswahl: SystemAuswahl[]): Promise<SystemVorschau> {
+  return geschuetzt(hole<SystemVorschau>('/api/admin/daten/systeme/vorschau', senden({ auswahl })));
+}
+
+export function ladeSystemVorschlaege(f: { verkehrsmittel?: VerkehrsmittelId; suche?: string }, signal?: AbortSignal): Promise<SystemVorschlag[]> {
+  const p = new URLSearchParams();
+  if (f.verkehrsmittel) p.set('verkehrsmittel', f.verkehrsmittel);
+  if (f.suche) p.set('suche', f.suche);
+  return geschuetzt(hole<SystemVorschlag[]>(`/api/admin/daten/systeme/vorschlaege?${p}`, { ...SITZUNG_DABEI, signal }));
 }
 
 export function speichereQuellen(angaben: Quellenangaben): Promise<Quellenangaben> {
