@@ -827,6 +827,31 @@ export interface VerkehrsmittelVorgabe {
   verkehrsmittel: VerkehrsmittelId;
 }
 
+/**
+ * Eine Auswahl aus `systeme.json`: welche Linien zu einem System gehören. Alle genannten Bedingungen müssen
+ * zutreffen; mindestens eine außer `ohne` muss da sein.
+ */
+export interface SystemAuswahl {
+  /** Kennung des Feeds (Anfang der Routenkennung vor dem Doppelpunkt). */
+  feed?: string;
+  unternehmen?: string;
+  verkehrsmittel?: VerkehrsmittelId;
+  /** Liniennamen, einer davon. */
+  linien?: string[];
+  /** Regulärer Ausdruck, der im Liniennamen vorkommen muss. */
+  muster?: string;
+  /** Liniennamen, die trotzdem nicht dazugehören. */
+  ohne?: string[];
+  /** Name eines Bahnhofs, den die Linie bedient: trennt gleichnamige Linien eines Unternehmens. */
+  halt?: string;
+}
+
+/** Ein System aus `systeme.json` (S-Bahn RheinNeckar, ein Netz, ein Verbund): Eine Linie gehört dazu, wenn eine Auswahl zutrifft. */
+export interface SystemVorgabe {
+  name: string;
+  auswahl: SystemAuswahl[];
+}
+
 /** Worauf das Muster einer Gattungsregel angewandt wird: Linienname kurz, lang, Fahrtziel (trip_headsign) oder Zugnummer. */
 export type GattungsFeld = 'linie' | 'langname' | 'ziel' | 'zugnummer';
 export const GATTUNGS_FELDER: { id: GattungsFeld; name: string }[] = [
