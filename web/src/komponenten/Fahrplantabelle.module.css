@@ -74,23 +74,36 @@
   text-align: center;
 }
 
+/* Zugdetails: Der Knopf nimmt die ganze Spaltenbreite ein; zu sehen ist ein runder Info-Kreis in der Hinweisfarbe. */
 .kopfKnopf {
   display: block;
   width: 100%;
-  padding: 0;
+  padding: 0 0 0.15em;
   border: 0;
   background: none;
-  color: var(--tinte-leise);
   font: inherit;
-  font-size: 0.8em;
-  font-style: italic;
-  line-height: 1.2;
   cursor: pointer;
 }
 
-.kopfKnopf:hover,
-.kopfKnopf:focus-visible {
+.kopfKreis {
+  display: block;
+  box-sizing: border-box;
+  width: 1.35em;
+  height: 1.35em;
+  margin: 0 auto;
+  border: 1.5px solid var(--fokus);
+  border-radius: 50%;
+  background: var(--papier);
   color: var(--fokus);
+  font-size: 0.8em;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.kopfKnopf:hover .kopfKreis,
+.kopfKnopf:focus-visible .kopfKreis {
+  background: var(--fokus);
+  color: var(--papier);
 }
 
 .kopfInfo {
@@ -104,6 +117,13 @@
 .linie {
   padding: 0.15em 0.3em 0.3em;
   text-align: center;
+}
+
+/* Gattung ohne eigenes Signet: Schrift wie die Signets der Linienzeile, ohne Fläche. */
+.gattung {
+  font-weight: 700;
+  font-size: 0.8125em;
+  line-height: 1.35;
 }
 
 .signet {

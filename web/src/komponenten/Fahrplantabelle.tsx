@@ -778,7 +778,9 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                           <span className={stil.unsichtbar}>
                             Fahrt {istLaufend && `am ${tagKurz((s as LaufendeSpalte).folgetag ?? (s as LaufendeSpalte).datum)} `}um {zeit !== null ? formatZeit(zeit) : ''}, Einzelheiten
                           </span>
-                          <span aria-hidden="true">i</span>
+                          <span aria-hidden="true" className={stil.kopfKreis}>
+                            i
+                          </span>
                         </button>
                       ) : (
                         <span className={stil.unsichtbar}>
@@ -793,6 +795,26 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                 );
               })}
             </tr>
+            {/* Die Gattung steht über der Linie und so groß wie sie. */}
+            {mitGattung && (
+              <tr className={stil.linienZeile}>
+                <th scope="row" className={stil.ecke}>
+                  Gattung
+                </th>
+                {tabelle.spalten.map((s, si) => {
+                  const g = s.gattungSignet;
+                  return (
+                    <td key={sk(si)} className={`${stil.linie}${linieVor(si)}`}>
+                      {!istLeer(si) && !istTakt(s) && s.gattung && (
+                        <span className={g ? (g.form ? `${stil.signet} ${stil[g.form]}` : stil.signet) : stil.gattung} style={g ? linienStil(g.farbe, g.textfarbe ?? null, 'fernverkehr', g.rand) : undefined}>
+                          {s.gattung}
+                        </span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            )}
             {mitLinie && (
               <tr className={stil.linienZeile}>
                 <th scope="row" className={stil.ecke}>
@@ -813,16 +835,6 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
             )}
           </thead>
           <tbody>
-            {mitGattung && zusatzZeile('Gattung', mitZugnummer || mitVon ? '' : stil.zusatzOben, (si) => {
-              const s = tabelle.spalten[si];
-              const g = s.gattungSignet;
-              if (!s.gattung || !g) return s.gattung ?? null;
-              return (
-                <span className={g.form ? `${stil.signet} ${stil[g.form]}` : stil.signet} style={linienStil(g.farbe, g.textfarbe ?? null, 'fernverkehr', g.rand)}>
-                  {s.gattung}
-                </span>
-              );
-            })}
             {mitZugnummer && zusatzZeile('Zugnummer', mitVon ? '' : stil.zusatzOben, (si) => tabelle.spalten[si].zugnummer)}
             {mitVon && zusatzZeile('kommt von', stil.zusatzOben, (si) => laufMarken(hinweise.jeSpalte[si].von))}
             {tabelle.zeilen.map((z, zi) => (
