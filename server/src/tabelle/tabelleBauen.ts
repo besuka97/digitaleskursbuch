@@ -40,6 +40,8 @@ import { markiereFluegel } from './fluegel.js';
 import { anschlussZellen, waehleAnschluss, type AnschlussKandidat } from './anschluss.js';
 import { aufKalendertag, fasseZusammen, gegenzeiten, randzeiten, sichtbareZellen, type RohSpalte } from './zusammenfassen.js';
 
+const OHNE_FLUEGEL: ReadonlySet<VerkehrsmittelId> = new Set(['bus', 'rufbus', 'faehre', 'seilbahn']);
+
 /** Eine mitgeschickte Vorlage sähe mehr Fahrten an, als die offene Route erlaubt. */
 export class ZuVieleFahrten extends Error {
   constructor() {
@@ -887,7 +889,17 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       });
     }
     // Flügel sucht die Tabelle je Fahrt des Feeds, vor dem Zusammenfassen: Steige und Zeiten gelten dann für genau deren Tage.
-    return { leisten, eintrag, zeilen, sortierZeilen, platzAnzahl: plaetze.length, spalten: fasseZusammen(datei.kursbuch?.fluegel ? markiereFluegel(spalten.map(aufKalendertag), sortierZeilen) : spalten.map(aufKalendertag), sortierZeilen), gueltig, schnellerToleranz: (datei.kursbuch?.schnellerToleranz ?? SCHNELLER_TOLERANZ_VORGABE) * 60 };
+    // Flügeln kann nur, was auf Schienen fährt: Bus, Fähre und Seilbahn bleiben außen vor.
+    const artJeLinie = new Map<string, VerkehrsmittelId>();
+    const fluegeltNicht = (s: RohSpalte): boolean => {
+      let art = artJeLinie.get(s.linieSchluessel);
+      if (art === undefined) {
+        art = (s.linieSchluessel.startsWith('n:') ? undefined : (sqlLinie?.get(Number(s.linieSchluessel)) as { verkehrsmittel: VerkehrsmittelId } | undefined)?.verkehrsmittel) ?? eintrag.verkehrsmittel;
+        artJeLinie.set(s.linieSchluessel, art);
+      }
+      return OHNE_FLUEGEL.has(art);
+    };
+    return { leisten, eintrag, zeilen, sortierZeilen, platzAnzahl: plaetze.length, spalten: fasseZusammen(datei.kursbuch?.fluegel ? markiereFluegel(spalten.map(aufKalendertag), sortierZeilen, fluegeltNicht) : spalten.map(aufKalendertag), sortierZeilen), gueltig, schnellerToleranz: (datei.kursbuch?.schnellerToleranz ?? SCHNELLER_TOLERANZ_VORGABE) * 60 };
   }
 
   /** Woher eine Tabelle ihre Vorlage bezieht: aus dem Verzeichnis oder aus der Anfrage. */

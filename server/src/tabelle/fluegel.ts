@@ -72,11 +72,15 @@ function gemeinsameLaeufe(a: RohSpalte, b: RohSpalte, zeilen: SortierZeile[]): {
 /**
  * Vermutet Flügelungen (`kursbuch.fluegel`): Zwei Fahrten mit einem gemeinsamen Lauf (`gemeinsameLaeufe`), die an
  * mindestens einem Tag beide fahren, bekommen den Vermerk `fluegel`. Die Spalten selbst bleiben, wie sie sind.
+ * `ohne` nimmt Spalten aus, die nicht flügeln können (Bus, Fähre, Seilbahn): Zwei Busse, die zeitgleich dieselben
+ * Halte bedienen, sind zwei Fahrzeuge.
  */
-export function markiereFluegel(spalten: RohSpalte[], zeilen: SortierZeile[]): RohSpalte[] {
+export function markiereFluegel(spalten: RohSpalte[], zeilen: SortierZeile[], ohne: (s: RohSpalte) => boolean = () => false): RohSpalte[] {
+  const draussen = spalten.map(ohne);
   // Wer zur selben Zeit an derselben Zeile steht, kommt als Partner in Frage.
   const jeZeit = new Map<string, number[]>();
   spalten.forEach((s, nr) => {
+    if (draussen[nr]) return;
     s.zeiten.forEach((z, i) => {
       if (!z) return;
       for (const t of new Set(zeitenVon(z))) {
@@ -103,6 +107,7 @@ export function markiereFluegel(spalten: RohSpalte[], zeilen: SortierZeile[]): R
     else vermerke.set(nr, [f]);
   };
   spalten.forEach((s, nr) => {
+    if (draussen[nr]) return;
     const partner = new Set<number>();
     s.zeiten.forEach((z, i) => {
       if (z) for (const t of zeitenVon(z)) for (const p of jeZeit.get(`${i}|${t}`) ?? []) if (p > nr) partner.add(p);

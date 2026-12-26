@@ -68,3 +68,10 @@ test('tagesscharf: Fährt ein Zugteil an einem Tag von einem anderen Steig, ist 
     ['s8', '111', ['110']],
   ]);
 });
+
+test('Bus, Fähre und Seilbahn flügeln nicht: Ausgenommene Spalten bleiben ohne Vermerk, auch als Partner', () => {
+  const zeiten = [halt(100), halt(200), halt(300), null, null];
+  const bahn = spalte('bahn', zeiten);
+  const bus = spalte('bus', zeiten, [1, 1, 1], { linie: '21', linieSchluessel: 'bus' });
+  expect(markiereFluegel([bahn, bus, spalte('bus2', zeiten, [1, 1, 1], { linie: '22', linieSchluessel: 'bus' })], zeilen, (s) => s.linieSchluessel === 'bus').map((s) => s.fluegel)).toEqual([undefined, undefined, undefined]);
+});
