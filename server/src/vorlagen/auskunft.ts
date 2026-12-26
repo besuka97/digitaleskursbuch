@@ -84,7 +84,7 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
     return verzeichnisDerHalte;
   };
   // Gewicht eines Bahnhofs: die Zahl seiner Linien, Eisenbahn vierfach. So steht „Speyer, Hbf/ZOB“ vor den
-  // Bushaltestellen der Stadt. Einmal für alle berechnet, bei der ersten Suche.
+  // Bushaltestellen der Stadt. Einmal für alle berechnet.
   let gewichte: Map<string, number> | null = null;
   const gewichtVon = (bahnhofId: string): number => {
     gewichte ??= new Map(
@@ -96,6 +96,15 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
     );
     return gewichte.get(bahnhofId) ?? 0;
   };
+  // Verzeichnis und Gewichte gleich nach dem Öffnen aufbauen, nicht erst bei der ersten Suche: Die wartete sonst Sekunden.
+  setImmediate(() => {
+    try {
+      alleHalte();
+      gewichtVon('');
+    } catch {
+      // Die Datenbank ist schon wieder geschlossen (neuer Stand): Dann baut die erste Suche beides auf.
+    }
+  });
   const lage = (ref: string): { lat: number; lon: number } | null => {
     const bahnhofId = loese(ref)?.bahnhofId;
     const b = bahnhofId === undefined ? undefined : alleHalte().find((x) => x.id === bahnhofId);
