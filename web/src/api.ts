@@ -142,8 +142,8 @@ export function ladeTafel(halte: string, datum: string, signal?: AbortSignal): P
 
 /** Linien und Stationen der Karte für ein Rechteck und eine Zoomstufe. */
 /** `linie`: Diese Linie gehört auch dazu, wenn ihr Verkehrsmittel bei der Zoomstufe noch nicht erscheint. */
-export function ladeKarte(a: { west: number; sued: number; ost: number; nord: number; zoom: number; linie?: number | null }, signal?: AbortSignal): Promise<KartenAusschnitt> {
-  const p = new URLSearchParams(Object.entries(a).flatMap(([k, w]) => (w === null || w === undefined ? [] : [[k, String(w)]])));
+export function ladeKarte(a: { west: number; sued: number; ost: number; nord: number; zoom: number; linie?: number | null; /** Eigene Zoomstufen, `bus:11,fernverkehr:99`. */ ab?: string | null }, signal?: AbortSignal): Promise<KartenAusschnitt> {
+  const p = new URLSearchParams(Object.entries(a).flatMap(([k, w]) => (w === null || w === undefined || w === '' ? [] : [[k, String(w)]])));
   return hole<KartenAusschnitt>(`/api/karte?${p}`, { signal });
 }
 

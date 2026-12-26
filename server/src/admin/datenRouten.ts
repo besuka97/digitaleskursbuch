@@ -73,6 +73,28 @@ export function datenRouten(admin: FastifyInstance, dienst: DatenDienst, melde: 
     return dienst.systemVorschlaege({ verkehrsmittel: vm, suche: anfrage.query.suche?.slice(0, 100) || undefined });
   });
 
+  admin.get<{ Querystring: { suche?: string } }>('/daten/linien', async (anfrage) => dienst.sucheLinien((anfrage.query.suche ?? '').slice(0, 100)));
+
+  admin.post('/daten/linien/umstufen', async (anfrage, antwort) => {
+    try {
+      const ergebnis = dienst.stufeLinienUm(anfrage.body);
+      melde(`Linien von Hand umgestuft: ${ergebnis.linien} Linien, ${ergebnis.erzeugt} Vorlagen neu`);
+      return ergebnis;
+    } catch (fehler) {
+      return lehneAb(antwort, fehler);
+    }
+  });
+
+  admin.post('/daten/linien/zusammenfuehren', async (anfrage, antwort) => {
+    try {
+      const ergebnis = dienst.fuehreLinienZusammen(anfrage.body);
+      melde(`Linien von Hand zusammengeführt: ${ergebnis.linien} aufgegangen, ${ergebnis.entfernt} Vorlagen entfernt, ${ergebnis.erzeugt} neu`);
+      return ergebnis;
+    } catch (fehler) {
+      return lehneAb(antwort, fehler);
+    }
+  });
+
   admin.put('/daten/verkehrsmittel', async (anfrage, antwort) => {
     try {
       const ergebnis = dienst.setzeVerkehrsmittel(anfrage.body);

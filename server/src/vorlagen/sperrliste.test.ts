@@ -132,6 +132,9 @@ test('Linienfamilie steht in der Liste des Unternehmens einmal, hinter ihrer ers
   expect(liste.linien[stelle].vorlagen.map((x) => x.id)).toEqual(['gesamt-h']);
   expect(liste.linien[stelle].familie!.map((l) => l.name)).toEqual(['1', '21']);
   expect(liste.linien[stelle - 1]).toMatchObject({ name: '1', verkehrsmittel: 'tram' });
+  // Nach System gegliedert steht die Familie vor den einzelnen Linien ihres Verkehrsmittels.
+  const gruppe = verzeichnis.linien({ gruppe: 'system', ...seite }).linien.filter((l) => l.unternehmen === 'Verkehrsbetriebe A' && l.verkehrsmittel === 'tram');
+  expect(gruppe.map((l) => (l.familie ? 'Familie' : l.name)).slice(0, 2)).toEqual(['Familie', '1']);
   // Die Suche nennt Gesamttabellen in ihrer eigenen Liste.
   expect(verzeichnis.linien({ suche: '1', ...seite }).familien).toBe(0);
 

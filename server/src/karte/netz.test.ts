@@ -197,3 +197,39 @@ test('Betriebsfahrt: Ein Stück am Ende, an dem niemand mehr aussteigen kann, st
   const k = (await baueApp({ db, verzeichnis, dienst, heute: () => '2026-12-21' }).inject('/api/karte?west=6.9&sued=49.9&ost=7.3&nord=50.1&zoom=13')).json() as KartenAusschnitt;
   expect(k.strecken.map((s) => [s.von[0], s.nach[0]].sort())).toEqual([[7, 7.1]]);
 });
+
+test('Linienfamilie: Die Karte nennt bei den beteiligten Linien die Gesamttabelle, einmal für alle', async () => {
+  const db = await importiereMinifeed();
+  const ordner = tmpOrdner();
+  erzeugeVorlagen(db, ordner, { force: false });
+  let verzeichnis = oeffneVerzeichnis(ordner, db, () => {});
+  // Eine Familie aus Tram 1 und Bus 21 derselben Verkehrsbetriebe, von Hand angelegt.
+  const schluessel = (verkehrsmittel: 'tram' | 'bus') =>
+    verzeichnis.eintrag(verzeichnis.linien({ unternehmen: 'Verkehrsbetriebe A', verkehrsmittel, seite: 1, seitenGroesse: 50 }).linien[0]!.vorlagen[0]!.id)!.linie;
+  const rows = ['A', 'B', 'C', 'F', 'G'].map((ref) => ({ kind: 'station', rowId: ref, stationId: ref, stopRef: ref, stationRowMode: 'BOTH', inSortingArea: true }));
+  writeFileSync(join(ordner, 'familie.json'), JSON.stringify({
+    schemaVersion: 1, savedAt: '2026-12-01T00:00:00Z',
+    timetable: { id: 'familie', identifier: '1 · 21', title: 'Beide Linien', direction: 'G', includedRouteTypes: ['0'], routeSections: [{ id: 's', name: 'Hauptstrecke', indentationLevel: 0, rows }] },
+    kursbuch: { art: 'familie', linien: [schluessel('tram'), schluessel('bus')], linie: schluessel('tram'), verkehrsmittel: 'tram' },
+  }));
+  verzeichnis = oeffneVerzeichnis(ordner, db, () => {});
+  const dienst = erstelleTabellenDienst({ db, verzeichnis, feiertagsGebiet: 'DE', heute: () => '2026-12-21', protokoll: () => {} });
+  const k = (await baueApp({ db, verzeichnis, dienst }).inject(`/api/karte?${UM_KARLSRUHE}&zoom=13`)).json() as KartenAusschnitt;
+
+  expect(k.gesamt?.map((g) => g.id)).toEqual(['familie']);
+  const beteiligt = k.linien.filter((l) => l.gesamt?.includes(0)).map((l) => l.name).sort();
+  expect(beteiligt).toEqual(['1', '21']);
+});
+
+test('Eigene Zoomstufen: Ein Verkehrsmittel erscheint früher oder gar nicht, seine Stationen eine Stufe später', async () => {
+  // Üblich wäre bei Zoom 10 nichts zu sehen; hier kommt der Bus schon ab 9, die Tram ist abgeschaltet.
+  const eigen = await karte(`${UM_KARLSRUHE}&zoom=10&ab=bus:9,tram:99`);
+  expect(new Set(eigen.linien.map((l) => l.verkehrsmittel))).toEqual(new Set(['bus']));
+  expect(eigen.stationen.length).toBeGreaterThan(0);
+  // Eine Stufe davor stehen die Linien schon da, die Stationen noch nicht.
+  const frueher = await karte(`${UM_KARLSRUHE}&zoom=9&ab=bus:9,tram:99`);
+  expect(frueher.strecken.length).toBeGreaterThan(0);
+  expect(frueher.stationen).toEqual([]);
+  // Wo sonst Tram und Bus stünden, bleibt die abgeschaltete Tram weg.
+  expect(new Set((await karte(`${UM_KARLSRUHE}&zoom=13&ab=tram:99`)).linien.map((l) => l.verkehrsmittel))).toEqual(new Set(['bus']));
+});

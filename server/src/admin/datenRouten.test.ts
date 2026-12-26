@@ -172,3 +172,40 @@ test('die Probe nennt je Fahrt die entscheidende Regel, auch für ungespeicherte
 
   expect((await anfrage('/api/admin/daten/gattungen/probe', { regeln: [{ muster: '([a-z', gattung: 'X' }], suche: '1' })).statusCode).toBe(400);
 });
+
+test('Linien von Hand: Die Suche nennt sie mit ihren Enden; Umstufen ändert das Verkehrsmittel, Zusammenführen lässt eine Linie in der anderen aufgehen und nimmt deren Vorlagen weg', async () => {
+  const { app, daten, anfrage, linie } = await server();
+  const suche = async (text: string) => (await anfrage(`/api/admin/daten/linien?suche=${encodeURIComponent(text)}`)).json() as AdminLinie[];
+  const [eins] = await suche('1 Verkehrsbetriebe');
+  const [bus] = await suche('21 Verkehrsbetriebe');
+  expect(eins).toMatchObject({ name: '1', verkehrsmittel: 'tram', unternehmen: 'Verkehrsbetriebe A' });
+  expect(eins!.von).not.toBe('');
+  expect(await suche('gibtsnicht')).toEqual([]);
+
+  // Umstufen: nur die gewählte Linie.
+  const umgestuft = (await anfrage('/api/admin/daten/linien/umstufen', { linien: [bus!.id], verkehrsmittel: 'tram' })).json() as LinienErgebnis;
+  expect(umgestuft.linien).toBe(1);
+  expect((await linie('Verkehrsbetriebe A', '21'))!.verkehrsmittel).toBe('tram');
+  expect((await linie('Verkehrsbetriebe A', '1'))!.verkehrsmittel).toBe('tram');
+  expect((await anfrage('/api/admin/daten/linien/umstufen', { linien: [bus!.id], verkehrsmittel: 'zeppelin' })).statusCode).toBe(400);
+
+  // Zusammenführen: Die 21 geht in der 1 auf, samt ihren Fahrten; ihre Vorlagen gibt es nicht mehr.
+  const alteVorlage = (await linie('Verkehrsbetriebe A', '21'))!.vorlagen[0]!.id;
+  const vorher = (await suche('1 Verkehrsbetriebe'))[0]!;
+  const antwort = await anfrage('/api/admin/daten/linien/zusammenfuehren', { bleibt: eins!.id, linien: [eins!.id, bus!.id] });
+  expect(antwort.statusCode).toBe(200);
+  expect(antwort.json()).toMatchObject({ linien: 1 });
+  expect(await linie('Verkehrsbetriebe A', '21')).toBeUndefined();
+  expect(await suche('21 Verkehrsbetriebe')).toEqual([]);
+  const danach = (await suche('1 Verkehrsbetriebe'))[0]!;
+  expect(danach.fahrten).toBe(vorher.fahrten + bus!.fahrten);
+  expect(danach.routen).toBe(vorher.routen + bus!.routen);
+  expect((await app.inject(`/api/tabelle/${alteVorlage}`)).statusCode).toBe(404);
+  // Die bleibende Linie hat weiter ihre Tabelle.
+  expect((await app.inject(`/api/tabelle/${(await linie('Verkehrsbetriebe A', '1'))!.vorlagen[0]!.id}`)).statusCode).toBe(200);
+  expect(existsSync(join(daten, 'verkehrsmittel.json'))).toBe(false);
+
+  // Eine Linie allein oder eine, die es nicht mehr gibt, lehnt der Server ab.
+  expect((await anfrage('/api/admin/daten/linien/zusammenfuehren', { bleibt: eins!.id, linien: [eins!.id] })).statusCode).toBe(400);
+  expect((await anfrage('/api/admin/daten/linien/zusammenfuehren', { bleibt: eins!.id, linien: [eins!.id, bus!.id] })).statusCode).toBe(400);
+});

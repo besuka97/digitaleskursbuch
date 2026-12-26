@@ -149,3 +149,32 @@ test('ungespeicherte Eingaben überstehen den Wechsel der Unterseite; die abgele
   await waitFor(() => expect(offen()).toBeNull());
   expect((await linie('1')).verkehrsmittel).toBe('ubahn');
 });
+
+test('Linien von Hand: gesuchte Linien lassen sich ankreuzen und nach Rückfrage zusammenführen; danach gibt es für Fahrgäste nur noch die bleibende', async () => {
+  const { nutzer, linie } = await oeffneDaten('/admin/daten/verkehrsmittel');
+  const bereich = await screen.findByRole('region', { name: 'Linien von Hand' }, lang);
+  expect(await linie('21')).toBeDefined();
+
+  await nutzer.type(within(bereich).getByLabelText('Linie suchen'), 'Verkehrsbetriebe');
+  await nutzer.click(within(bereich).getByRole('button', { name: 'Suchen' }));
+  const haken = async (name: string) => (await within(bereich).findByRole('checkbox', { name: new RegExp(`^${name}, Verkehrsbetriebe A`) }, lang)) as HTMLInputElement;
+  await nutzer.click(await haken('1'));
+  // Mit einer Linie gibt es nur das Umstufen.
+  expect(within(bereich).queryByRole('button', { name: /zusammenführen/ })).toBeNull();
+  await nutzer.click(await haken('21'));
+
+  // Die Linie mit den meisten Fahrten bleibt, solange niemand anders wählt.
+  expect((within(bereich).getByLabelText('Diese Linie bleibt') as HTMLSelectElement).selectedOptions[0]!.textContent).toMatch(/^1, /);
+  const fragen: string[] = [];
+  window.confirm = (text?: string) => (fragen.push(text ?? ''), fragen.length > 1);
+  // Abgelehnte Rückfrage: nichts geschieht.
+  await nutzer.click(within(bereich).getByRole('button', { name: '2 Linien zusammenführen' }));
+  expect(await linie('21')).toBeDefined();
+
+  await nutzer.click(within(bereich).getByRole('button', { name: '2 Linien zusammenführen' }));
+  await within(bereich).findByRole('status', {}, lang);
+  expect(await linie('21')).toBeUndefined();
+  expect(await linie('1')).toBeDefined();
+  // Die Liste zeigt den neuen Stand: Die aufgegangene Linie steht nicht mehr da.
+  expect(within(bereich).queryByRole('checkbox', { name: /^21, Verkehrsbetriebe A/ })).toBeNull();
+});

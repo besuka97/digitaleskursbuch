@@ -640,6 +640,53 @@ function kuerzeDoppelteFahrten(db: Db, kennungen: string[], stopBahnhof: Map<str
 }
 
 /**
+ * Die Laufwege mehrerer Linien, die eine werden sollen: Wessen Richtung der der Hauptlinie widerspricht, bekommt
+ * die andere. Liefert die Laufwege, deren Richtung sich ändert.
+ */
+function angeglicheneRichtungen(sqlWege: ReturnType<Db['prepare']>, linien: number[], haupt: number): [laufweg: number, richtung: number][] {
+  const nummer = new Map<string, number>();
+  const wege = linien.flatMap((l) => (sqlWege.all(l) as { laufweg_id: number; linie_id: number; direction_id: number; bahnhoefe: string; fahrten: number }[]).map((w) => ({
+    id: w.laufweg_id,
+    linie: w.linie_id,
+    vorher: w.direction_id,
+    richtung: w.direction_id,
+    fahrten: w.fahrten,
+    bahnhoefe: (JSON.parse(w.bahnhoefe) as string[]).map((b) => nummer.get(b) ?? (nummer.set(b, nummer.size), nummer.size - 1)),
+  })));
+  gleicheRichtungenAn(wege, (i) => wege[i].linie === haupt);
+  return wege.filter((w) => w.richtung !== w.vorher).map((w) => [w.id, w.richtung]);
+}
+
+/** Lässt Linien in anderen aufgehen (`ziel`: aufgehende → bleibende) und setzt die geänderten Richtungen der Laufwege. */
+function schreibeVerbundene(db: Db, ziel: ReadonlyMap<number, number>, richtungen: [laufweg: number, richtung: number][]): void {
+  db.exec('BEGIN; CREATE TEMP TABLE zu(alt INTEGER PRIMARY KEY, neu INTEGER)');
+  const merke = db.prepare('INSERT INTO zu VALUES (?, ?)');
+  for (const [alt, neu] of ziel) merke.run(alt, neu);
+  const setzeRichtung = db.prepare('UPDATE laufwege SET direction_id = ? WHERE laufweg_id = ?');
+  for (const [id, richtung] of richtungen) setzeRichtung.run(richtung, id);
+  db.exec(`
+    UPDATE linien SET fahrten = fahrten + (SELECT sum(a.fahrten) FROM linien a JOIN zu ON zu.alt = a.linie_id WHERE zu.neu = linien.linie_id)
+      WHERE linie_id IN (SELECT neu FROM zu);
+    UPDATE routes SET linie_id = (SELECT neu FROM zu WHERE alt = linie_id) WHERE linie_id IN (SELECT alt FROM zu);
+    UPDATE laufwege SET linie_id = (SELECT neu FROM zu WHERE alt = linie_id) WHERE linie_id IN (SELECT alt FROM zu);
+    INSERT OR IGNORE INTO linie_bahnhof SELECT lb.bahnhof_id, zu.neu FROM linie_bahnhof lb JOIN zu ON zu.alt = lb.linie_id;
+    DELETE FROM linie_bahnhof WHERE linie_id IN (SELECT alt FROM zu);
+    DELETE FROM linien WHERE linie_id IN (SELECT alt FROM zu);
+    DROP TABLE zu;
+    COMMIT;
+  `);
+}
+
+/**
+ * Von Hand aus der Verwaltung: Die Linien `andere` gehen in `bleibt` auf, mit Routen, Laufwegen und Bahnhöfen.
+ * Name, Unternehmen, Verkehrsmittel und Farbe der bleibenden gelten weiter. Ein Import bildet die Linien neu.
+ */
+export function verbindeLinien(db: Db, bleibt: number, andere: number[]): void {
+  const sqlWege = db.prepare('SELECT laufweg_id, linie_id, direction_id, bahnhoefe, fahrten FROM laufwege WHERE linie_id = ? ORDER BY laufweg_id');
+  schreibeVerbundene(db, new Map(andere.map((l) => [l, bleibt])), angeglicheneRichtungen(sqlWege, [bleibt, ...andere], bleibt));
+}
+
+/**
  * Führt Linien über Feedgrenzen zusammen: Liefern zwei Feeds dieselbe Linie (gleiches Verkehrsmittel, gleicher
  * Name, die kleinere teilt mindestens die Hälfte ihrer Bahnhöfe und wenigstens zwei mit der anderen), wird daraus
  * eine. Sie trägt Unternehmen und Farbe der Fassung mit den meisten Fahrten; die Richtungen der übrigen Laufwege
@@ -692,37 +739,12 @@ function verbindeLinienUeberFeeds(db: Db): number {
     for (const g of jeWurzel.values()) {
       if (g.length < 2) continue;
       const haupt = g.reduce((a, b) => (b.fahrten > a.fahrten ? b : a));
-      const nummer = new Map<string, number>();
-      const wege = g.flatMap((l) => (sqlWege.all(l.id) as { laufweg_id: number; linie_id: number; direction_id: number; bahnhoefe: string; fahrten: number }[]).map((w) => ({
-        id: w.laufweg_id,
-        linie: w.linie_id,
-        vorher: w.direction_id,
-        richtung: w.direction_id,
-        fahrten: w.fahrten,
-        bahnhoefe: (JSON.parse(w.bahnhoefe) as string[]).map((b) => nummer.get(b) ?? (nummer.set(b, nummer.size), nummer.size - 1)),
-      })));
-      gleicheRichtungenAn(wege, (i) => wege[i].linie === haupt.id);
-      for (const w of wege) if (w.richtung !== w.vorher) richtungen.push([w.id, w.richtung]);
+      richtungen.push(...angeglicheneRichtungen(sqlWege, g.map((l) => l.id), haupt.id));
       for (const l of g) if (l !== haupt) ziel.set(l.id, haupt.id);
     }
   }
   if (ziel.size === 0) return 0;
-  db.exec('BEGIN; CREATE TEMP TABLE zu(alt INTEGER PRIMARY KEY, neu INTEGER)');
-  const merke = db.prepare('INSERT INTO zu VALUES (?, ?)');
-  for (const [alt, neu] of ziel) merke.run(alt, neu);
-  const setzeRichtung = db.prepare('UPDATE laufwege SET direction_id = ? WHERE laufweg_id = ?');
-  for (const [id, richtung] of richtungen) setzeRichtung.run(richtung, id);
-  db.exec(`
-    UPDATE linien SET fahrten = fahrten + (SELECT sum(a.fahrten) FROM linien a JOIN zu ON zu.alt = a.linie_id WHERE zu.neu = linien.linie_id)
-      WHERE linie_id IN (SELECT neu FROM zu);
-    UPDATE routes SET linie_id = (SELECT neu FROM zu WHERE alt = linie_id) WHERE linie_id IN (SELECT alt FROM zu);
-    UPDATE laufwege SET linie_id = (SELECT neu FROM zu WHERE alt = linie_id) WHERE linie_id IN (SELECT alt FROM zu);
-    INSERT OR IGNORE INTO linie_bahnhof SELECT lb.bahnhof_id, zu.neu FROM linie_bahnhof lb JOIN zu ON zu.alt = lb.linie_id;
-    DELETE FROM linie_bahnhof WHERE linie_id IN (SELECT alt FROM zu);
-    DELETE FROM linien WHERE linie_id IN (SELECT alt FROM zu);
-    DROP TABLE zu;
-    COMMIT;
-  `);
+  schreibeVerbundene(db, ziel, richtungen);
   return ziel.size;
 }
 

@@ -136,6 +136,15 @@ npm run ableitungen
 npm run vorlagen:erzeugen -- --force
 ```
 
+Einzelne solche Linien führt auch die Verwaltung zusammen, ohne Neuberechnung:
+Unter „Linien von Hand“ (`/admin/daten/verkehrsmittel`) lassen sich Linien
+des Bestands suchen, ankreuzen und umstufen oder zu einer zusammenführen. Beim
+Zusammenführen gehen die übrigen in der gewählten Linie auf, ihre erzeugten
+Vorlagen verschwinden, die der bleibenden entstehen neu (in der Verwaltung
+bearbeitete bleiben stehen). Beides gilt nur für den jetzigen Bestand: Ein
+Import bildet die Linien neu, und das Speichern der Vorgaben stuft wieder
+nach ihnen ein.
+
 ## systeme.json
 
 `systeme.json` gliedert die Linienlisten nach dem, was Fahrgäste kennen: die

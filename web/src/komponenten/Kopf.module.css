@@ -71,3 +71,9 @@
 .darunter {
   flex-basis: 100%;
 }
+
+/* Wechsel zwischen Liste und Karte. */
+.ansicht {
+  font-weight: 700;
+  white-space: nowrap;
+}

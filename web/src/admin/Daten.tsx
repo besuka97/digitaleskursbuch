@@ -11,6 +11,7 @@ import { ladeDaten, probiereGattungen, speichereGattungen, speichereLinienfarben
 import stil from './Admin.module.css';
 import { Abschnitt, Aenderungsmelder, Entfernen, Farbwahl, Listenfilter, mit, ohne } from './datenTeile';
 import { merkeUngespeichert, verlasse } from './ungespeichert';
+import { LinienVonHand } from './LinienVonHand';
 import { Systeme } from './Systeme';
 
 function Verkehrsmittel(p: { anfang: VerkehrsmittelVorgabe[]; neu: boolean; vorschlaege: string }) {
@@ -546,7 +547,12 @@ export function Daten() {
           </datalist>
           {zeige('systeme', <Systeme anfang={daten.systeme} fehler={daten.systemeFehler} vorschlaege={vorschlaege} feeds={daten.feeds} suche={parameter.get('suche') ?? ''} />)}
           {zeige('linienfarben', <Linienfarben anfang={daten.linienfarben} neu={vorbereitet === 'linienfarben'} vorschlaege={vorschlaege} />)}
-          {zeige('verkehrsmittel', <Verkehrsmittel anfang={daten.verkehrsmittel} neu={vorbereitet === 'verkehrsmittel'} vorschlaege={vorschlaege} />)}
+          {zeige('verkehrsmittel', (
+            <>
+              <Verkehrsmittel anfang={daten.verkehrsmittel} neu={vorbereitet === 'verkehrsmittel'} vorschlaege={vorschlaege} />
+              <LinienVonHand />
+            </>
+          ))}
           {zeige('gattungen', <Gattungen anfang={daten.gattungen} vorschlaege={vorschlaege} feeds={daten.feeds} />)}
           {zeige('quellen', <Quellen anfang={daten.quellen} />)}
         </>

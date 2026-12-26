@@ -1,4 +1,4 @@
-import type { SystemAuswahl, SystemStand, SystemVorgabe, SystemVorschau, SystemVorschlag, VerkehrsmittelId, AdminDaten, EigeneLinienfarbe, GattungsProbe, GattungsRegel, Quellenangaben, VerkehrsmittelErgebnis, VerkehrsmittelVorgabe, AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, ErzeugeAuftrag, ErzeugeErgebnis, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
+import type { AdminLinie, LinienErgebnis, SystemAuswahl, SystemStand, SystemVorgabe, SystemVorschau, SystemVorschlag, VerkehrsmittelId, AdminDaten, EigeneLinienfarbe, GattungsProbe, GattungsRegel, Quellenangaben, VerkehrsmittelErgebnis, VerkehrsmittelVorgabe, AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, ErzeugeAuftrag, ErzeugeErgebnis, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
 import { ApiFehler, hole, rufe } from '../api';
 
 const abmeldeHoerer = new Set<() => void>();
@@ -116,6 +116,18 @@ const ersetze = (koerper: unknown): RequestInit => ({ ...senden(koerper), method
 
 export function speichereVerkehrsmittel(korrekturen: VerkehrsmittelVorgabe[]): Promise<VerkehrsmittelErgebnis> {
   return geschuetzt(hole<VerkehrsmittelErgebnis>('/api/admin/daten/verkehrsmittel', ersetze({ korrekturen })));
+}
+
+export function sucheAdminLinien(suche: string): Promise<AdminLinie[]> {
+  return geschuetzt(hole<AdminLinie[]>(`/api/admin/daten/linien?${new URLSearchParams({ suche })}`, SITZUNG_DABEI));
+}
+
+export function stufeLinienUm(linien: number[], verkehrsmittel: VerkehrsmittelId): Promise<LinienErgebnis> {
+  return geschuetzt(hole<LinienErgebnis>('/api/admin/daten/linien/umstufen', senden({ linien, verkehrsmittel })));
+}
+
+export function fuehreLinienZusammen(bleibt: number, linien: number[]): Promise<LinienErgebnis> {
+  return geschuetzt(hole<LinienErgebnis>('/api/admin/daten/linien/zusammenfuehren', senden({ bleibt, linien })));
 }
 
 export async function speichereGattungen(regeln: GattungsRegel[]): Promise<GattungsRegel[]> {

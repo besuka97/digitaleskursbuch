@@ -215,6 +215,13 @@ interface Linie extends LinieKurz {
   systeme: string[];
 }
 
+/**
+ * Folge innerhalb eines Systems: je Verkehrsmittel erst die Linienfamilien, dann die einzelnen Linien. Wer das
+ * System kennt, sucht zuerst die Tabelle mit allen seinen Linien.
+ */
+const familienVoran = (a: Linie, b: Linie): number =>
+  VM_RANG.get(a.verkehrsmittel)! - VM_RANG.get(b.verkehrsmittel)! || (a.familie ? 0 : 1) - (b.familie ? 0 : 1) || sortierung.compare(a.name, b.name) || sortierung.compare(a.unternehmen, b.unternehmen);
+
 /** Gruppe einer Linie in einer nach System gegliederten Liste: ihr System, sonst ihr Unternehmen. */
 const gruppenFolge = (a: Linie, b: Linie): number =>
   DEUTSCH.compare(a.system ?? a.unternehmen, b.system ?? b.unternehmen) || (a.system === undefined ? 1 : 0) - (b.system === undefined ? 1 : 0);
@@ -843,9 +850,9 @@ export function oeffneVerzeichnis(
         });
       }
     }
-    // Array.sort ist stabil: Erst die Folge der Linien (die Familie hinter ihrer Linie), dann nach Gruppe.
+    // Array.sort ist stabil: Erst die Folge der Linien (Familien vor den einzelnen Linien), dann nach Gruppe.
     linienNachSystem = [...sortiert.flatMap((l) => (l.systeme.length === 0 ? [l] : l.systeme.map((system) => ({ ...l, system, verkehrsmittel: imSystem(system, l.verkehrsmittel) })))), ...familienNachSystem]
-      .sort(linienFolge)
+      .sort(familienVoran)
       .sort(gruppenFolge);
     // Array.sort ist stabil: Bei gleichem Namen bleibt die Linie vor ihrer Familie.
     linienMitFamilien = familien.length > 0 ? [...sortiert, ...familien].sort(linienFolge) : sortiert;
@@ -1030,7 +1037,7 @@ export function oeffneVerzeichnis(
       if (f.gruppe === 'unternehmen') treffer = [...treffer].sort((x, y) => DEUTSCH.compare(x.unternehmen, y.unternehmen));
       // Die Liste nach System steht schon nach Gruppen; nur die Suche hat sie nach Rang umgestellt.
       else if (f.gruppe === 'system' && suche) treffer = [...treffer].sort(gruppenFolge);
-      else if (f.gruppe !== 'system' && f.system !== undefined) treffer = [...treffer].sort(linienFolge);
+      else if (f.gruppe !== 'system' && f.system !== undefined) treffer = [...treffer].sort(familienVoran);
       const seite = Math.max(1, Math.floor(f.seite) || 1);
       const start = (seite - 1) * f.seitenGroesse;
       return {

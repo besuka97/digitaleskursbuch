@@ -272,6 +272,17 @@ export function erzeugeNachAuftrag(db: Db, ordner: string, auftrag: ErzeugeAuftr
   });
 }
 
+/** Die Dateien, in denen die erzeugten Vorlagen dieser Linien liegen (je Richtung eine), ob es sie gibt oder nicht. */
+export function vorlagenDateien(db: Db, ordner: string, linien: ReadonlySet<number>): string[] {
+  const alle = db
+    .prepare('SELECT l.*, (SELECT min(route_id) FROM routes r WHERE r.linie_id = l.linie_id) AS erste_route FROM linien l ORDER BY erste_route')
+    .all() as LinieZeile[];
+  const stammDer = staemmeDerLinien(alle);
+  return alle
+    .filter((l) => linien.has(l.linie_id))
+    .flatMap((l) => ['h', 'r'].map((richtung) => join(ordner, slug(l.unternehmen) || 'unbekannt', `${stammDer.get(l.linie_id)}-${richtung}.json`)));
+}
+
 /**
  * Kennungen aller Linienvorlagen, die der Generator aus dieser Datenbank anlegen würde. Eine erzeugte Vorlage, die
  * hier fehlt, ist verwaist: Ihre Linie gibt es in den Fahrplandaten nicht mehr (oder unter anderer Kennung).

@@ -3,14 +3,16 @@ import { Link, useNavigate } from 'react-router';
 import { Map as Landkarte, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
 import workerAdresse from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { KARTEN_LINIENSICHT, KARTEN_SCHEIBEN, KARTEN_ZOOM, VERKEHRSMITTEL, type KartenAusschnitt, type KartenLinie, type KartenWeg, type VerkehrsmittelId } from '@kursbuch/shared';
+import { KARTEN_LINIENSICHT, KARTEN_SCHEIBEN, KARTEN_ZOOM, VERKEHRSMITTEL, type GesamtKurz, type KartenAusschnitt, type KartenLinie, type KartenWeg, type VerkehrsmittelId } from '@kursbuch/shared';
 import { ApiFehler, ladeKarte, ladeKartenrahmen, ladeKartenweg, ladeUebersicht } from '../api';
+import { alsParameter, liesKartenEinstellung, merkeKartenEinstellung, stufeVon, ZOOM_BIS, ZOOM_VON, type KartenEinstellung } from '../karte/einstellung';
 import { entwurfAus, merkeEntwurf } from '../karte/entwurf';
 import { hell, hex } from '../farben';
 import { SIGNET_HOEHE, SIGNET_SCHAERFE, signetBreite, zeichneSignet } from '../karte/signetbild';
 import { kategorieMerkmale, linienDerStrecke, mitRand, signetKetten, streckenMerkmale, umfasst, verteileSignets, type Rechteck, type SignetKette } from '../karte/zeichnung';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
 import { Kopf } from '../komponenten/Kopf';
+import { Signete } from '../komponenten/Signete';
 import { useSeitentitel } from '../seitentitel';
 import { tafelPfad } from '../tafelPfad';
 import stil from './Karte.module.css';
@@ -24,12 +26,18 @@ const ANFANG = { mitte: [10.4, 51.2] as [number, number], zoom: 5.2 };
 /** Linienbreite in Pixeln je Zoomstufe; der Abstand paralleler Linien folgt ihr. */
 const BREITEN: [number, number][] = [[5, 1.5], [10, 2.5], [14, 4], [17, 6]];
 const FANG = 6;
+/** So viele Gesamttabellen nennt die Auswahl höchstens. */
+const GESAMT_HOECHSTENS = 6;
 /** Dieses Verkehrsmittel zeichnet die Karte als weißes Band mit Rand in seiner Farbe. */
 const HOHL: VerkehrsmittelId = 'fernverkehr';
 
 type AuswahlLinie = KartenLinie & { vereinzelt: boolean };
 /** Eine Station mit den Linien, die dort halten, oder die Linien einer Strecke. */
-type Auswahl = { art: 'station'; id: string; name: string; linien: AuswahlLinie[] } | { art: 'linien'; linien: AuswahlLinie[]; strecke: [string, string] | null };
+type Auswahl = ({ art: 'station'; id: string; name: string } | { art: 'linien'; strecke: [string, string] | null }) & {
+  linien: AuswahlLinie[];
+  /** Tabellen mit mehreren dieser Linien (Linienfamilien, Strecken). */
+  gesamt: GesamtKurz[];
+};
 
 /** Eine angeklickte Station des Wegs einer Tabelle. */
 interface Wegpunkt {
@@ -68,6 +76,19 @@ export default function Karte() {
     hervorJetzt.current = id;
     setHervor(id);
     hebeHervorNeu.current();
+  };
+
+  // Eigene Einstellungen: abgeschaltete Verkehrsmittel und eigene Zoomstufen, im Browser gemerkt.
+  const [einstellung, setEinstellungZustand] = useState<KartenEinstellung>(liesKartenEinstellung);
+  const einstellungJetzt = useRef(einstellung);
+  const [erweitert, setErweitert] = useState(false);
+  const ladeNeu = useRef<() => void>(() => {});
+  const setEinstellung = (neu: KartenEinstellung) => {
+    einstellungJetzt.current = neu;
+    setEinstellungZustand(neu);
+    merkeKartenEinstellung(neu);
+    setAuswahl(null);
+    ladeNeu.current();
   };
 
   // Tabelle zusammenstellen: die angeklickten Stationen (null: nicht im Gang), der Weg darüber, abgewählte Linien.
@@ -128,7 +149,7 @@ export default function Karte() {
 
     let linien = new Map<number, KartenLinie>();
     let ausschnitt: KartenAusschnitt | null = null;
-    let geladen: { rechteck: Rechteck; zoom: number; linie: number | null } | null = null;
+    let geladen: { rechteck: Rechteck; zoom: number; linie: number | null; ab: string } | null = null;
     let abbruch: AbortController | null = null;
     let bereit = false;
 
@@ -243,14 +264,15 @@ export default function Karte() {
       const sicht: Rechteck = { west: b.getWest(), sued: b.getSouth(), ost: b.getEast(), nord: b.getNorth() };
       // Die hervorgehobene Linie wird mitverlangt: Sie bleibt, auch wenn ihr Verkehrsmittel herausgezoomt verschwindet.
       const linie = hervorJetzt.current;
-      if (geladen && geladen.zoom === stufe && geladen.linie === linie && umfasst(geladen.rechteck, sicht)) return setzeSignets();
+      const ab = alsParameter(einstellungJetzt.current);
+      if (geladen && geladen.zoom === stufe && geladen.linie === linie && geladen.ab === ab && umfasst(geladen.rechteck, sicht)) return setzeSignets();
       abbruch?.abort();
       const lauf = (abbruch = new AbortController());
       const rechteck = mitRand(sicht);
-      ladeKarte({ ...rechteck, zoom: stufe, linie }, lauf.signal).then(
+      ladeKarte({ ...rechteck, zoom: stufe, linie, ab }, lauf.signal).then(
         (a) => {
           if (lauf.signal.aborted) return;
-          geladen = { rechteck, zoom: stufe, linie };
+          geladen = { rechteck, zoom: stufe, linie, ab };
           linien = new Map(a.linien.map((l) => [l.id, l]));
           ausschnitt = a;
           zeichne();
@@ -266,6 +288,7 @@ export default function Karte() {
       hebeHervor();
       lade();
     };
+    ladeNeu.current = lade;
     zeichneWeg.current = (w, punkte) => {
       if (!bereit) return;
       (karte.getSource('weg') as GeoJSONSource).setData({
@@ -401,6 +424,18 @@ export default function Karte() {
         }
         return [...je.values()].sort((a, b) => KARTEN_ZOOM[a.verkehrsmittel] - KARTEN_ZOOM[b.verkehrsmittel] || NAMEN.compare(a.name, b.name));
       };
+      /**
+       * Gesamttabellen dieser Linien: zuerst die, an denen die meisten von ihnen beteiligt sind, Familien vor Strecken.
+       */
+      const gesamtVon = (gewaehlt: AuswahlLinie[]): GesamtKurz[] => {
+        const treffer = new Map<number, number>();
+        for (const l of gewaehlt) for (const nr of l.gesamt ?? []) treffer.set(nr, (treffer.get(nr) ?? 0) + 1);
+        const art = (nr: number) => (ausschnitt?.gesamt?.[nr]?.art === 'familie' ? 0 : 1);
+        const alle = [...treffer].sort((a, b) => b[1] - a[1] || art(a[0]) - art(b[0])).flatMap(([nr]) => ausschnitt?.gesamt?.[nr] ?? []);
+        // Hin- und Rückrichtung derselben Tabelle stehen einmal da: Die Tabelle selbst führt zur Gegenrichtung.
+        const genannt = new Set<string>();
+        return alle.filter((g) => !(g.gegenrichtungId && genannt.has(g.gegenrichtungId)) && genannt.add(g.id)).slice(0, GESAMT_HOECHSTENS);
+      };
       const station = gefunden.find((m) => m.layer.id === 'stationen');
       // Beim Zusammenstellen einer Tabelle ist jede angeklickte Station der nächste Wegpunkt.
       const punkte = bauJetzt.current;
@@ -413,13 +448,14 @@ export default function Karte() {
         // An der Station halten die Linien der Strecken, die dort enden: Eine Strecke führt von Halt zu Halt.
         const ort = ausschnitt?.stationen.find((s) => s.id === String(station.properties.id))?.ort.join();
         const dort = (ausschnitt?.strecken ?? []).filter((s) => s.von.join() === ort || s.nach.join() === ort);
-        return setAuswahl({ art: 'station', id: String(station.properties.id), name: String(station.properties.name), linien: linienVon(dort) });
+        const halten = linienVon(dort);
+        return setAuswahl({ art: 'station', id: String(station.properties.id), name: String(station.properties.name), linien: halten, gesamt: gesamtVon(halten) });
       }
       // Die ganze Kante zählt, nicht die Stelle des Klicks: alle Linien, die auf ihr nebeneinander liegen.
       const kante = gefunden.find((m) => m.layer.id !== 'stationen');
       const strecke = kante ? ausschnitt?.strecken[Number(kante.properties.strecke)] : undefined;
       const getroffen = strecke ? linienVon([strecke]) : [];
-      setAuswahl(getroffen.length > 0 ? { art: 'linien', linien: getroffen, strecke: strecke?.namen ?? null } : null);
+      setAuswahl(getroffen.length > 0 ? { art: 'linien', linien: getroffen, strecke: strecke?.namen ?? null, gesamt: gesamtVon(getroffen) } : null);
     });
     karte.on('mousemove', (e) => {
       if (bereit) karte.getCanvas().style.cursor = treffer(e.point).length > 0 ? 'pointer' : '';
@@ -450,7 +486,7 @@ export default function Karte() {
 
   return (
     <div className={stil.seite}>
-      <Kopf />
+      <Kopf ansicht="karte" />
       {nachLinien && (
         <div className={stil.zeiten} role="toolbar" aria-label="Zeit der Fahrten">
           <button type="button" aria-pressed={zeit === 0} onClick={() => waehle(0)}>
@@ -550,6 +586,17 @@ export default function Karte() {
                 <p className={stil.anzahl}>{auswahl.linien.length === 1 ? '1 Linie' : `${auswahl.linien.length} Linien`}</p>
               </>
             )}
+            {auswahl.gesamt.length > 0 && (
+              <ul className={stil.gesamt} aria-label="Tabellen mit mehreren Linien">
+                {auswahl.gesamt.map((g) => (
+                  <li key={g.id}>
+                    <Link to={`/tabelle/${encodeURIComponent(g.id)}`}>
+                      <Signete linien={g.linien} max={6} /> {g.titel}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
             <ul className={stil.linien}>
               {auswahl.linien.map((l) => (
                 <li key={l.id}>
@@ -567,14 +614,53 @@ export default function Karte() {
             </ul>
           </section>
         )}
-        <ul className={stil.stufen} aria-label="Verkehrsmittel auf der Karte">
-          {STUFEN.map((v) => (
-            <li key={v.id} data-sichtbar={zoom >= v.ab ? 'ja' : 'nein'} title={zoom >= v.ab ? undefined : 'Erscheint beim Hineinzoomen'}>
-              <span className={stil.punkt} data-hohl={!KARTEN_LINIENSICHT && v.id === HOHL ? 'ja' : 'nein'} style={{ background: `var(--vm-${v.id})` }} />
-              {v.name}
+        <div className={stil.stufen}>
+          <ul aria-label="Verkehrsmittel auf der Karte">
+            {STUFEN.map((v) => {
+              const an = !einstellung.aus.includes(v.id);
+              const sichtbar = zoom >= stufeVon(einstellung, v.id);
+              return (
+                <li key={v.id} data-sichtbar={sichtbar ? 'ja' : 'nein'}>
+                  <button
+                    type="button" aria-pressed={an} aria-label={`${v.name} zeigen`}
+                    title={!an ? 'Abgeschaltet' : sichtbar ? 'Abschalten' : 'Erscheint beim Hineinzoomen'}
+                    onClick={() => setEinstellung({ ...einstellung, aus: an ? [...einstellung.aus, v.id] : einstellung.aus.filter((id) => id !== v.id) })}
+                  >
+                    <span className={stil.punkt} data-hohl={!KARTEN_LINIENSICHT && v.id === HOHL ? 'ja' : 'nein'} style={{ background: `var(--vm-${v.id})` }} />
+                    {v.name}
+                  </button>
+                </li>
+              );
+            })}
+            <li>
+              <button type="button" aria-expanded={erweitert} onClick={() => setErweitert(!erweitert)}>
+                Erweitert
+              </button>
             </li>
-          ))}
-        </ul>
+          </ul>
+          {erweitert && (
+            <fieldset className={stil.zoomstufen}>
+              <legend>Erscheint ab Zoomstufe (jetzt {zoom.toFixed(1)})</legend>
+              {STUFEN.map((v) => (
+                <label key={v.id}>
+                  {v.name}
+                  <input
+                    type="number" min={ZOOM_VON} max={ZOOM_BIS} step={1} value={einstellung.ab[v.id] ?? v.ab} aria-label={`${v.name} ab Zoomstufe`}
+                    onChange={(e) => {
+                      const stufe = Math.round(Number(e.target.value));
+                      if (e.target.value === '' || stufe < ZOOM_VON || stufe > ZOOM_BIS) return;
+                      const { [v.id]: _, ...rest } = einstellung.ab;
+                      setEinstellung({ ...einstellung, ab: stufe === v.ab ? rest : { ...rest, [v.id]: stufe } });
+                    }}
+                  />
+                </label>
+              ))}
+              <button type="button" disabled={Object.keys(einstellung.ab).length === 0} onClick={() => setEinstellung({ ...einstellung, ab: {} })}>
+                Zurücksetzen
+              </button>
+            </fieldset>
+          )}
+        </div>
       </main>
     </div>
   );

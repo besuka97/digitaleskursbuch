@@ -24,7 +24,11 @@ export interface Kartennetz {
   rahmen: [number, number, number, number] | null;
   /** Strecken, die das Rechteck berühren, mit den Linien, die bei dieser Zoomstufe zu sehen sind. */
   /** `immer`: Diese Linie gehört auch dann dazu, wenn ihr Verkehrsmittel bei der Zoomstufe noch nicht erscheint, samt ihren Stationen. */
-  ausschnitt(west: number, sued: number, ost: number, nord: number, zoom: number, immer?: number): Rohausschnitt;
+  /**
+   * `ab`: eigene Zoomstufen je Verkehrsmittel statt `KARTEN_ZOOM` (nicht genannte gelten wie dort); eine Stufe über
+   * jeder Zoomstufe schaltet das Verkehrsmittel ab.
+   */
+  ausschnitt(west: number, sued: number, ost: number, nord: number, zoom: number, immer?: number, ab?: Partial<Record<VerkehrsmittelId, number>>): Rohausschnitt;
   /**
    * Der Weg über die genannten Stationen, von einer zur nächsten je der günstigste durch das Netz, mit den Linien
    * am Weg. Eine unbekannte Station oder zwei, zwischen denen nichts fährt, ergeben `fehlt` mit ihren Namen.
@@ -751,13 +755,17 @@ export function kartennetzAus(d: Netzdaten): Kartennetz {
   };
   return {
     rahmen: d.rahmen,
-    ausschnitt(west, sued, ost, nord, zoom, immer) {
+    ausschnitt(west, sued, ost, nord, zoom, immer, ab) {
+      // Mit eigenen Stufen: ab wann jedes Verkehrsmittel erscheint, und bis zu welcher Stufe der Strecken zu suchen ist
+      // (eine Strecke steht bei der kleinsten üblichen Stufe ihrer Linien).
+      const abVon = (vm: VerkehrsmittelId): number => ab?.[vm] ?? KARTEN_ZOOM[vm];
+      const grenze = ab ? Math.max(-1, ...VERKEHRSMITTEL.filter((v) => abVon(v.id) <= zoom).map((v) => KARTEN_ZOOM[v.id])) : zoom;
       const gezeigt = new Map<number, NetzLinie>();
       const stationen = new Set<number>();
       const ergebnis: Rohausschnitt['strecken'] = [];
       const drin = (s: number) => lon[s]! >= west && lon[s]! <= ost && lat[s]! >= sued && lat[s]! <= nord;
       // Die Strecken stehen nach ihrer Zoomstufe geordnet; nur für eine eigens verlangte Linie geht die Suche weiter.
-      for (let i = 0; i < n && (abZoom[i]! <= zoom || immer !== undefined); i++) {
+      for (let i = 0; i < n && (abZoom[i]! <= grenze || immer !== undefined); i++) {
         const a = von[i]!;
         const b = nach[i]!;
         // `von` ist die westlichere Station.
@@ -767,10 +775,14 @@ export function kartennetzAus(d: Netzdaten): Kartennetz {
         const zeiten: number[] = [];
         const selten: number[] = [];
         let verlangt = false;
+        // Stationen folgen ihren Linien eine Zoomstufe später.
+        let mitStationen = false;
         for (let j = beginn[i]!; j < beginn[i + 1]!; j++) {
           const linie = linien.get(linienFeld[j]!)!;
-          if (linie.zoom > zoom && linie.id !== immer) continue;
+          const stufe = ab ? abVon(linie.verkehrsmittel) : linie.zoom;
+          if (stufe > zoom && linie.id !== immer) continue;
           if (linie.id === immer) verlangt = true;
+          if (ab && stufe + KARTEN_STATIONEN_SPAETER <= zoom) mitStationen = true;
           sichtbar.push(linie.id);
           zeiten.push(zeitenFeld[j]!);
           selten.push(seltenFeld[j]!);
@@ -778,8 +790,8 @@ export function kartennetzAus(d: Netzdaten): Kartennetz {
         }
         if (sichtbar.length === 0) continue;
         ergebnis.push({ von: [runde(lon[a]!), runde(lat[a]!)], nach: [runde(lon[b]!), runde(lat[b]!)], namen: [namen[a]!, namen[b]!], linien: sichtbar, zeiten, selten });
-        if ((stationAb[a]! <= zoom || verlangt) && drin(a)) stationen.add(a);
-        if ((stationAb[b]! <= zoom || verlangt) && drin(b)) stationen.add(b);
+        if ((ab ? mitStationen || verlangt : stationAb[a]! <= zoom || verlangt) && drin(a)) stationen.add(a);
+        if ((ab ? mitStationen || verlangt : stationAb[b]! <= zoom || verlangt) && drin(b)) stationen.add(b);
       }
       return {
         linien: [...gezeigt.values()].map(({ id, name, verkehrsmittel, unternehmen, farbe, textfarbe, routen }) => ({ id, name, verkehrsmittel, unternehmen, farbe, textfarbe, routen })),

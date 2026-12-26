@@ -1,7 +1,7 @@
 import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { GATTUNGS_VORGABEN, type AdminDaten, type GattungsProbe, type GattungsProbeZeile, type EigeneLinienfarbe, type GattungsRegel, type Quellenangaben, type SystemStand, type SystemVorgabe, type SystemVorschau, type SystemVorschlag, type VerkehrsmittelId, type VerkehrsmittelErgebnis } from '@kursbuch/shared';
+import { GATTUNGS_VORGABEN, VERKEHRSMITTEL, type AdminDaten, type AdminLinie, type LinienErgebnis, type GattungsProbe, type GattungsProbeZeile, type EigeneLinienfarbe, type GattungsRegel, type Quellenangaben, type SystemStand, type SystemVorgabe, type SystemVorschau, type SystemVorschlag, type VerkehrsmittelId, type VerkehrsmittelErgebnis } from '@kursbuch/shared';
 import { GATTUNGEN_DATEI, leseGattungen, pruefeGattungen, regelFinder } from '../gattungen.js';
 import { verkehrsmittelVon } from '../gtfs/verkehrsmittel.js';
 import { ZeilenFehler } from '../zeilenFehler.js';
@@ -9,6 +9,7 @@ import { feedMeta } from '../gtfs/db.js';
 import type { Db } from '../gtfs/db.js';
 import { korrekturAus, KORREKTUR_DATEI, leseVorgaben, pruefeVorgaben } from '../gtfs/korrekturen.js';
 import { trageKorrekturenNach } from '../gtfs/korrekturNachtragen.js';
+import { fuehreLinienZusammen, LinienwahlFehlerhaft, stufeLinienUm, sucheLinien } from '../gtfs/linienVonHand.js';
 import { EIGENE_FARBEN_DATEI, leseEigeneFarben, leseLinienKuerzel, pruefeEigeneFarben } from '../linienfarben.js';
 import { leseQuellen, ordneQuellen, QUELLEN_DATEI } from '../quellen.js';
 import { leseSysteme, pruefeSysteme, SYSTEME_DATEI, zuordnungAus } from '../systeme.js';
@@ -49,6 +50,12 @@ export interface DatenDienst {
   gattungsProbe(roh: unknown): GattungsProbe;
   /** Schreibt die Vorgaben und bringt Linien und Vorlagen des Bestands auf ihren Stand. */
   setzeVerkehrsmittel(roh: unknown): VerkehrsmittelErgebnis;
+  /** Linien des Bestands zur Auswahl, nach Name und Unternehmen gesucht. */
+  sucheLinien(suche: string): AdminLinie[];
+  /** Von Hand, nur für den jetzigen Bestand: `{ linien: [Nummern], verkehrsmittel }`. */
+  stufeLinienUm(roh: unknown): LinienErgebnis;
+  /** Von Hand, nur für den jetzigen Bestand: `{ bleibt: Nummer, linien: [Nummern] }`; die übrigen gehen in `bleibt` auf. */
+  fuehreLinienZusammen(roh: unknown): LinienErgebnis;
   /** Wirkt sofort: Das Verzeichnis ordnet die Linien beim Einlesen zu, nicht beim Import. */
   setzeSysteme(roh: unknown): SystemStand[];
   /** Welche Linien träfe ein System mit dieser Auswahl (`{ auswahl: [...] }`)? Schreibt nichts. */
@@ -121,6 +128,26 @@ export function erstelleDatenDienst(o: {
     } catch {
       return [];
     }
+  };
+  const nummern = (roh: unknown): number[] => {
+    if (!Array.isArray(roh) || roh.length === 0 || roh.length > 50 || !roh.every((n) => Number.isInteger(n))) throw new DatenFehlerhaft('Die Auswahl der Linien fehlt oder ist ungültig.');
+    return roh as number[];
+  };
+  /** Ändert Linien des Bestands über eine eigene schreibende Verbindung und stellt den Server danach um. */
+  const aendereBestand = (tun: (db: Db) => LinienErgebnis): LinienErgebnis => {
+    frei();
+    const db = new Database(o.dbPfad, { fileMustExist: true });
+    let ergebnis: LinienErgebnis;
+    try {
+      ergebnis = tun(db);
+    } catch (fehler) {
+      if (fehler instanceof LinienwahlFehlerhaft) throw new DatenFehlerhaft(fehler.message);
+      throw fehler;
+    } finally {
+      db.close();
+    }
+    if (ergebnis.linien > 0) o.erneuere();
+    return ergebnis;
   };
   const frei = () => {
     if (o.importLaeuft()) throw new BestandBelegt('Gerade läuft ein Import. Bitte danach noch einmal speichern.');
@@ -270,6 +297,21 @@ export function erstelleDatenDienst(o: {
         .filter((l) => !f.verkehrsmittel || l.verkehrsmittel === f.verkehrsmittel)
         .map((l) => ({ ...l, kuerzel: kuerzel(l.unternehmen, l.name), bahnhoefe: bahnhoefe(l.routen) }));
       return waehleVorschlaege(systemVorschlaege(linien), f, VORSCHLAG_GRENZE);
+    },
+
+    sucheLinien: (suche) => sucheLinien(o.db(), suche),
+
+    stufeLinienUm: (roh) => {
+      const e = (roh ?? {}) as { linien?: unknown; verkehrsmittel?: unknown };
+      const vm = VERKEHRSMITTEL.find((v) => v.id === e.verkehrsmittel)?.id;
+      if (!vm) throw new DatenFehlerhaft('Das Verkehrsmittel fehlt oder ist unbekannt.');
+      return aendereBestand((db) => stufeLinienUm(db, o.vorlagenOrdner, nummern(e.linien), vm));
+    },
+
+    fuehreLinienZusammen: (roh) => {
+      const e = (roh ?? {}) as { linien?: unknown; bleibt?: unknown };
+      const [bleibt] = nummern([e.bleibt]);
+      return aendereBestand((db) => fuehreLinienZusammen(db, o.vorlagenOrdner, bleibt!, nummern(e.linien)));
     },
 
     setzeVerkehrsmittel: (roh) => {

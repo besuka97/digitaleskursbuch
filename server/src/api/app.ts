@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { fuelleSeite, indexLeser, robotsTxt, seitenAngaben, sitemapXml } from '../seite.js';
-import { parseTagesauswahl, VERKEHRSMITTEL, type KartenAusschnitt, type KartenWeg, type Quellenangaben, type Uebersicht, type VerkehrsmittelId } from '@kursbuch/shared';
+import { parseTagesauswahl, VERKEHRSMITTEL, type GesamtKurz, type KartenAusschnitt, type KartenWeg, type Quellenangaben, type Uebersicht, type VerkehrsmittelId } from '@kursbuch/shared';
 import { adminRouten, istAdmin, type AdminOptionen } from '../admin/routen.js';
 import { freieRouten, type EigeneTabellen } from './freieRouten.js';
 import { feedMeta, type Db } from '../gtfs/db.js';
@@ -190,7 +190,7 @@ export function baueApp(o: AppOptionen): FastifyInstance {
     return g.netz;
   };
   app.get('/api/karte/rahmen', async () => ({ rahmen: (await kartennetz()).rahmen }));
-  app.get<{ Querystring: { west?: string; sued?: string; ost?: string; nord?: string; zoom?: string; linie?: string } }>('/api/karte', async (anfrage, antwort): Promise<KartenAusschnitt> => {
+  app.get<{ Querystring: { west?: string; sued?: string; ost?: string; nord?: string; zoom?: string; linie?: string; ab?: string } }>('/api/karte', async (anfrage, antwort): Promise<KartenAusschnitt> => {
     const q = anfrage.query;
     const [west, sued, ost, nord, zoom] = [q.west, q.sued, q.ost, q.nord, q.zoom].map((w) => (w === undefined || w.trim() === '' ? NaN : Number(w)));
     if (![west, sued, ost, nord, zoom].every(Number.isFinite) || west > ost || sued > nord) {
@@ -198,21 +198,33 @@ export function baueApp(o: AppOptionen): FastifyInstance {
     }
     // Eine gewählte Linie bleibt auf der Karte, auch wenn ihr Verkehrsmittel bei dieser Zoomstufe noch nicht erscheint.
     const immer = q.linie !== undefined && /^\d+$/.test(q.linie) ? Number(q.linie) : undefined;
-    const roh = (await kartennetz()).ausschnitt(west, sued, ost, nord, Math.floor(zoom), immer);
+    // Eigene Zoomstufen je Verkehrsmittel: `ab=bus:11,fernverkehr:99` (99 schaltet ab); Unbekanntes bleibt unbeachtet.
+    const ab: Partial<Record<VerkehrsmittelId, number>> = {};
+    for (const teil of (q.ab ?? '').split(',')) {
+      const [name, stufe] = teil.split(':');
+      const vm = VERKEHRSMITTEL.find((v) => v.id === name)?.id;
+      if (vm && stufe !== undefined && /^\d{1,2}$/.test(stufe)) ab[vm] = Number(stufe);
+    }
+    const roh = (await kartennetz()).ausschnitt(west, sued, ost, nord, Math.floor(zoom), immer, Object.keys(ab).length > 0 ? ab : undefined);
     // Linien, die ab heute nicht mehr fahren (ihre Tabellen blendet das Verzeichnis aus), zeigt auch die Karte nicht.
     const vorbei = new Set(roh.linien.filter((l) => l.routen.length > 0 && l.routen.every((r) => o.verzeichnis.routeAbgelaufen(r))).map((l) => l.id));
     const strecken = vorbei.size === 0 ? roh.strecken : roh.strecken.map((s) => ({ ...s, linien: s.linien.filter((id) => !vorbei.has(id)) })).filter((s) => s.linien.length > 0);
-    return {
-      stationen: roh.stationen,
-      strecken,
-      linien: roh.linien.filter((l) => !vorbei.has(l.id)).map(({ routen, ...l }) => {
-        let tabelle: string | null = null;
-        for (const r of routen) if ((tabelle = o.verzeichnis.tabelleDerRoute(r)) !== null) break;
-        // Die Farbe wie in den Listen: aus der Linienfarben-Sammlung, wo der Feed keine nennt.
-        const signet = o.verzeichnis.signet(l.unternehmen, l.name, l.farbe, l.textfarbe);
-        return { ...l, farbe: signet.farbe, textfarbe: signet.textfarbe, form: signet.form, rand: signet.rand, tabelle };
-      }),
-    };
+    // Gesamttabellen (Linienfamilien, Strecken) der Linien, jede einmal genannt.
+    const gesamt: GesamtKurz[] = [];
+    const stelle = new Map<string, number>();
+    const linien = roh.linien.filter((l) => !vorbei.has(l.id)).map(({ routen, ...l }) => {
+      let tabelle: string | null = null;
+      for (const r of routen) if ((tabelle = o.verzeichnis.tabelleDerRoute(r)) !== null) break;
+      // Die Farbe wie in den Listen: aus der Linienfarben-Sammlung, wo der Feed keine nennt.
+      const signet = o.verzeichnis.signet(l.unternehmen, l.name, l.farbe, l.textfarbe);
+      const beteiligt = (tabelle === null ? [] : o.verzeichnis.gesamtFuer(tabelle)).map((g) => {
+        let nr = stelle.get(g.id);
+        if (nr === undefined) stelle.set(g.id, (nr = gesamt.push(g) - 1));
+        return nr;
+      });
+      return { ...l, farbe: signet.farbe, textfarbe: signet.textfarbe, form: signet.form, rand: signet.rand, tabelle, ...(beteiligt.length > 0 ? { gesamt: beteiligt } : {}) };
+    });
+    return { stationen: roh.stationen, strecken, linien, ...(gesamt.length > 0 ? { gesamt } : {}) };
   });
 
   // Der Weg für eine Tabelle, die sich jemand auf der Karte zusammenstellt: über die genannten Stationen.

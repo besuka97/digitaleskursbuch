@@ -1021,6 +1021,30 @@ export interface VerkehrsmittelErgebnis {
   angepasst: number;
 }
 
+/** Eine Linie des Bestands zur Auswahl in der Verwaltung (umstufen, zusammenführen). */
+export interface AdminLinie {
+  id: number;
+  name: string;
+  verkehrsmittel: VerkehrsmittelId;
+  unternehmen: string;
+  fahrten: number;
+  /** Zahl der Routen des Feeds, aus denen die Linie besteht. */
+  routen: number;
+  /** Enden des meistbefahrenen Laufwegs. */
+  von: string;
+  nach: string;
+}
+
+/** Was das Umstufen oder Zusammenführen von Hand am Bestand geändert hat. */
+export interface LinienErgebnis {
+  /** Umgestufte bzw. in einer anderen aufgegangene Linien. */
+  linien: number;
+  /** Neu erzeugte oder angepasste Vorlagen. */
+  erzeugt: number;
+  /** Entfernte Vorlagen aufgegangener Linien. */
+  entfernt: number;
+}
+
 // ---- Vorlageneditor ----
 
 /** Eine Linie des Fahrplans zur Auswahl im Editor. */
@@ -1218,11 +1242,15 @@ export interface KartenLinie {
   rand?: string | null;
   /** Kennung einer Tabelle der Linie; null, wenn es keine sichtbare gibt. */
   tabelle: string | null;
+  /** Gesamttabellen (Linienfamilien, Strecken), an denen die Linie beteiligt ist: Stellen in `KartenAusschnitt.gesamt`. */
+  gesamt?: number[];
 }
 
 /** Was die Karte für einen Ausschnitt und eine Zoomstufe zeichnet. Orte als [Länge, Breite]. */
 export interface KartenAusschnitt {
   linien: KartenLinie[];
+  /** Die Gesamttabellen, auf die `KartenLinie.gesamt` verweist; fehlt ohne solche. */
+  gesamt?: GesamtKurz[];
   /**
    * Gerade Strecken zwischen zwei Stationen, `von` ist die westlichere. `linien` nennt die Kennungen der Linien
    * in der Reihenfolge, in der sie nebeneinander liegen.

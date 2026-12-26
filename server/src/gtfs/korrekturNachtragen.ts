@@ -60,6 +60,16 @@ export function trageKorrekturenNach(db: Db, vorlagenOrdner: string, korrektur: 
   })();
   if (geaendert.size === 0) return { linien: 0, erzeugt: 0, angepasst: 0 };
 
+  return { linien: geaendert.size, ...zieheVorlagenNach(db, vorlagenOrdner, geaendert) };
+}
+
+/**
+ * Nach einem Wechsel des Verkehrsmittels: Die Vorlagen der Linien entstehen neu; in der Verwaltung bearbeitete
+ * bleiben stehen und bekommen nur das neue Verkehrsmittel.
+ */
+export function zieheVorlagenNach(
+  db: Db, vorlagenOrdner: string, geaendert: ReadonlyMap<number, { unternehmen: string; name: string; alt: VerkehrsmittelId; neu: VerkehrsmittelId }>,
+): { erzeugt: number; angepasst: number } {
   const erzeugt = erzeugeVorlagen(db, vorlagenOrdner, { force: true, linien: new Set(geaendert.keys()) }).geschrieben;
 
   // Was dabei stehen blieb (in der Verwaltung bearbeitet), bekommt nur das neue Verkehrsmittel.
@@ -88,5 +98,5 @@ export function trageKorrekturenNach(db: Db, vorlagenOrdner: string, korrektur: 
     }
   };
   if (existsSync(vorlagenOrdner)) lauf(vorlagenOrdner);
-  return { linien: geaendert.size, erzeugt, angepasst };
+  return { erzeugt, angepasst };
 }

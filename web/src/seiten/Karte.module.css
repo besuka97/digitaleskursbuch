@@ -27,28 +27,69 @@
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
 }
 
-/* Welche Verkehrsmittel bei dieser Zoomstufe gezeichnet sind. */
+/* Die Verkehrsmittel der Karte: je ein Schalter; blass, was bei dieser Zoomstufe nicht gezeichnet ist. */
 .stufen {
   bottom: var(--raum-6);
   max-width: calc(100% - 2 * var(--raum-3));
-  margin: 0;
   padding: var(--raum-2) var(--raum-3);
+  font-size: 0.85rem;
+}
+
+.stufen ul {
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-wrap: wrap;
   gap: var(--raum-1) var(--raum-3);
   list-style: none;
-  font-size: 0.85rem;
 }
 
-.stufen li {
+.stufen li button {
   display: flex;
   align-items: center;
   gap: var(--raum-1);
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 
 .stufen li[data-sichtbar='nein'] {
   color: var(--tinte-leise);
   opacity: 0.6;
+}
+
+.stufen li button[aria-pressed='false'] {
+  text-decoration: line-through;
+}
+
+.stufen li button[aria-expanded] {
+  text-decoration: underline;
+}
+
+/* Erweitert: je Verkehrsmittel die Zoomstufe, ab der es erscheint. */
+.zoomstufen {
+  margin: var(--raum-2) 0 0;
+  padding: var(--raum-2);
+  border: 1px solid var(--linie-fein);
+  border-radius: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-2) var(--raum-3);
+}
+
+.zoomstufen label {
+  display: flex;
+  align-items: center;
+  gap: var(--raum-1);
+}
+
+.zoomstufen input {
+  width: 3.5rem;
+  font: inherit;
 }
 
 .punkt {
@@ -237,4 +278,16 @@
   align-items: center;
   gap: var(--raum-2);
   cursor: pointer;
+}
+
+/* Tabellen mit mehreren Linien (Linienfamilien, Strecken) stehen in der Auswahl vor den einzelnen Linien. */
+.gesamt {
+  list-style: none;
+  margin: 0 0 var(--raum-2);
+  padding: 0 0 var(--raum-2);
+  border-bottom: 1px solid var(--linie-fein);
+}
+
+.gesamt li {
+  padding: var(--raum-1, 2px) 0;
 }
