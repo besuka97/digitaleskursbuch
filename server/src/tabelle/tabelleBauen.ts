@@ -1046,7 +1046,9 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         const von = Math.min(si, bedient[0]);
         const bis = Math.max(si, bedient[bedient.length - 1]);
         const zellen: Zelle[] = zeiten.map((t, i) => t ?? (i > von && i < bis ? '|' : null));
-        kandidaten.push({ linie: s.linie, linieSchluessel: s.linieSchluessel, tage: s.tage, zeit, zellen, fahrten: s.fahrten ?? [] });
+        // Nennt die Spalte der Leiste kein Ziel (bzw. keine Herkunft) außerhalb, endet (beginnt) die Fahrt an einer ihrer Zeilen.
+        const ganz = nach ? !s.nach && !s.durchNach?.ort : !s.von && !s.durchVon?.ort;
+        kandidaten.push({ linie: s.linie, linieSchluessel: s.linieSchluessel, tage: s.tage, zeit, zellen, fahrten: s.fahrten ?? [], ganz });
       }
       leisten.push({
         richtung: a.richtung,
@@ -1412,6 +1414,18 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       // Führende Nullen der Zugnummern stehen nur auf Wunsch der Vorlage, auch beim Partner eines Flügelzugs.
       const nummer = (n: string | null): string | null => (e.zugnummernMitNullen ? n : (n?.replace(/^0+(?=.)/, '') ?? null));
       const mitNummern = (f: ReturnType<typeof fluegelAn>): ReturnType<typeof fluegelAn> => (f.fluegel ? { ...f, fluegel: f.fluegel.map((x) => ({ ...x, mit: nummer(x.mit) })) } : f);
+      /**
+       * „Kommt von“ und „weiter nach“ einer Spalte. Fährt sie selbst auf eine Leiste weiter und endet dort an einer
+       * gezeigten Station (oder kommt von einer Leiste und beginnt dort), steht ihr Lauf schon in der Leiste: Dann
+       * entfällt die Angabe.
+       */
+      const laufangaben = (s: (typeof spalten)[number], si: number) => {
+        const inLeiste = (richtung: 'von' | 'nach') => g.leisten.some((l, li) => l.richtung === richtung && anschluesse[li]![si]?.selbst && anschluesse[li]![si]!.kandidat.ganz);
+        return {
+          ...(inLeiste('von') ? { von: null, durchVon: null } : { von: s.von, durchVon: s.durchVon }),
+          ...(inLeiste('nach') ? { nach: null, durchNach: null } : { nach: s.nach, durchNach: s.durchNach }),
+        };
+      };
       const fertigeSpalten: TabellenSpalte[] = spalten.map((s, si) => {
         const text = beschreibeRelativ(s.tage, tage, kontext);
         let zeichen: string | null = null;
@@ -1425,7 +1439,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         }
         const zellen = sichtbareZellen(s, g.sortierZeilen);
         return {
-          linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: nummer(s.zugnummer), ...(s.gattung ? { gattung: s.gattung, ...(s.gattungSignet ? { gattungSignet: s.gattungSignet } : {}) } : {}), von: s.von, nach: s.nach, durchVon: s.durchVon, durchNach: s.durchNach,
+          linie: s.linie, linieNr: linieNr.get(s.linieSchluessel)!, zugnummer: nummer(s.zugnummer), ...(s.gattung ? { gattung: s.gattung, ...(s.gattungSignet ? { gattungSignet: s.gattungSignet } : {}) } : {}), ...laufangaben(s, si),
           fussnote: zeichen, zellen, zellenGegenzeit: gegenzeiten(s, zellen), zellenRand: randzeiten(s, g.sortierZeilen), ...mitNummern(fluegelAn(s, tage, g.zeilen)),
           fahrten: (s.fahrten ?? []).filter((f) => tage.some((i) => f.tage[i])).map((f) => ({ id: f.id, tage: beschreibeRelativ(f.tage, tage, kontext) })),
           hinweis: s.hinweis ? zeichenFuer(s.hinweis) : null,

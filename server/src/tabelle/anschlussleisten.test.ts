@@ -165,6 +165,8 @@ test('die Weiterfahrt desselben Fahrzeugs (Durchbindung) steht als eigene Fahrt 
   // K kommt 9:10 in C an und fährt 9:15 als S9 weiter; eine andere S9 gibt es danach nicht. Dass die Leiste diese S9
   // mit ihrer Samstagsvariante zu einer Fahrt zusammenfasst, ändert daran nichts.
   expect(spalte(t, uhr(9, 0)).leisten![0]).toMatchObject({ selbst: true, zellen: [uhr(9, 15), uhr(9, 25), null] });
+  // Die S9 endet in Gartenstadt, einer Zeile der Leiste: Ihr Lauf steht dort, „weiter nach“ sagt nichts mehr.
+  expect(spalte(t, uhr(9, 0))).toMatchObject({ nach: null, durchNach: null });
   // Ein gewöhnlicher Umstieg trägt das Kennzeichen nicht.
   expect(spalte(tabelle('beide'), uhr(8, 0)).leisten![1]).not.toHaveProperty('selbst');
 });

@@ -15,6 +15,8 @@ export interface AnschlussKandidat {
   /** Zeiten an den Zeilen der Leiste. */
   zellen: Zelle[];
   fahrten: RohFahrt[];
+  /** Die Fahrt beginnt (Zubringer) bzw. endet (Abbringer) an einer Zeile der Leiste: Ihr Lauf steht dort ganz da. */
+  ganz?: boolean;
 }
 
 export interface AnschlussFrage {

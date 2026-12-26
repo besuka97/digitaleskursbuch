@@ -52,8 +52,11 @@ der Leiste bedienen. Je Spalte der Tabelle gilt dann:
   Anschluss wegen abweichender Verkehrstage weg. In der Tabelle einer
   Tagesart (Mo–Fr) bleibt die Leiste leer, wenn der Anschluss nur an
   einigen dieser Tage besteht.
-- Ein- und Ausstiegsverbote gelten auf beiden Seiten. Die Fahrt der Spalte
-  selbst ist nie ihr eigener Anschluss.
+- Ein- und Ausstiegsverbote gelten auf beiden Seiten.
+- Fährt die Spalte die Leiste selbst ab (dieselbe Fahrt oder ihre
+  Durchbindung), geht das jedem Umstieg vor und braucht keine Übergangszeit.
+  Endet die Fahrt dabei an einer Station der Leiste (bzw. beginnt sie dort),
+  steht ihr Lauf schon da: „weiter nach“ (bzw. „kommt von“) bleibt dann leer.
 - Hält die Spalte nicht an der Bezugsstation, bleibt die Leiste dort leer.
 
 Anschlüsse über Mitternacht werden gefunden. Eine Spalte, die Fahrten im
