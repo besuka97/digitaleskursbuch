@@ -61,6 +61,13 @@ beforeAll(async () => {
   const schreibe = (name: string, anschluesse: unknown[]) => writeFileSync(join(ordner, `${name}.json`), JSON.stringify(vorlage(anschluesse)));
   schreibe('beide', [zubringer, abbringer]);
   schreibe('fuss', [zuFuss]);
+  const einzeilig = (anschluesse: Record<string, unknown>[]) => {
+    const v = vorlage(anschluesse.map((a) => ({ ...a, bezug: 'C' })));
+    v.timetable.routeSections[0]!.rows = [zeile('A'), zeile('C'), zeile('D'), zeile('de:1:5')];
+    return JSON.stringify(v);
+  };
+  writeFileSync(join(ordner, 'einzeilig.json'), einzeilig([zubringer, abbringer]));
+  writeFileSync(join(ordner, 'einzeiligAb.json'), einzeilig([abbringer]));
   schreibe('ohne', []);
   schreibe('sbahn', [{ ...abbringer, ...nurArt('sbahn') }]);
   schreibe('regional', [{ ...abbringer, ...nurArt('regionalverkehr') }]);
@@ -77,12 +84,12 @@ const tabelle = (id: string, datum = DIENSTAG, alleZeilen = false): Tabelle => {
 /** Die Spalte, die an der ersten Zeile zur genannten Zeit abfährt. */
 const spalte = (t: Tabelle, ab: number) => t.spalten.find((s) => s.zellen[0] === ab)!;
 
-test('Zubringer steht vor der Ankunftszeile, Abbringer nach der Abfahrtszeile der Bezugsstation, je mit Linie und Zeiten der Anschlussfahrt', () => {
+test('die Leisten stehen zwischen Ankunft und Abfahrt der Bezugsstation – erst der Abbringer, dann der Zubringer –, je mit Linie und Zeiten der Anschlussfahrt', () => {
   const t = tabelle('beide');
   const an = t.zeilen.findIndex((z) => z.name === 'Kronenplatz' && z.art === 'an');
   expect(t.leisten).toEqual([
-    { zeile: an, richtung: 'von', zeilen: [expect.objectContaining({ name: 'Friedhof' }), expect.objectContaining({ name: 'Gartenstadt' }), expect.objectContaining({ name: 'Kronenplatz' })] },
-    { zeile: an + 1, richtung: 'nach', zeilen: [expect.objectContaining({ name: 'Kronenplatz' }), expect.objectContaining({ name: 'Gartenstadt' }), expect.objectContaining({ name: 'Friedhof' })] },
+    { zeile: an + 1, richtung: 'von', zeilen: [expect.objectContaining({ name: 'Friedhof' }), expect.objectContaining({ name: 'Gartenstadt' }), expect.objectContaining({ name: 'Kronenplatz' })] },
+    { zeile: an, richtung: 'nach', zeilen: [expect.objectContaining({ name: 'Kronenplatz' }), expect.objectContaining({ name: 'Gartenstadt' }), expect.objectContaining({ name: 'Friedhof' })] },
   ]);
   // 8:00 ab A ist 8:10 in C: Zubringer an 8:05, Abbringer ab 8:14. Die Bezugsstation steht mit der Zeit des Anschlusses in der Leiste.
   const [zu, ab] = spalte(t, uhr(8, 0)).leisten!;
@@ -97,6 +104,20 @@ test('Zubringer steht vor der Ankunftszeile, Abbringer nach der Abfahrtszeile de
   expect(spalte(t, uhr(8, 30)).leisten![1]).toMatchObject({ fahrt: 's2' });
   // 8:20 ab A endet in C: kein Zubringer zu einer Abfahrt, die die Tabelle nicht zeigt.
   expect(spalte(t, uhr(8, 20)).leisten![0]).toBeNull();
+});
+
+test('eine Station mit Zu- und Abbringer bekommt Ankunfts- und Abfahrtszeile, auch wenn die Vorlage nur eine Zeile nennt; mit nur einer Richtung bleibt sie ungeteilt', () => {
+  const arten = (t: Tabelle) => t.zeilen.filter((z) => z.name === 'Kronenplatz').map((z) => z.art);
+  const t = tabelle('einzeilig');
+  expect(arten(t)).toEqual(['an', 'ab']);
+  const an = t.zeilen.findIndex((z) => z.name === 'Kronenplatz');
+  expect(t.leisten!.map((l) => [l.richtung, l.zeile])).toEqual([['von', an + 1], ['nach', an]]);
+  // 8:00 ab A: an C 8:10 in der Ankunftszeile, die Leisten rechnen wie in der geteilten Vorlage.
+  expect(spalte(t, uhr(8, 0)).zellen[an]).toBe(uhr(8, 10));
+  expect(spalte(t, uhr(8, 0)).leisten).toMatchObject([{ fahrt: 'z1' }, { fahrt: 's1' }]);
+  const nurAb = tabelle('einzeiligAb');
+  expect(arten(nurAb)).toEqual(['beide']);
+  expect(nurAb.leisten).toMatchObject([{ richtung: 'nach', zeile: an }]);
 });
 
 test('Anschluss an anderer Station rechnet mit deren Zeiten und zeigt sie als erste Zeile; ohne Halt an der Bezugsstation gibt es keinen', () => {

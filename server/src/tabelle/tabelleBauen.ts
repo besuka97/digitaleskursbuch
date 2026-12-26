@@ -557,6 +557,10 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
     const plaetzeRoh: PlatzRoh[] = [];
     let letzteStation: string | null = null;
     const zeileVonRowId = new Map<string, number>();
+    // Zwischen Ankunft und Abfahrt stehen die Anschlüsse: erst die Abbringer, dann die Zubringer. Hat eine Station
+    // beides, braucht sie deshalb beide Zeilen – auch wenn die Vorlage nur eine nennt.
+    const bezugJeRichtung = { von: new Set<string>(), nach: new Set<string>() };
+    for (const a of datei.kursbuch?.anschluesse ?? []) if (a.halte.length > 0) bezugJeRichtung[a.richtung].add(a.bezug);
     for (const abschnitt of datei.timetable.routeSections) {
       for (const z of abschnitt.rows) {
         if (z.kind !== 'station') continue;
@@ -579,15 +583,19 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         }
         const platz = plaetzeRoh.length - 1;
         if (typeof zeile.rowId === 'string') zeileVonRowId.set(zeile.rowId, zeilen.length);
-        zeilen.push({
-          name: zeile.label?.trim() || bahnhofName(plaetzeRoh[platz].bahnhofId),
-          art: zeile.stationRowMode === 'ARRIVAL' ? 'an' : zeile.stationRowMode === 'DEPARTURE' ? 'ab' : 'beide',
-          einrueckung: abschnitt.indentationLevel,
-          trennlinie: zeile.separatorAfter === true,
-          bahnhoefe: [...new Set((plaetzeRoh[platz].bezuege ?? [plaetzeRoh[platz]]).map((b) => b.bahnhofId))],
-        });
-        sortierZeilen.push({ art: zeilen[zeilen.length - 1].art, platz, inSortierung: zeile.inSortingArea !== false });
-        gruppenJeZeile.push(zeile.requiredInGroups ?? []);
+        const art: TabellenZeile['art'] = zeile.stationRowMode === 'ARRIVAL' ? 'an' : zeile.stationRowMode === 'DEPARTURE' ? 'ab' : 'beide';
+        const geteilt = art === 'beide' && bezugJeRichtung.von.has(zeile.rowId) && bezugJeRichtung.nach.has(zeile.rowId);
+        for (const teil of geteilt ? (['an', 'ab'] as const) : [art]) {
+          zeilen.push({
+            name: zeile.label?.trim() || bahnhofName(plaetzeRoh[platz].bahnhofId),
+            art: teil,
+            einrueckung: abschnitt.indentationLevel,
+            trennlinie: zeile.separatorAfter === true && !(geteilt && teil === 'an'),
+            bahnhoefe: [...new Set((plaetzeRoh[platz].bezuege ?? [plaetzeRoh[platz]]).map((b) => b.bahnhofId))],
+          });
+          sortierZeilen.push({ art: teil, platz, inSortierung: zeile.inSortingArea !== false });
+          gruppenJeZeile.push(zeile.requiredInGroups ?? []);
+        }
       }
     }
 
@@ -1257,9 +1265,10 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           s.zellenFluegel = s.zellenFluegel?.filter((_, i) => bedient[i]);
         }
       }
-      // Die Leisten stehen an den verbliebenen Zeilen ihrer Bezugsstation: der Zubringer vor der ersten, der Abbringer
-      // nach der letzten. Ohne solche Zeile entfällt die Leiste, ebenso ohne einen einzigen Anschluss – außer wenn
-      // alle Zeilen bleiben sollen: Fortlaufend haben alle Tage dieselben Leisten.
+      // Die Leisten stehen an den verbliebenen Zeilen ihrer Bezugsstation, zwischen Ankunft und Abfahrt: der Abbringer
+      // nach der Ankunftszeile, der Zubringer vor der Abfahrtszeile. Fehlt die passende Zeile, steht der Abbringer nach
+      // der letzten, der Zubringer vor der ersten. Ohne Zeile entfällt die Leiste, ebenso ohne einen einzigen Anschluss
+      // – außer wenn alle Zeilen bleiben sollen: Fortlaufend haben alle Tage dieselben Leisten.
       const neueZeile = (i: number) => bedient.slice(0, i).filter(Boolean).length;
       const leisten: TabellenLeiste[] = [];
       const behalteneLeisten: number[] = [];
@@ -1268,7 +1277,8 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         for (let i = l.ersteZeile; i <= l.letzteZeile; i++) if (bedient[i]) block.push(i);
         if (block.length === 0) return;
         if (!alleZeilen && !fertigeSpalten.some((s) => s.leisten?.[li])) return;
-        leisten.push({ zeile: neueZeile(l.richtung === 'von' ? block[0] : block[block.length - 1]), richtung: l.richtung, zeilen: l.zeilen });
+        const bei = l.richtung === 'von' ? (block.find((i) => g.zeilen[i].art === 'ab') ?? block[0]) : (block.findLast((i) => g.zeilen[i].art === 'an') ?? block[block.length - 1]);
+        leisten.push({ zeile: neueZeile(bei), richtung: l.richtung, zeilen: l.zeilen });
         behalteneLeisten.push(li);
       });
       for (const s of fertigeSpalten) {

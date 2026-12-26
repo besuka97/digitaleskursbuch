@@ -288,7 +288,8 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
     return { ...(kanten.length > 0 ? { style: { boxShadow: kanten.join(', ') } } : {}), 'data-tipp': fluegelText(tabelle.spalten[si]!.fluegel ?? []) };
   };
   const spaltenKlasse = (si: number) => `${stil.zelle}${linieVor(si)}`;
-  // Anschlussleisten: eigene Zeilen unmittelbar über (Zubringer) bzw. unter (Abbringer) ihrer Bezugsstation.
+  // Anschlussleisten: eigene Zeilen über (Zubringer) bzw. unter (Abbringer) der Zeile, die der Server nennt – in der Regel
+  // zwischen Ankunft und Abfahrt der Bezugsstation: erst die Abbringer, dann die Zubringer.
   const leisten = anschluesse ? (tabelle.leisten ?? []) : [];
   const leistenBei = (zi: number, richtung: 'von' | 'nach') => leisten.flatMap((l, li) => (l.zeile === zi && l.richtung === richtung ? [li] : []));
   const leistenHoehe = (li: number) => 1 + leisten[li]!.zeilen.length;
