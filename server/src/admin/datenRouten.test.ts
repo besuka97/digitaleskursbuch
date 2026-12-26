@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import type { AdminDaten, LinienSeite, Quellenangaben, Tabelle, VerkehrsmittelErgebnis } from '@kursbuch/shared';
+import type { AdminDaten, LinienSeite, Quellenangaben, SystemStand, SystemVorschau, Tabelle, VerkehrsmittelErgebnis } from '@kursbuch/shared';
 import { ADMIN_TEST_PASSWORT } from '../testdaten/adminApp.js';
 import { minifeedBetrieb } from '../testdaten/betriebApp.js';
 
@@ -14,12 +14,13 @@ async function server() {
   const { app, daten } = betrieb;
   const r = await app.inject({ method: 'POST', url: '/api/admin/anmeldung', payload: { passwort: ADMIN_TEST_PASSWORT } });
   const cookie = String(r.headers['set-cookie']).split(';')[0]!;
-  const setze = (was: 'quellen' | 'linienfarben' | 'verkehrsmittel' | 'gattungen', koerper: object) =>
+  const setze = (was: 'quellen' | 'linienfarben' | 'verkehrsmittel' | 'gattungen' | 'systeme', koerper: object) =>
     app.inject({ method: 'PUT', url: `/api/admin/daten/${was}`, headers: { cookie }, payload: koerper });
   const lies = async () => (await app.inject({ url: '/api/admin/daten', headers: { cookie } })).json() as AdminDaten;
   const linie = async (unternehmen: string, name: string) =>
     ((await app.inject('/api/linien')).json() as LinienSeite).linien.find((l) => l.unternehmen === unternehmen && l.name === name);
-  return { app, daten, setze, lies, linie };
+  const anfrage = (url: string, koerper?: object) => app.inject({ method: koerper ? 'POST' : 'GET', url, headers: { cookie }, payload: koerper });
+  return { app, daten, setze, lies, linie, anfrage };
 }
 
 test('eigene Linienfarbe schlägt die Farbe des Feeds, in der Linienliste und in der Tabelle; ohne Eintrag gilt wieder der Feed', async () => {
@@ -106,4 +107,36 @@ test('Gattungsregeln wirken nach dem Speichern sofort je Fahrt; ein unbrauchbare
 
   expect((await setze('gattungen', { regeln: [{ muster: '([a-z', gattung: 'X' }] })).statusCode).toBe(400);
   expect(JSON.parse(readFileSync(join(daten, 'gattungen.json'), 'utf8')).regeln).toHaveLength(2);
+});
+
+test('ein gespeichertes System gliedert die Liste ohne Neustart und nennt seine Linienzahl', async () => {
+  const { app, setze, lies } = await server();
+  const unter = async () => ((await app.inject('/api/linien?gruppe=system')).json() as LinienSeite).linien.find((l) => l.unternehmen === 'Verkehrsbetriebe A' && l.name === '1')!.system;
+  expect(await unter()).toBeUndefined();
+
+  const antwort = await setze('systeme', { systeme: [{ name: 'Stadtbahn A', auswahl: [{ unternehmen: 'Verkehrsbetriebe A', linien: ['1'] }] }] });
+  expect(antwort.statusCode).toBe(200);
+  expect((antwort.json() as SystemStand[]).map((s) => [s.name, s.linien])).toEqual([['Stadtbahn A', 1]]);
+  expect(await unter()).toBe('Stadtbahn A');
+  expect((await lies()).systeme.map((s) => [s.name, s.linien])).toEqual([['Stadtbahn A', 1]]);
+
+  expect((await setze('systeme', { systeme: [] })).statusCode).toBe(200);
+  expect(await unter()).toBeUndefined();
+});
+
+test('ein fehlerhaftes Muster in einem System wird abgelehnt und nichts gespeichert', async () => {
+  const { daten, setze } = await server();
+  const antwort = await setze('systeme', { systeme: [{ name: 'Netz', auswahl: [{ muster: '(' }] }] });
+  expect(antwort.statusCode).toBe(400);
+  expect(existsSync(join(daten, 'systeme.json'))).toBe(false);
+});
+
+test('die Vorschau nennt die getroffenen Linien, ohne zu speichern', async () => {
+  const { daten, anfrage } = await server();
+  const antwort = await anfrage('/api/admin/daten/systeme/vorschau', { auswahl: [{ unternehmen: 'Verkehrsbetriebe A' }] });
+  expect(antwort.statusCode).toBe(200);
+  const vorschau = antwort.json() as SystemVorschau;
+  expect(vorschau.linien.map((l) => l.name).sort()).toEqual(['1', '21']);
+  expect(vorschau.gesamt).toBe(2);
+  expect(existsSync(join(daten, 'systeme.json'))).toBe(false);
 });

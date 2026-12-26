@@ -192,7 +192,7 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
         if (!kennungen) erzeugbarJeDb.set(stand.db, (kennungen = erzeugbareKennungen(stand.db)));
         return kennungen;
       },
-      daten: erstelleDatenDienst({ daten: o.daten, dbPfad, vorlagenOrdner, db: () => stand.db, importLaeuft: () => steuerung.laeuft(), erneuere }),
+      daten: erstelleDatenDienst({ daten: o.daten, dbPfad, vorlagenOrdner, db: () => stand.db, importLaeuft: () => steuerung.laeuft(), linien: () => stand.verzeichnis.systemLinien(), erneuere }),
       import: erstelleImportDienst({ datenOrdner: o.daten, dbPfad, vorlagenOrdner, meta: () => feedMeta(stand.db), steuerung, katalog: o.katalog }),
     },
   });

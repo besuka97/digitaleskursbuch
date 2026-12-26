@@ -41,6 +41,24 @@ export function datenRouten(admin: FastifyInstance, dienst: DatenDienst, melde: 
     }
   });
 
+  admin.put('/daten/systeme', async (anfrage, antwort) => {
+    try {
+      const systeme = dienst.setzeSysteme(anfrage.body);
+      melde(`Systeme gespeichert: ${systeme.length}`);
+      return systeme;
+    } catch (fehler) {
+      return lehneAb(antwort, fehler);
+    }
+  });
+
+  admin.post('/daten/systeme/vorschau', async (anfrage, antwort) => {
+    try {
+      return dienst.systemVorschau(anfrage.body);
+    } catch (fehler) {
+      return lehneAb(antwort, fehler);
+    }
+  });
+
   admin.put('/daten/verkehrsmittel', async (anfrage, antwort) => {
     try {
       const ergebnis = dienst.setzeVerkehrsmittel(anfrage.body);

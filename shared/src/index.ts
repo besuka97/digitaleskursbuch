@@ -937,10 +937,24 @@ export interface AdminDaten {
   linienfarben: EigeneLinienfarbe[];
   /** Die geltenden Gattungsregeln: aus `gattungen.json`, sonst die Vorgaben. */
   gattungen: GattungsRegel[];
+  /** Die Systeme aus `systeme.json` mit der Zahl ihrer Linien im Bestand. */
+  systeme: SystemStand[];
   /** Kennungen der Feeds im Bestand, als Vorschläge. */
   feeds: string[];
   /** Namen der Unternehmen im Bestand, als Vorschläge. */
   unternehmen: string[];
+}
+
+/** Ein System mit dem, was es im Bestand trifft. */
+export interface SystemStand extends SystemVorgabe {
+  /** So viele befahrene Linien gehören zum System. */
+  linien: number;
+}
+
+/** Welche Linien eine Auswahl träfe; `linien` nennt höchstens die ersten 200. */
+export interface SystemVorschau {
+  gesamt: number;
+  linien: { name: string; verkehrsmittel: VerkehrsmittelId; unternehmen: string }[];
 }
 
 /** Was das Speichern der Verkehrsmittel am Bestand geändert hat. */

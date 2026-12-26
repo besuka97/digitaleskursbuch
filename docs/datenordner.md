@@ -101,6 +101,57 @@ npm run ableitungen
 npm run vorlagen:erzeugen -- --force
 ```
 
+## systeme.json
+
+`systeme.json` gliedert die Linienlisten nach dem, was Fahrgäste kennen: die
+S-Bahn RheinNeckar statt „DB Regio AG Mitte Region Südwest“. Ein System kann
+auch ein Netz, eine Strecke oder ein Verbund sein.
+
+```json
+{ "systeme": [
+  { "name": "S-Bahn RheinNeckar",
+    "auswahl": [
+      { "unternehmen": "DB Regio AG Mitte Region Südwest", "verkehrsmittel": "sbahn",
+        "linien": ["S1", "S2", "S3", "S33", "S4"] }
+    ] },
+  { "name": "S-Bahn Berlin",
+    "auswahl": [ { "unternehmen": "S-Bahn Berlin GmbH" } ] }
+] }
+```
+
+Eine Linie gehört zu einem System, wenn eine seiner Auswahlen zutrifft. In
+einer Auswahl müssen alle genannten Bedingungen zutreffen; jede ist
+freiwillig, mindestens eine außer `ohne` muss da sein:
+
+| Feld | Bedeutung |
+|---|---|
+| `feed` | Kennung des Feeds aus `feeds.json` |
+| `unternehmen` | Name aus dem Feed |
+| `verkehrsmittel` | Verkehrsmittel der Linie im Kursbuch |
+| `linien` | Liniennamen, einer davon |
+| `muster` | regulärer Ausdruck, der im Liniennamen vorkommen muss |
+| `ohne` | Liniennamen, die trotzdem nicht dazugehören |
+| `halt` | Name eines Halts, den die Linie bedient |
+
+`halt` trennt Linien, die bei gleichem Unternehmen und Verkehrsmittel gleich
+heißen, etwa die „S1“ zweier Netze von DB Regio Südost. Bei Unternehmen,
+Linien und Halt zählen Groß- und Kleinschreibung nicht. In einem Bestand mit
+nur einem Feed ohne Kennung trifft eine Auswahl mit `feed` nichts.
+
+Die Reihenfolge der Systeme spielt keine Rolle: Trifft eine Linie mehrere
+(S-Bahn Rheinland und S-Bahn Rhein-Ruhr), steht sie unter jedem. Linien ohne
+System stehen unter ihrem Unternehmen. Jedes System hat eine eigene Seite
+unter `/s/<Name>`; auf der Startseite lässt sich zwischen der Gliederung nach
+System und der nach Unternehmen wählen.
+
+Die Verwaltung pflegt die Systeme unter `/admin/daten` und schlägt dort
+Gruppen vor: aus dem Kürzel der Linienfarben-Sammlung, aus Netzen eines
+Unternehmens, die sich nirgends berühren, und aus Unternehmensnamen, die das
+System schon nennen. Ein Vorschlag wirkt erst, wenn er übernommen und
+gespeichert ist. Speichern wirkt sofort, ein Import ist nicht nötig. Nach
+einer Änderung von Hand den Server neu starten. Ist die Datei fehlerhaft,
+meldet der Server das und gliedert nach Unternehmen.
+
 ## quellen.json
 
 `quellen.json` füllt die öffentliche Seite `/lizenzen`; die Verwaltung pflegt
