@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import type { AdminDaten, LinienSeite, Quellenangaben, SystemStand, SystemVorschau, Tabelle, VerkehrsmittelErgebnis } from '@kursbuch/shared';
+import type { AdminDaten, GattungsProbe, LinienSeite, Quellenangaben, SystemStand, SystemVorschau, Tabelle, VerkehrsmittelErgebnis } from '@kursbuch/shared';
 import { ADMIN_TEST_PASSWORT } from '../testdaten/adminApp.js';
 import { minifeedBetrieb } from '../testdaten/betriebApp.js';
 
@@ -44,8 +44,11 @@ test('eigene Linienfarbe schlägt die Farbe des Feeds, in der Linienliste und in
 
 test('eine unbrauchbare Farbe wird abgelehnt und nichts gespeichert', async () => {
   const { daten, setze } = await server();
-  const antwort = await setze('linienfarben', { linien: [{ unternehmen: 'Verkehrsbetriebe A', linie: '1', farbe: 'grün' }] });
+  const gut = { unternehmen: 'Verkehrsbetriebe A', linie: '21', farbe: '00aa55' };
+  const antwort = await setze('linienfarben', { linien: [gut, { unternehmen: 'Verkehrsbetriebe A', linie: '1', farbe: 'grün' }] });
   expect(antwort.statusCode).toBe(400);
+  // Die Stelle der abgelehnten Zeile, damit die Verwaltung sie markieren kann.
+  expect((antwort.json() as { zeile?: number }).zeile).toBe(1);
   expect(existsSync(join(daten, 'linienfarben.json'))).toBe(false);
 });
 
@@ -153,4 +156,19 @@ test('eine von Hand verdorbene systeme.json wird gemeldet und nicht überschrieb
   const antwort = await setze('systeme', { systeme: [{ name: 'Neu', auswahl: [{ unternehmen: 'Taxi B' }] }] });
   expect(antwort.statusCode).toBe(400);
   expect(readFileSync(pfad, 'utf8')).toBe(verdorben);
+});
+
+test('die Probe nennt je Fahrt die entscheidende Regel, auch für ungespeicherte Regeln', async () => {
+  const { daten, anfrage } = await server();
+  const regeln = [
+    { unternehmen: 'Verkehrsbetriebe A', feld: 'ziel', muster: '^(Kr)onen', gattung: '$1' },
+    { verkehrsmittel: 'bus', gattung: 'Bus' },
+  ];
+  const probe = (await anfrage('/api/admin/daten/gattungen/probe', { regeln, suche: '1' })).json() as GattungsProbe;
+  // Die Straßenbahn 1: der Kurzläufer zum Kronenplatz trifft die erste Regel, die übrigen Fahrten keine.
+  expect(probe.zeilen.map((z) => [z.linie, z.regel, z.gattung]).sort()).toEqual([['1', 0, 'Kr'], ['1', null, null]].sort());
+  expect(probe.zeilen.find((z) => z.regel === null)!.fahrten).toBeGreaterThan(probe.zeilen.find((z) => z.regel === 0)!.fahrten);
+  expect(existsSync(join(daten, 'gattungen.json'))).toBe(false);
+
+  expect((await anfrage('/api/admin/daten/gattungen/probe', { regeln: [{ muster: '([a-z', gattung: 'X' }], suche: '1' })).statusCode).toBe(400);
 });

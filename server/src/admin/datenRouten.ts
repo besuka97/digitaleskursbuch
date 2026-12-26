@@ -3,7 +3,7 @@ import { VERKEHRSMITTEL } from '@kursbuch/shared';
 import { BestandBelegt, DatenFehlerhaft, type DatenDienst } from './daten.js';
 
 function lehneAb(antwort: FastifyReply, fehler: unknown) {
-  if (fehler instanceof DatenFehlerhaft) return antwort.code(400).send({ meldung: fehler.message });
+  if (fehler instanceof DatenFehlerhaft) return antwort.code(400).send({ meldung: fehler.message, ...(fehler.zeile === undefined ? {} : { zeile: fehler.zeile }) });
   if (fehler instanceof BestandBelegt) return antwort.code(409).send({ meldung: fehler.message });
   throw fehler;
 }
@@ -37,6 +37,14 @@ export function datenRouten(admin: FastifyInstance, dienst: DatenDienst, melde: 
       const regeln = dienst.setzeGattungen(anfrage.body);
       melde(`Gattungsregeln gespeichert: ${regeln.length}`);
       return { regeln };
+    } catch (fehler) {
+      return lehneAb(antwort, fehler);
+    }
+  });
+
+  admin.post('/daten/gattungen/probe', async (anfrage, antwort) => {
+    try {
+      return dienst.gattungsProbe(anfrage.body);
     } catch (fehler) {
       return lehneAb(antwort, fehler);
     }

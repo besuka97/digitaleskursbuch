@@ -79,12 +79,31 @@
   padding: var(--raum-2) var(--raum-3);
 }
 
+/* Knöpfe: getönte Fläche und dunkler Rahmen, damit sie auf Papier wie auf dem Grund als Knopf zu erkennen sind. */
 .knopf {
-  background: var(--papier);
-  border: 1px solid var(--tinte-leise);
+  display: inline-block;
+  background: color-mix(in srgb, var(--tinte) 8%, var(--papier));
+  border: 1px solid var(--tinte);
   border-radius: var(--rund);
   padding: var(--raum-1) var(--raum-4);
+  color: var(--tinte);
+  font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
+}
+
+.knopf:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tinte) 18%, var(--papier));
+}
+
+/* Der Hauptknopf eines Abschnitts: Speichern. */
+.haupt {
+  background: var(--tinte);
+  color: var(--papier);
+}
+
+.haupt:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tinte) 85%, var(--papier));
 }
 
 .anmeldung .knopf {
@@ -252,8 +271,7 @@
   min-height: 1.6rem;
 }
 
-.schalter,
-.textknopf {
+.schalter {
   background: none;
   border: 0;
   padding: 0;
@@ -271,15 +289,30 @@
   text-align: left;
 }
 
+/* Der kleine Knopf für Zeilen und Listen: flach, aber mit Rahmen. */
 .textknopf {
   flex: none;
-  min-width: 6.5rem;
-  text-align: right;
-  color: var(--tinte-leise);
+  display: inline-block;
+  background: color-mix(in srgb, var(--tinte) 5%, var(--papier));
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  padding: 0 var(--raum-2);
+  font: inherit;
+  color: var(--tinte);
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.textknopf:hover {
-  text-decoration: underline;
+.textknopf:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tinte) 15%, var(--papier));
+  border-color: var(--tinte);
+}
+
+/* Im Vorlagenbaum stehen die Knöpfe der Zeilen in einer Flucht. */
+.baum .textknopf {
+  min-width: 6.5rem;
 }
 
 .textknopf:disabled {
@@ -458,6 +491,43 @@
   overflow-wrap: anywhere;
 }
 
+/* Seite „Daten“: Unterseiten als Reiter */
+.unternavigation {
+  margin-bottom: var(--raum-3);
+  border-bottom: 1px solid var(--tinte-leise);
+}
+
+.unternavigation ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--raum-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.unternavigation a {
+  display: block;
+  padding: var(--raum-2) var(--raum-3);
+  border-bottom: 3px solid transparent;
+  text-decoration: none;
+}
+
+.unternavigation a:hover {
+  border-bottom-color: var(--tinte-leise);
+}
+
+.unternavigation a[aria-current='page'] {
+  border-bottom-color: var(--tinte);
+  font-weight: 600;
+}
+
+.offenPunkt,
+.offen {
+  color: var(--fehler);
+  font-weight: 600;
+}
+
 /* Seite „Daten“: Listen zum Bearbeiten */
 .daten {
   border-collapse: collapse;
@@ -504,6 +574,67 @@
   min-width: 0;
 }
 
+/* Hex-Feld mit Farbwähler daneben. */
+.farbfeld {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--raum-1);
+}
+
+.farbwahl {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: none;
+  cursor: pointer;
+}
+
+/* Ohne gültige Farbe im Feld ist das Schwarz des Wählers nur ein Platzhalter. */
+.farbwahl[data-leer] {
+  opacity: 0.35;
+}
+
+.zeilenKnoepfe {
+  white-space: nowrap;
+}
+
+.zeilenKnoepfe > * + * {
+  margin-left: var(--raum-2);
+}
+
+/* Die Zeile, die der Server beim Speichern abgelehnt hat. */
+.daten tr[data-fehler] td {
+  background: color-mix(in srgb, var(--fehler) 14%, transparent);
+}
+
+.regeln > li[data-fehler] {
+  box-shadow: inset 0.25rem 0 0 var(--fehler);
+  padding-left: var(--raum-3);
+  background: color-mix(in srgb, var(--fehler) 8%, transparent);
+}
+
+.probe {
+  list-style: none;
+  margin: var(--raum-2) 0;
+  padding: 0;
+}
+
+.probe li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--raum-4);
+  padding: var(--raum-1) 0;
+  border-top: 1px solid var(--linie-fein);
+}
+
+.probe li > :last-child {
+  font-weight: 600;
+}
+
 .datenHinweise {
   display: grid;
   gap: 0.125rem;
@@ -540,10 +671,6 @@
   border-radius: var(--rund);
   background: var(--papier);
   box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 12%);
-}
-
-.auswahlLeiste .textknopf {
-  min-width: 0;
 }
 
 .frage {
@@ -626,6 +753,12 @@
   padding-bottom: 0.45rem;
 }
 
-.regelKnoepfe .textknopf {
-  min-width: 0;
+/* Am Rand der Liste gesperrte Pfeile warten auf nichts. */
+.regelKnoepfe .textknopf:disabled {
+  cursor: default;
+}
+
+.regelZeile .farbfeld input[type='color'],
+.daten .farbfeld input[type='color'] {
+  padding: 0;
 }

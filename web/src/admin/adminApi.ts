@@ -1,4 +1,4 @@
-import type { SystemAuswahl, SystemStand, SystemVorgabe, SystemVorschau, SystemVorschlag, VerkehrsmittelId, AdminDaten, EigeneLinienfarbe, GattungsRegel, Quellenangaben, VerkehrsmittelErgebnis, VerkehrsmittelVorgabe, AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, ErzeugeAuftrag, ErzeugeErgebnis, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
+import type { SystemAuswahl, SystemStand, SystemVorgabe, SystemVorschau, SystemVorschlag, VerkehrsmittelId, AdminDaten, EigeneLinienfarbe, GattungsProbe, GattungsRegel, Quellenangaben, VerkehrsmittelErgebnis, VerkehrsmittelVorgabe, AdminFeed, AdminImport, AdminSitzung, AdminVorlagenBaum, AdminZustand, ErzeugeAuftrag, ErzeugeErgebnis, GesamtArt, ImportOptionen, KatalogFeed } from '@kursbuch/shared';
 import { ApiFehler, hole, rufe } from '../api';
 
 const abmeldeHoerer = new Set<() => void>();
@@ -120,6 +120,11 @@ export function speichereVerkehrsmittel(korrekturen: VerkehrsmittelVorgabe[]): P
 
 export async function speichereGattungen(regeln: GattungsRegel[]): Promise<GattungsRegel[]> {
   return (await geschuetzt(hole<{ regeln: GattungsRegel[] }>('/api/admin/daten/gattungen', ersetze({ regeln })))).regeln;
+}
+
+/** Welche der Regeln entscheidet über die Fahrten dieser Linie oder Zugnummer? Speichert nichts. */
+export function probiereGattungen(regeln: GattungsRegel[], suche: string): Promise<GattungsProbe> {
+  return geschuetzt(hole<GattungsProbe>('/api/admin/daten/gattungen/probe', senden({ regeln, suche })));
 }
 
 export async function speichereLinienfarben(linien: EigeneLinienfarbe[]): Promise<EigeneLinienfarbe[]> {

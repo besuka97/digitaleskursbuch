@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import type { LinienSeite, Tabelle } from '@kursbuch/shared';
 import { ADMIN_TEST_PASSWORT } from '../../../server/src/testdaten/adminApp';
 import { minifeedBetrieb } from '../../../server/src/testdaten/betriebApp';
@@ -16,7 +16,7 @@ afterEach(() => {
 
 const lang = { timeout: 8000 };
 
-async function oeffneDaten(adresse = '/admin/daten', vorStart?: (daten: string) => void) {
+async function oeffneDaten(adresse: string, vorStart?: (daten: string) => void) {
   betrieb = await minifeedBetrieb(vorStart);
   const nutzer = oeffne(betrieb.app, adresse);
   await meldeAn(nutzer, ADMIN_TEST_PASSWORT);
@@ -27,7 +27,7 @@ async function oeffneDaten(adresse = '/admin/daten', vorStart?: (daten: string) 
 }
 
 test('aus dem Vorlagenbaum kommend steht die Linie bereit; die gespeicherte Farbe gilt danach für Fahrgäste', async () => {
-  const { nutzer, linie } = await oeffneDaten(`/admin/daten?${new URLSearchParams({ unternehmen: 'Verkehrsbetriebe A', linie: '1' })}`);
+  const { nutzer, linie } = await oeffneDaten(`/admin/daten/linienfarben?${new URLSearchParams({ unternehmen: 'Verkehrsbetriebe A', linie: '1' })}`);
   const farben = await screen.findByRole('region', { name: 'Linienfarben' }, lang);
   expect((within(farben).getByLabelText('Unternehmen, Zeile 1') as HTMLInputElement).value).toBe('Verkehrsbetriebe A');
   expect((within(farben).getByLabelText('Linie, Zeile 1') as HTMLInputElement).value).toBe('1');
@@ -39,7 +39,7 @@ test('aus dem Vorlagenbaum kommend steht die Linie bereit; die gespeicherte Farb
 });
 
 test('eine neue Vorgabe stellt die Linie um; eine unvollständige Zeile meldet den Fehler und ändert nichts', async () => {
-  const { nutzer, linie } = await oeffneDaten();
+  const { nutzer, linie } = await oeffneDaten('/admin/daten/verkehrsmittel');
   const bereich = await screen.findByRole('region', { name: 'Verkehrsmittel' }, lang);
   await nutzer.click(within(bereich).getByRole('button', { name: 'Vorgabe hinzufügen' }));
   await nutzer.selectOptions(within(bereich).getByLabelText('Richtig ist, Zeile 1'), 'ubahn');
@@ -57,7 +57,7 @@ test('eine neue Vorgabe stellt die Linie um; eine unvollständige Zeile meldet d
 });
 
 test('eine neue Gattungsregel, nach oben geschoben, gilt nach dem Speichern für Fahrgäste', async () => {
-  const { nutzer, linie } = await oeffneDaten();
+  const { nutzer, linie } = await oeffneDaten('/admin/daten/gattungen');
   const bereich = await screen.findByRole('region', { name: 'Zuggattungen' }, lang);
   const vorher = within(bereich).getAllByRole('listitem').length;
   await nutzer.click(within(bereich).getByRole('button', { name: 'Regel hinzufügen' }));
@@ -91,7 +91,7 @@ const systemeDer21 = async () =>
   ((await betrieb!.app.inject('/api/linien?gruppe=system')).json() as LinienSeite).linien.filter((l) => l.name === '21').map((l) => l.system ?? null);
 
 test('ein Vorschlag wird als neues System übernommen: ohne Namen lehnt das Speichern ab, mit Namen gilt es für Fahrgäste', async () => {
-  const { nutzer } = await oeffneDaten('/admin/daten', mitKuerzel());
+  const { nutzer } = await oeffneDaten('/admin/daten/systeme', mitKuerzel());
   const bereich = await screen.findByRole('region', { name: 'Systeme' }, lang);
   await nutzer.click(await within(bereich).findByRole('button', { name: /Vorschlag 1 als neues System/ }, lang));
   await nutzer.click(within(bereich).getByRole('button', { name: 'Speichern' }));
@@ -107,7 +107,7 @@ test('ein Vorschlag wird als neues System übernommen: ohne Namen lehnt das Spei
 
 test('ein Vorschlag lässt sich einem bestehenden System anhängen', async () => {
   const bestehend = { systeme: [{ name: 'Stadtnetz A', auswahl: [{ unternehmen: 'Verkehrsbetriebe A', linien: ['1'] }] }] };
-  const { nutzer } = await oeffneDaten('/admin/daten', mitKuerzel(bestehend));
+  const { nutzer } = await oeffneDaten('/admin/daten/systeme', mitKuerzel(bestehend));
   const bereich = await screen.findByRole('region', { name: 'Systeme' }, lang);
   await nutzer.selectOptions(await within(bereich).findByLabelText('Vorschlag 1 zu System', {}, lang), 'Stadtnetz A');
   await nutzer.click(within(bereich).getByRole('button', { name: 'Speichern' }));
@@ -115,4 +115,37 @@ test('ein Vorschlag lässt sich einem bestehenden System anhängen', async () =>
   expect(await systemeDer21()).toEqual(['Stadtnetz A', 'Stadtnetz A']);
   // Die bisherige Auswahl bleibt: die Linie 1 und die beiden 21.
   expect(((await betrieb!.app.inject(`/api/linien?system=${encodeURIComponent('Stadtnetz A')}`)).json() as LinienSeite).verschieden).toBe(3);
+});
+
+test('ungespeicherte Eingaben überstehen den Wechsel der Unterseite; die abgelehnte Zeile ist markiert, bis sie stimmt', async () => {
+  const { nutzer, linie } = await oeffneDaten('/admin/daten/verkehrsmittel');
+  const reiter = await screen.findByRole('navigation', { name: 'Daten' }, lang);
+  const bereich = await screen.findByRole('region', { name: 'Verkehrsmittel' }, lang);
+  const offen = () => within(reiter).queryByLabelText('ungespeichert');
+  expect(offen()).toBeNull();
+
+  // Zeile 1 stimmt, Zeile 2 hat kein Unternehmen.
+  for (const _ of [1, 2]) await nutzer.click(within(bereich).getByRole('button', { name: 'Vorgabe hinzufügen' }));
+  await nutzer.type(within(bereich).getByLabelText('Unternehmen, Zeile 1'), 'Verkehrsbetriebe A');
+  await nutzer.type(within(bereich).getByLabelText('Linie, Zeile 1'), '1');
+  await nutzer.selectOptions(within(bereich).getByLabelText('Richtig ist, Zeile 1'), 'ubahn');
+  expect(offen()).not.toBeNull();
+
+  await nutzer.click(within(reiter).getByRole('link', { name: /Zuggattungen/ }));
+  await screen.findByRole('region', { name: 'Zuggattungen' });
+  await nutzer.click(within(reiter).getByRole('link', { name: /Verkehrsmittel/ }));
+  expect((within(await screen.findByRole('region', { name: 'Verkehrsmittel' })).getByLabelText('Linie, Zeile 1') as HTMLInputElement).value).toBe('1');
+
+  const markiert = () => within(bereich).getAllByLabelText(/^Unternehmen, Zeile/).map((feld) => feld.closest('tr')!.hasAttribute('data-fehler'));
+  await nutzer.click(within(bereich).getByRole('button', { name: 'Speichern' }));
+  await within(bereich).findByRole('alert', {}, lang);
+  expect(markiert()).toEqual([false, true]);
+  expect(offen()).not.toBeNull();
+
+  await nutzer.click(within(bereich).getByRole('button', { name: 'Zeile 2 entfernen' }));
+  expect(markiert()).toEqual([false]);
+  await nutzer.click(within(bereich).getByRole('button', { name: 'Speichern' }));
+  await within(bereich).findByRole('status', {}, lang);
+  await waitFor(() => expect(offen()).toBeNull());
+  expect((await linie('1')).verkehrsmittel).toBe('ubahn');
 });

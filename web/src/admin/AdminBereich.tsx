@@ -1,15 +1,16 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { Link, Navigate, NavLink, Route, Routes, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router';
 import type { AdminSitzung } from '@kursbuch/shared';
 import { ApiFehler } from '../api';
 import { Hinweis } from '../komponenten/Hinweis';
 import { useSeitentitel } from '../seitentitel';
 import { beiAbmeldung, ladeSitzung, meldeAb } from './adminApi';
 import { Anmeldung } from './Anmeldung';
-import { Daten } from './Daten';
+import { Daten, DATEN_TEILE } from './Daten';
 import { Import } from './Import';
 import { Vorlagen } from './Vorlagen';
 import { Zustand } from './Zustand';
+import { darfVerlassen, verlasse } from './ungespeichert';
 import { adminAblage } from '../editor/adminAblage';
 import stil from './Admin.module.css';
 
@@ -36,6 +37,13 @@ const NAVIGATION = [
   { pfad: '/admin/daten', text: 'Daten' },
 ];
 
+/** Titel des Fensters je Seite, damit Reiter und Verlauf sie unterscheiden. */
+function titelVon(pfad: string): string {
+  const [, , seite, teil] = pfad.split('/');
+  const name = seite === 'daten' ? (DATEN_TEILE.find((t) => t.pfad === teil)?.text ?? 'Daten') : NAVIGATION.find((n) => n.pfad === (seite ? `/admin/${seite}` : '/admin'))?.text;
+  return name ? `Verwaltung: ${name}` : 'Verwaltung';
+}
+
 function useNichtIndizieren(): void {
   useEffect(() => {
     const meta = document.createElement('meta');
@@ -51,7 +59,7 @@ function Kopfleiste({ children }: { children?: ReactNode }) {
     <header className={stil.kopf}>
       <div className={stil.kopfInnen}>
         <span className={stil.marke}>Verwaltung</span>
-        <Link to="/" className={stil.oeffentlich}>
+        <Link to="/" className={stil.oeffentlich} onClick={verlasse}>
           Zur öffentlichen Startseite
         </Link>
         {children}
@@ -61,7 +69,7 @@ function Kopfleiste({ children }: { children?: ReactNode }) {
 }
 
 export default function AdminBereich() {
-  useSeitentitel('Verwaltung');
+  useSeitentitel(titelVon(useLocation().pathname));
   useNichtIndizieren();
   const [sitzung, setSitzung] = useState<AdminSitzung | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -75,6 +83,7 @@ export default function AdminBereich() {
   }, []);
 
   async function abmelden() {
+    if (!darfVerlassen()) return;
     setFehler(null);
     try {
       await meldeAb();
@@ -129,7 +138,8 @@ export default function AdminBereich() {
           <ul>
             {NAVIGATION.map((punkt) => (
               <li key={punkt.pfad}>
-                <NavLink to={punkt.pfad} end>
+                {/* Innerhalb von „Daten“ bleiben die Eingaben stehen: Dorthin fragt nichts nach. */}
+                <NavLink to={punkt.pfad} end={punkt.pfad === '/admin'} onClick={punkt.pfad === '/admin/daten' ? undefined : verlasse}>
                   {punkt.text}
                 </NavLink>
               </li>
@@ -150,7 +160,7 @@ export default function AdminBereich() {
           <Route index element={<Zustand />} />
           <Route path="vorlagen" element={<Vorlagen />} />
           <Route path="import" element={<Import />} />
-          <Route path="daten" element={<Daten />} />
+          <Route path="daten/:teil?" element={<Daten />} />
           <Route path="vorlagen/neu" element={<VorlageBearbeiten />} />
           <Route path="vorlagen/:id/bearbeiten" element={<VorlageBearbeiten />} />
           <Route path="anmeldung" element={<Navigate to="/admin" replace />} />

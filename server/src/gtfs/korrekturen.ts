@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { VERKEHRSMITTEL, type VerkehrsmittelId, type VerkehrsmittelVorgabe } from '@kursbuch/shared';
+import { jeZeile } from '../zeilenFehler.js';
 
 /** Liefert das von Hand vorgegebene Verkehrsmittel einer Route oder null, wenn der Feed gilt. */
 export type VerkehrsmittelKorrektur = (unternehmen: string, linienName: string, ausFeed: VerkehrsmittelId) => VerkehrsmittelId | null;
@@ -13,7 +14,7 @@ export function pruefeVorgaben(roh: unknown): VerkehrsmittelVorgabe[] {
   const liste = (roh as { korrekturen?: unknown } | null)?.korrekturen;
   if (!Array.isArray(liste)) throw new Error('"korrekturen" fehlt oder ist keine Liste');
   const erlaubt = `(erlaubt: ${VERKEHRSMITTEL.map((v) => v.id).join(', ')})`;
-  return liste.map((eintrag: unknown, i) => {
+  return jeZeile(liste, (eintrag, i) => {
     const e = (typeof eintrag === 'object' && eintrag !== null ? eintrag : {}) as Record<string, unknown>;
     const wo = `Eintrag ${i + 1}`;
     if (typeof e.unternehmen !== 'string' || e.unternehmen.trim() === '') throw new Error(`${wo}: "unternehmen" fehlt`);

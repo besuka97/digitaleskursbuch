@@ -3,7 +3,8 @@ import type { Abfahrtstafel } from '@kursbuch/shared';
 import type { FahrtDetail, GesamtSeite, LinienSeite, Quellenangaben, Tabelle, Tagesgruppe, Uebersicht, VerkehrsmittelId } from '@kursbuch/shared';
 
 export class ApiFehler extends Error {
-  constructor(public meldung: string, public status: number) {
+  /** `zeile`: Stelle der abgelehnten Zeile einer Liste (ab 0), wenn der Server eine nennt. */
+  constructor(public meldung: string, public status: number, public zeile?: number) {
     super(meldung);
   }
 }
@@ -19,13 +20,15 @@ export async function rufe(pfad: string, optionen?: RequestInit): Promise<Respon
   }
   if (!antwort.ok) {
     let meldung = 'Die Daten konnten nicht geladen werden.';
+    let zeile: number | undefined;
     try {
-      const k = (await antwort.json()) as { meldung?: string };
+      const k = (await antwort.json()) as { meldung?: string; zeile?: number };
       if (k.meldung) meldung = k.meldung;
+      if (typeof k.zeile === 'number') zeile = k.zeile;
     } catch {
       // Antwort ohne JSON: allgemeine Meldung bleibt
     }
-    throw new ApiFehler(meldung, antwort.status);
+    throw new ApiFehler(meldung, antwort.status, zeile);
   }
   return antwort;
 }

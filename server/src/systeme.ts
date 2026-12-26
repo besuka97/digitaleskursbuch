@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { VERKEHRSMITTEL, type SystemAuswahl, type SystemVorgabe, type VerkehrsmittelId } from '@kursbuch/shared';
+import { jeZeile } from './zeilenFehler.js';
 
 /**
  * Systeme, nach denen die Linienlisten gegliedert sind (S-Bahn RheinNeckar statt „DB Regio AG Mitte Region
@@ -76,7 +77,7 @@ export function pruefeSysteme(roh: unknown): SystemVorgabe[] {
   const systeme = (roh as { systeme?: unknown } | null)?.systeme;
   if (!Array.isArray(systeme)) throw new Error('"systeme" fehlt oder ist keine Liste');
   const namen = new Set<string>();
-  return systeme.map((eintrag: unknown, i) => {
+  return jeZeile(systeme, (eintrag, i) => {
     const e = (typeof eintrag === 'object' && eintrag !== null ? eintrag : {}) as Record<string, unknown>;
     const wo = `System ${i + 1}`;
     const name = text(e.name, wo, 'name');

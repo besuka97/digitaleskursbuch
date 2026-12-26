@@ -3,7 +3,7 @@ import { VERKEHRSMITTEL, type SystemAuswahl, type SystemStand, type SystemVorgab
 import type { ApiFehler } from '../api';
 import { ladeSystemVorschau, ladeSystemVorschlaege, speichereSysteme } from './adminApi';
 import stil from './Admin.module.css';
-import { Abschnitt, Entfernen, mit, ohne } from './datenTeile';
+import { Abschnitt, Entfernen, Listenfilter, mit, ohne } from './datenTeile';
 
 /** Eine Auswahl, wie sie im Formular steht: alles Text, Listen mit Komma getrennt. */
 interface AuswahlZeile {
@@ -53,9 +53,10 @@ const kennung = (v: SystemVorschlag) => JSON.stringify(v.auswahl);
  * Systeme, nach denen die Linienlisten gegliedert sind, und darunter die Vorschläge: fertige Gruppen von Linien
  * ohne System. Übernehmen ändert nur das Formular; es gilt, was gespeichert ist.
  */
-export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege: string; feeds: string[] }) {
+export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege: string; feeds: string[]; suche?: string }) {
   const feedListe = useId();
   const [systeme, setSysteme] = useState(() => p.anfang.map(alsSystem));
+  const [filter, setFilter] = useState(p.suche ?? '');
   const [vm, setVm] = useState<VerkehrsmittelId | ''>('');
   const [suche, setSuche] = useState('');
   const [vorschlaege, setVorschlaege] = useState<SystemVorschlag[] | null>(null);
@@ -120,9 +121,14 @@ export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege
   );
 
   const offen = (vorschlaege ?? []).filter((v) => !uebernommen.includes(kennung(v)));
+  const gesucht = filter.trim().toLowerCase();
+  // Ungespeicherte Systeme bleiben stehen, sonst verschwänden sie beim Tippen.
+  const passt = (s: SystemZeile) =>
+    gesucht === '' || s.linien === null || [s.name, ...s.auswahl.flatMap((a) => [a.feed, a.unternehmen, a.linien, a.halt])].some((t) => t.toLowerCase().includes(gesucht));
   return (
     <Abschnitt
       titel="Systeme"
+      stand={systeme.map(alsVorgabe)}
       erklaerung="Wonach die Linienlisten gegliedert sind: S-Bahn RheinNeckar statt „DB Regio AG Mitte Region Südwest“. Eine Linie gehört zu einem System, wenn eine seiner Auswahlen zutrifft; in einer Auswahl müssen alle ausgefüllten Felder zutreffen. Eine Linie kann in mehreren Systemen stehen, Linien ohne System stehen unter ihrem Unternehmen. Wirkt sofort, ohne Import."
       onSpeichern={async () => {
         setSysteme((await speichereSysteme(systeme.map(alsVorgabe))).map(alsSystem));
@@ -131,6 +137,8 @@ export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege
         return 'Gespeichert.';
       }}
     >
+      {(fehlerZeile) => (
+      <>
       {p.fehler && (
         <p className={stil.fehler} role="alert">
           Die Datei der Systeme ist nicht lesbar und wird nicht überschrieben. Bitte zuerst reparieren oder entfernen: {p.fehler}
@@ -141,9 +149,10 @@ export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege
           <option key={f} value={f} />
         ))}
       </datalist>
+      <Listenfilter name="Systeme durchsuchen" wert={filter} onChange={setFilter} treffer={systeme.filter(passt).length} gesamt={systeme.length} />
       <ol className={stil.regeln}>
         {systeme.map((s, i) => (
-          <li key={i} aria-label={`System ${i + 1}`}>
+          <li key={i} aria-label={`System ${i + 1}`} hidden={!passt(s) && fehlerZeile !== i} data-fehler={fehlerZeile === i ? '' : undefined}>
             <div className={stil.regelZeile}>
               <label>
                 <span>Name</span>
@@ -275,6 +284,8 @@ export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege
           </li>
         ))}
       </ol>
+      </>
+      )}
     </Abschnitt>
   );
 }

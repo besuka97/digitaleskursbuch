@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { gegenKennung } from '@kursbuch/shared';
 import type { AdminVorlagenBaum, AdminVorlagenLinie, AdminVorlagenZeile, ErzeugeAuftrag, ErzeugeErgebnis, GesamtArt, VerkehrsmittelId, VorlagenArt } from '@kursbuch/shared';
 import type { ApiFehler } from '../api';
@@ -85,7 +85,9 @@ const linienZahl = (unternehmen: { linien: unknown[] }[]) => unternehmen.reduce(
 
 export function Vorlagen() {
   const [baum, setBaum] = useState<AdminVorlagenBaum | null>(null);
-  const [eingabe, setEingabe] = useState('');
+  // `?suche=…` kommt von der Seite „Daten“.
+  const [parameter] = useSearchParams();
+  const [eingabe, setEingabe] = useState(() => parameter.get('suche') ?? '');
   const [nur, setNur] = useState<Merkmale>({ ausgeblendet: false, bearbeitet: false, verwaist: false });
   /** Gewählte Vorlagen (Kennungen), für die Aktionen der Auswahlleiste. */
   const [gewaehlt, setGewaehlt] = useState<ReadonlySet<string>>(new Set());
@@ -409,8 +411,18 @@ function Linie(p: { linie: AdminVorlagenLinie; verkehrsmittel: VerkehrsmittelId;
           </button>
         )}
         {p.offen && (
-          <Link className={stil.textknopf} to={`/admin/daten?${new URLSearchParams({ unternehmen: l.unternehmen, linie: l.name, farbe: l.farbe ?? '' })}`}>
+          <Link className={stil.textknopf} to={`/admin/daten/linienfarben?${new URLSearchParams({ unternehmen: l.unternehmen, linie: l.name, farbe: l.farbe ?? '' })}`}>
             Farbe ändern
+          </Link>
+        )}
+        {p.offen && (
+          <Link className={stil.textknopf} to={`/admin/daten/verkehrsmittel?${new URLSearchParams({ unternehmen: l.unternehmen, linie: l.name, statt: p.verkehrsmittel })}`} title="Die Linie einem anderen Verkehrsmittel zuordnen">
+            Verkehrsmittel ändern
+          </Link>
+        )}
+        {p.offen && (
+          <Link className={stil.textknopf} to={`/admin/daten/systeme?${new URLSearchParams({ suche: l.unternehmen })}`} title="Die Systeme, die dieses Unternehmen nennen">
+            Systeme
           </Link>
         )}
         <Auswahl name={`Linie ${l.name}`} ids={idsVon([l])} gewaehlt={p.gewaehlt} onWahl={p.onWahl} />

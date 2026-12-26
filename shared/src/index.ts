@@ -947,6 +947,26 @@ export interface AdminDaten {
   unternehmen: string[];
 }
 
+/** Fahrten einer Linie, über die dieselbe Gattungsregel entscheidet. */
+export interface GattungsProbeZeile {
+  unternehmen: string;
+  linie: string;
+  verkehrsmittel: VerkehrsmittelId;
+  /** Stelle der entscheidenden Regel (ab 0); null, wenn keine passt. */
+  regel: number | null;
+  /** Die Gattung dieser Fahrten; null, wenn keine Regel passt oder die Regel sie ausnimmt. */
+  gattung: string | null;
+  fahrten: number;
+  /** Eine der Fahrten, zum Wiedererkennen. */
+  beispiel: { zugnummer: string | null; ziel: string };
+}
+
+/** Welche Regeln über die Fahrten einer Linie oder Zugnummer entscheiden; `mehr`, wenn nicht alle Fahrten geprüft wurden. */
+export interface GattungsProbe {
+  zeilen: GattungsProbeZeile[];
+  mehr: boolean;
+}
+
 /** Ein System mit dem, was es im Bestand trifft. */
 export interface SystemStand extends SystemVorgabe {
   /** So viele befahrene Linien gehören zum System. */

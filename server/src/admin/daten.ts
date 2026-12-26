@@ -1,8 +1,10 @@
 import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { GATTUNGS_VORGABEN, type AdminDaten, type EigeneLinienfarbe, type GattungsRegel, type Quellenangaben, type SystemStand, type SystemVorgabe, type SystemVorschau, type SystemVorschlag, type VerkehrsmittelId, type VerkehrsmittelErgebnis } from '@kursbuch/shared';
-import { GATTUNGEN_DATEI, leseGattungen, pruefeGattungen } from '../gattungen.js';
+import { GATTUNGS_VORGABEN, type AdminDaten, type GattungsProbe, type GattungsProbeZeile, type EigeneLinienfarbe, type GattungsRegel, type Quellenangaben, type SystemStand, type SystemVorgabe, type SystemVorschau, type SystemVorschlag, type VerkehrsmittelId, type VerkehrsmittelErgebnis } from '@kursbuch/shared';
+import { GATTUNGEN_DATEI, leseGattungen, pruefeGattungen, regelFinder } from '../gattungen.js';
+import { verkehrsmittelVon } from '../gtfs/verkehrsmittel.js';
+import { ZeilenFehler } from '../zeilenFehler.js';
 import { feedMeta } from '../gtfs/db.js';
 import type { Db } from '../gtfs/db.js';
 import { korrekturAus, KORREKTUR_DATEI, leseVorgaben, pruefeVorgaben } from '../gtfs/korrekturen.js';
@@ -19,8 +21,19 @@ const VORSCHLAG_GRENZE = 200;
 /** So viele Linien nennt die Vorschau eines Systems höchstens. */
 const VORSCHAU_GRENZE = 200;
 
-/** Die Eingabe passt nicht; die Meldung geht an die Oberfläche. */
-export class DatenFehlerhaft extends Error {}
+/** So viele Routen und Fahrten sieht sich die Probe der Gattungsregeln höchstens an. */
+const PROBE_ROUTEN = 50;
+const PROBE_FAHRTEN = 5000;
+
+/** Die Eingabe passt nicht; die Meldung geht an die Oberfläche, mit der Stelle der fehlerhaften Zeile (ab 0), wenn es eine gibt. */
+export class DatenFehlerhaft extends Error {
+  constructor(
+    meldung: string,
+    public readonly zeile?: number,
+  ) {
+    super(meldung);
+  }
+}
 /** Während eines Imports bleibt der Bestand unangetastet. */
 export class BestandBelegt extends Error {}
 
@@ -32,6 +45,8 @@ export interface DatenDienst {
   setzeLinienfarben(roh: unknown): EigeneLinienfarbe[];
   /** Wirkt sofort: Die Gattung wird beim Rechnen der Tabelle bestimmt, nicht beim Import. */
   setzeGattungen(roh: unknown): GattungsRegel[];
+  /** Welche der Regeln (`{ regeln, suche }`) entscheidet über die Fahrten dieser Linie oder Zugnummer? Schreibt nichts. */
+  gattungsProbe(roh: unknown): GattungsProbe;
   /** Schreibt die Vorgaben und bringt Linien und Vorlagen des Bestands auf ihren Stand. */
   setzeVerkehrsmittel(roh: unknown): VerkehrsmittelErgebnis;
   /** Wirkt sofort: Das Verzeichnis ordnet die Linien beim Einlesen zu, nicht beim Import. */
@@ -96,7 +111,7 @@ export function erstelleDatenDienst(o: {
     try {
       return pruefe();
     } catch (fehler) {
-      throw new DatenFehlerhaft(fehler instanceof Error ? fehler.message : String(fehler));
+      throw new DatenFehlerhaft(fehler instanceof Error ? fehler.message : String(fehler), fehler instanceof ZeilenFehler ? fehler.zeile : undefined);
     }
   };
   /** Eine von Hand verdorbene Datei soll die Seite nicht sperren: Sie zeigt dann eine leere Liste. */
@@ -171,6 +186,49 @@ export function erstelleDatenDienst(o: {
       schreibe(GATTUNGEN_DATEI, { regeln });
       o.erneuere();
       return regeln;
+    },
+
+    gattungsProbe: (roh) => {
+      const finde = regelFinder(geprueft(() => pruefeGattungen(roh)));
+      const suche = String((roh as { suche?: unknown } | null)?.suche ?? '').trim().slice(0, 100);
+      if (suche === '') throw new DatenFehlerhaft('Bitte eine Linie oder Zugnummer nennen.');
+      const db = o.db();
+      interface Fahrt { trip_id: string; zugnummer: string | null; ziel: string | null; route_id: string; linie: string | null; langname: string | null; typ: number; linie_id: number | null; unternehmen: string }
+      const SPALTEN = `t.trip_id, t.short_name AS zugnummer, t.headsign AS ziel, r.route_id, r.short_name AS linie, r.long_name AS langname, r.route_type AS typ, r.linie_id, coalesce(a.name, '') AS unternehmen
+        FROM trips t JOIN routes r ON r.route_id = t.route_id LEFT JOIN agency a ON a.agency_id = r.agency_id`;
+      const routen = db.prepare('SELECT route_id FROM routes WHERE short_name = ? COLLATE NOCASE LIMIT ?').pluck().all(suche, PROBE_ROUTEN + 1) as string[];
+      const jeRoute = db.prepare(`SELECT ${SPALTEN} WHERE t.route_id = ? LIMIT ?`);
+      const fahrten = db.prepare(`SELECT ${SPALTEN} WHERE t.short_name = ? LIMIT ?`).all(suche, PROBE_FAHRTEN + 1) as Fahrt[];
+      let mehr = routen.length > PROBE_ROUTEN;
+      for (const route of routen.slice(0, PROBE_ROUTEN)) {
+        if (fahrten.length > PROBE_FAHRTEN) break;
+        fahrten.push(...(jeRoute.all(route, PROBE_FAHRTEN + 1 - fahrten.length) as Fahrt[]));
+      }
+      if (fahrten.length > PROBE_FAHRTEN) mehr = true;
+      // Wie beim Rechnen der Tabelle: das Verkehrsmittel der Linie, sonst das aus dem Typ des Feeds.
+      const sqlLinie = db.prepare('SELECT verkehrsmittel FROM linien WHERE linie_id = ?').pluck();
+      const vmDerLinie = new Map<number, VerkehrsmittelId | undefined>();
+      const gruppen = new Map<string, GattungsProbeZeile>();
+      const gesehen = new Set<string>();
+      for (const f of fahrten.slice(0, PROBE_FAHRTEN)) {
+        if (gesehen.has(f.trip_id)) continue;
+        gesehen.add(f.trip_id);
+        if (f.linie_id !== null && !vmDerLinie.has(f.linie_id)) vmDerLinie.set(f.linie_id, sqlLinie.get(f.linie_id) as VerkehrsmittelId | undefined);
+        const verkehrsmittel = (f.linie_id !== null ? vmDerLinie.get(f.linie_id) : undefined) ?? verkehrsmittelVon(f.typ, f.linie ?? '');
+        const treffer = finde({
+          routeId: f.route_id, unternehmen: f.unternehmen, verkehrsmittel, typ: f.typ, linie: f.linie ?? '', langname: f.langname ?? '',
+          zugnummer: f.zugnummer || null, ziel: () => f.ziel ?? '',
+        });
+        const zeile: GattungsProbeZeile = {
+          unternehmen: f.unternehmen, linie: f.linie ?? '', verkehrsmittel, regel: treffer?.regel ?? null, gattung: treffer?.name || null,
+          fahrten: 1, beispiel: { zugnummer: f.zugnummer || null, ziel: f.ziel ?? '' },
+        };
+        const schluessel = JSON.stringify([zeile.unternehmen, zeile.linie, zeile.verkehrsmittel, zeile.regel, zeile.gattung]);
+        const gruppe = gruppen.get(schluessel);
+        if (gruppe) gruppe.fahrten += 1;
+        else gruppen.set(schluessel, zeile);
+      }
+      return { zeilen: [...gruppen.values()].sort((a, b) => b.fahrten - a.fahrten).slice(0, 100), mehr };
     },
 
     setzeSysteme: (roh) => {

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SIGNET_FORMEN, type EigeneLinienfarbe, type SignetForm } from '@kursbuch/shared';
+import { jeZeile } from './zeilenFehler.js';
 
 /**
  * Farben und Formen der Liniensignets aus der Sammlung von Träwelling (github.com/Traewelling/line-colors, CC0).
@@ -147,7 +148,7 @@ export function leseLinienKuerzel(daten: string): LinienKuerzel {
 export function pruefeEigeneFarben(roh: unknown): EigeneLinienfarbe[] {
   const liste = (roh as { linien?: unknown } | null)?.linien;
   if (!Array.isArray(liste)) throw new Error('"linien" fehlt oder ist keine Liste');
-  return liste.map((eintrag: unknown, i) => {
+  return jeZeile(liste, (eintrag, i) => {
     const e = (typeof eintrag === 'object' && eintrag !== null ? eintrag : {}) as Record<string, unknown>;
     const wo = `Eintrag ${i + 1}`;
     const text = (w: unknown) => (typeof w === 'string' ? w.trim() : '');
