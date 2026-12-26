@@ -26,6 +26,7 @@ import { KEINE_LINIENFARBEN, mitSignet, type Linienfarben } from '../linienfarbe
 import { zugnummernUeblich, type LinienSignet, type SignetForm, type SignetWahl } from '@kursbuch/shared';
 import { tagIndex, zeitraumLaenge } from '../kalender/datum.js';
 import { verkehrsmittelVon } from '../gtfs/verkehrsmittel.js';
+import { KEINE_SYSTEME, type SystemLinie, type SystemZuordnung } from '../systeme.js';
 import { leseVorlagenDatei } from './datei.js';
 import { lageInFolge, slug } from './generator.js';
 import { bereiteVor, schreibeDatei, standVon, StandVeraltet } from './schreiben.js';
@@ -97,12 +98,20 @@ export interface LinienFilter {
   /** ISO-Kürzel; leerer Text = nur Linien ohne bekanntes Land. */
   land?: string;
   unternehmen?: string;
+  /** Nur die Linien dieses Systems (Name aus `systeme.json`). */
+  system?: string;
   suche?: string;
-  /** Linien eines Unternehmens stehen beisammen, die Unternehmen nach Namen; innerhalb bleibt die Reihenfolge. */
-  gruppe?: 'unternehmen';
+  /**
+   * Linien einer Gruppe stehen beisammen, die Gruppen nach Namen; innerhalb bleibt die Reihenfolge. `system`: Eine
+   * Linie steht unter jedem ihrer Systeme, ohne System unter ihrem Unternehmen.
+   */
+  gruppe?: 'unternehmen' | 'system';
   seite: number;
   seitenGroesse: number;
 }
+
+/** Eine Linie des Verzeichnisses für die Pflege der Systeme. */
+export type VerzeichnisLinie = SystemLinie & { schluessel: string; land: string; routen: string[]; systeme: string[] };
 
 export class UnbekannteVorlage extends Error {
   constructor(public id: string) {
@@ -153,7 +162,9 @@ export interface VorlagenVerzeichnis {
   /** Beteiligte Linien einer Gesamttabelle, je mit der Linienvorlage gleicher Richtung. */
   linienVon(gesamtId: string): TabellenLinie[];
   /** `land`: nur die Linien dieses Landes zählen (leerer Text = ohne bekanntes Land); `laender` nennt immer alle. */
-  uebersicht(land?: string): Pick<Uebersicht, 'verkehrsmittel' | 'unternehmen' | 'gesamt' | 'laender'>;
+  uebersicht(land?: string): Pick<Uebersicht, 'verkehrsmittel' | 'unternehmen' | 'systeme' | 'gesamt' | 'laender'>;
+  /** Befahrene Linien mit dem, was Zuordnung und Vorschläge der Systeme brauchen. */
+  systemLinien(): VerzeichnisLinie[];
   /**
    * Sichtbare Vorlagen nach Art, auch nicht mehr befahrene; dazu die beim Einlesen übersprungenen Dateien
    * und die ausgeblendeten Vorlagen.
@@ -189,7 +200,16 @@ interface Linie extends LinieKurz {
   letzterTag: number;
   nameKlein: string;
   suchtext: string;
+  /** Für die Zuordnung zu Systemen: Feeds und Routen der Vorlagen, Namen ihrer Halte, daraus die Systeme. Bei Familien leer. */
+  feeds: Set<string>;
+  routen: Set<string>;
+  halte: Set<string>;
+  systeme: string[];
 }
+
+/** Gruppe einer Linie in einer nach System gegliederten Liste: ihr System, sonst ihr Unternehmen. */
+const gruppenFolge = (a: Linie, b: Linie): number =>
+  DEUTSCH.compare(a.system ?? a.unternehmen, b.system ?? b.unternehmen) || (a.system === undefined ? 1 : 0) - (b.system === undefined ? 1 : 0);
 
 /** Eine Tabelle in der Blätterfolge; `quelle` trägt den letzten Betriebstag (er steht bei Gesamttabellen erst nach dem Einlesen fest). */
 interface Blatt {
@@ -385,12 +405,15 @@ export function oeffneVerzeichnis(
   heute?: () => string,
   sperrlistePfad?: string,
   linienfarben: Linienfarben = KEINE_LINIENFARBEN,
+  systeme: SystemZuordnung = KEINE_SYSTEME,
 ): VorlagenVerzeichnis {
   let eintraege = new Map<string, VorlagenEintrag>();
   let blattVon = new Map<string, { folge: Blatt[]; stelle: number }>();
   let linien: Linie[] = [];
   /** Linien und dazwischen die Linienfamilien, je Unternehmen ihrer Linien einmal: was die Listen zeigen. */
   let linienMitFamilien: Linie[] = [];
+  /** Dasselbe nach System: jede Linie je System einmal (`system` gesetzt), ohne System einmal; Familien je Gruppe ihrer Linien. */
+  let linienNachSystem: Linie[] = [];
   let linieVonVorlage = new Map<string, Linie>();
   let gesamtListe: Gesamt[] = [];
   let gesamtVonId = new Map<string, Gesamt>();
@@ -629,12 +652,19 @@ export function oeffneVerzeichnis(
         l = {
           schluessel, land: landDer(e), letzterTag: -1, name: e.linienName, verkehrsmittel: e.verkehrsmittel, unternehmen: e.unternehmen,
           farbe: e.farbe, textfarbe: e.textfarbe, form: e.form, rand: e.rand, vorlagen: [], nameKlein: e.linienName.toLowerCase(), suchtext: '',
+          feeds: new Set(), routen: new Set(), halte: new Set(), systeme: [],
         };
         jeLinie.set(schluessel, l);
       }
       l.vorlagen.push(kurz(e));
       l.letzterTag = Math.max(l.letzterTag, e.letzterTag);
       l.suchtext += ` ${e.suchtext}`;
+      for (const route of e.routen) {
+        l.routen.add(route);
+        const doppelpunkt = route.indexOf(':');
+        if (doppelpunkt > 0) l.feeds.add(route.slice(0, doppelpunkt));
+      }
+      for (const halt of e.halte) l.halte.add(nameVon(halt));
       if (!l.farbe && e.farbe) {
         l.farbe = e.farbe;
         l.textfarbe = e.textfarbe;
@@ -643,6 +673,11 @@ export function oeffneVerzeichnis(
       }
       vonVorlage.set(e.id, l);
       if (e.linie && !linieVonSchluessel.has(e.linie)) linieVonSchluessel.set(e.linie, l);
+    }
+
+    for (const l of jeLinie.values()) {
+      l.systeme = systeme({ feeds: [...l.feeds], unternehmen: l.unternehmen, verkehrsmittel: l.verkehrsmittel, name: l.name, halte: l.halte });
+      if (l.systeme.length > 0) l.suchtext += ` ${l.systeme.join(' ').toLowerCase()}`;
     }
 
     const jeRoute = new Map<string, string>();
@@ -654,6 +689,8 @@ export function oeffneVerzeichnis(
     // Gesamttabellen: beteiligte Linien suchen und je Linie die Vorlage gleicher Richtung bestimmen.
     // Die Endung -h/-r sagt zwischen Linien nichts; maßgeblich ist, welche Haltfolge besser passt.
     const alleGesamt: Gesamt[] = [];
+    /** Je Gesamttabelle die Gruppen (System, sonst Unternehmen), unter denen ihre Linien in der Liste nach System stehen. */
+    const gruppenVon = new Map<Gesamt, { system?: string; unternehmen: string; name: string }[]>();
     const jeVorlage = new Map<string, { g: Gesamt; treffer: number }[]>();
     for (const e of neu.values()) {
       if (e.art === 'linie') continue;
@@ -681,6 +718,10 @@ export function oeffneVerzeichnis(
         });
         g.verkehrsmittel.add(l.verkehrsmittel);
         g.suchtext += ` ${l.nameKlein}`;
+        const gruppen = gruppenVon.get(g) ?? [];
+        if (l.systeme.length === 0) gruppen.push({ unternehmen: l.unternehmen, name: l.name });
+        else for (const system of l.systeme) gruppen.push({ system, unternehmen: l.unternehmen, name: l.name });
+        gruppenVon.set(g, gruppen);
         if (beste) {
           const liste = jeVorlage.get(beste.id);
           if (liste) liste.push({ g, treffer: beste.treffer });
@@ -700,6 +741,7 @@ export function oeffneVerzeichnis(
         const unternehmen = l.unternehmen ?? '';
         if (g.linien.some((x) => x.name === l.name && x.verkehrsmittel === l.verkehrsmittel && x.unternehmen === unternehmen)) continue;
         g.linien.push({ name: l.name, verkehrsmittel: l.verkehrsmittel, ...mitSignet(linienfarben, unternehmen, l.name, l.farbe, l.textfarbe), unternehmen, vorlageId: null });
+        gruppenVon.set(g, [...(gruppenVon.get(g) ?? []), { unternehmen, name: l.name }]);
         g.verkehrsmittel.add(l.verkehrsmittel);
         g.suchtext += ` ${l.name.toLowerCase()}`;
       }
@@ -738,18 +780,39 @@ export function oeffneVerzeichnis(
     // Familien stehen auch in den Linienlisten: bei jedem Unternehmen, das eine ihrer Linien fährt, hinter der
     // ersten dieser Linien.
     const familien: Linie[] = [];
+    const familienNachSystem: Linie[] = [];
+    const ohneZuordnung = { feeds: new Set<string>(), routen: new Set<string>(), halte: new Set<string>(), systeme: [] };
     for (const g of gesamtListe) {
       if (g.kurz.art !== 'familie' || g.linien.length < 2) continue;
       const e = neu.get(g.kurz.id)!;
+      const jeGruppe = new Map<string, { system?: string; unternehmen: string; name: string }>();
+      for (const x of gruppenVon.get(g) ?? []) {
+        const k = x.system === undefined ? `u\u0001${x.unternehmen}` : `s\u0001${x.system}`;
+        const bisher = jeGruppe.get(k);
+        if (!bisher || sortierung.compare(x.name, bisher.name) < 0) jeGruppe.set(k, x);
+      }
+      for (const [k, x] of jeGruppe) {
+        const erste = g.linien.find((l) => l.name === x.name && l.unternehmen === x.unternehmen)!;
+        familienNachSystem.push({
+          schluessel: `${g.kurz.id}\u0001${k}`, land: g.land, letzterTag: g.letzterTag, name: erste.name, verkehrsmittel: e.verkehrsmittel,
+          unternehmen: x.unternehmen, farbe: erste.farbe, textfarbe: erste.textfarbe, form: erste.form, rand: erste.rand, vorlagen: [kurz(e)],
+          nameKlein: erste.name.toLowerCase(), suchtext: g.suchtext, familie: g.kurz.linien, ...ohneZuordnung,
+          ...(x.system === undefined ? {} : { system: x.system }),
+        });
+      }
       for (const unternehmen of new Set(g.linien.map((l) => l.unternehmen))) {
         const erste = g.linien.filter((l) => l.unternehmen === unternehmen).sort((x, y) => sortierung.compare(x.name, y.name))[0];
         familien.push({
           schluessel: `${g.kurz.id}\u0001${unternehmen}`, land: g.land, letzterTag: g.letzterTag, name: erste.name, verkehrsmittel: e.verkehrsmittel,
           unternehmen, farbe: erste.farbe, textfarbe: erste.textfarbe, form: erste.form, rand: erste.rand, vorlagen: [kurz(e)],
-          nameKlein: erste.name.toLowerCase(), suchtext: g.suchtext, familie: g.kurz.linien,
+          nameKlein: erste.name.toLowerCase(), suchtext: g.suchtext, familie: g.kurz.linien, ...ohneZuordnung,
         });
       }
     }
+    // Array.sort ist stabil: Erst die Folge der Linien (die Familie hinter ihrer Linie), dann nach Gruppe.
+    linienNachSystem = [...sortiert.flatMap((l) => (l.systeme.length === 0 ? [l] : l.systeme.map((system) => ({ ...l, system })))), ...familienNachSystem]
+      .sort(linienFolge)
+      .sort(gruppenFolge);
     // Array.sort ist stabil: Bei gleichem Namen bleibt die Linie vor ihrer Familie.
     linienMitFamilien = familien.length > 0 ? [...sortiert, ...familien].sort(linienFolge) : sortiert;
     gesamtVonVorlage = fuerVorlage;
@@ -812,6 +875,7 @@ export function oeffneVerzeichnis(
   const ohneIntern = (l: Linie): LinieKurz => ({
     name: l.name, verkehrsmittel: l.verkehrsmittel, unternehmen: l.unternehmen, farbe: l.farbe, textfarbe: l.textfarbe, form: l.form, rand: l.rand, vorlagen: l.vorlagen,
     ...(l.familie ? { familie: l.familie } : {}),
+    ...(l.system === undefined ? {} : { system: l.system }),
   });
 
   return {
@@ -903,7 +967,10 @@ export function oeffneVerzeichnis(
       const ab = abTag();
       const suche = f.suche?.trim().toLowerCase();
       // Die Suche nennt Gesamttabellen in einer eigenen Liste; hier kämen sie doppelt.
-      let treffer = (suche ? linien : linienMitFamilien).filter((l) => l.letzterTag >= ab);
+      // Nach System gegliedert oder auf ein System beschränkt: Dort steht eine Linie je System einmal.
+      const nachSystem = f.gruppe === 'system' || f.system !== undefined;
+      let treffer = (nachSystem ? (suche ? linienNachSystem.filter((l) => !l.familie) : linienNachSystem) : suche ? linien : linienMitFamilien).filter((l) => l.letzterTag >= ab);
+      if (f.system !== undefined) treffer = treffer.filter((l) => l.system === f.system);
       if (f.land !== undefined) treffer = treffer.filter((l) => l.land === f.land);
       if (f.verkehrsmittel) treffer = treffer.filter((l) => l.verkehrsmittel === f.verkehrsmittel);
       if (f.unternehmen) treffer = treffer.filter((l) => l.unternehmen === f.unternehmen);
@@ -918,11 +985,15 @@ export function oeffneVerzeichnis(
       }
       // Array.sort ist stabil: Innerhalb eines Unternehmens bleibt die bisherige Reihenfolge.
       if (f.gruppe === 'unternehmen') treffer = [...treffer].sort((x, y) => DEUTSCH.compare(x.unternehmen, y.unternehmen));
+      // Die Liste nach System steht schon nach Gruppen; nur die Suche hat sie nach Rang umgestellt.
+      else if (f.gruppe === 'system' && suche) treffer = [...treffer].sort(gruppenFolge);
+      else if (f.gruppe !== 'system' && f.system !== undefined) treffer = [...treffer].sort(linienFolge);
       const seite = Math.max(1, Math.floor(f.seite) || 1);
       const start = (seite - 1) * f.seitenGroesse;
       return {
         linien: treffer.slice(start, start + f.seitenGroesse).map(ohneIntern), gesamt: treffer.length,
-        familien: treffer.reduce((n, l) => n + (l.familie ? 1 : 0), 0), seite, seitenGroesse: f.seitenGroesse,
+        familien: treffer.reduce((n, l) => n + (l.familie ? 1 : 0), 0),
+        verschieden: new Set(treffer.filter((l) => !l.familie).map((l) => l.schluessel)).size, seite, seitenGroesse: f.seitenGroesse,
       };
     },
     gesamt: (f) => {
@@ -945,10 +1016,20 @@ export function oeffneVerzeichnis(
       return (gesamtVonVorlage.get(id) ?? []).filter((k) => (gesamtVonId.get(k.id)?.letzterTag ?? -1) >= ab);
     },
     linienVon: (id) => gesamtVonId.get(id)?.linien ?? [],
+    systemLinien: () => {
+      const ab = abTag();
+      return linien
+        .filter((l) => l.letzterTag >= ab)
+        .map((l) => ({
+          schluessel: l.schluessel, land: l.land, feeds: [...l.feeds], routen: [...l.routen], unternehmen: l.unternehmen, verkehrsmittel: l.verkehrsmittel,
+          name: l.name, halte: l.halte, systeme: l.systeme,
+        }));
+    },
     uebersicht: (land) => {
       const jeVm = new Map<VerkehrsmittelId, number>();
       // Derselbe Name in zwei Ländern sind zwei Unternehmen.
       const jeUnternehmen = new Map<string, { name: string; land: string; linien: number }>();
+      const jeSystem = new Map<string, { name: string; land: string; linien: number }>();
       const jeLand = new Map<string, number>();
       const ab = abTag();
       const befahren = gesamtListe.filter((g) => g.letzterTag >= ab && (land === undefined || g.land === land));
@@ -963,10 +1044,17 @@ export function oeffneVerzeichnis(
           if (u) u.linien++;
           else jeUnternehmen.set(k, { name: l.unternehmen, land: l.land, linien: 1 });
         }
+        for (const name of l.systeme) {
+          const k = `${l.land}\u0001${name}`;
+          const system = jeSystem.get(k);
+          if (system) system.linien++;
+          else jeSystem.set(k, { name, land: l.land, linien: 1 });
+        }
       }
       return {
         verkehrsmittel: VERKEHRSMITTEL.filter((v) => jeVm.has(v.id)).map((v) => ({ ...v, linien: jeVm.get(v.id)! })),
         unternehmen: [...jeUnternehmen.values()].sort((a, b) => sortierung.compare(a.name, b.name) || a.land.localeCompare(b.land)),
+        systeme: [...jeSystem.values()].sort((a, b) => sortierung.compare(a.name, b.name) || a.land.localeCompare(b.land)),
         laender: [...jeLand].map(([l, n]) => ({ land: l, linien: n })).sort((a, b) => a.land.localeCompare(b.land)),
         gesamt: {
           familien: befahren.filter((g) => g.kurz.art === 'familie').length,

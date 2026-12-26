@@ -356,6 +356,8 @@ export interface Uebersicht {
   verkehrsmittel: { id: VerkehrsmittelId; name: string; linien: number }[];
   /** `land`: ISO-Kürzel des Landes in Kleinbuchstaben (`de`), leer wenn unbekannt. Derselbe Name kann in mehreren Ländern vorkommen. */
   unternehmen: { name: string; linien: number; land: string }[];
+  /** Systeme aus `systeme.json` mit befahrenen Linien; derselbe Name in zwei Ländern steht zweimal. */
+  systeme: { name: string; linien: number; land: string }[];
   /** Alle Länder des Bestands mit ihrer Linienzahl, auch wenn die übrigen Angaben nur für eines gelten. */
   laender: { land: string; linien: number }[];
   gesamt: { familien: number; strecken: number };
@@ -384,6 +386,8 @@ export interface LinieKurz extends SignetGestalt {
    * `vorlagen` nennt dann die Tabelle der Familie, `name` die Linie, hinter der sie einsortiert ist.
    */
   familie?: LinienSignet[];
+  /** Das System, unter dem dieser Eintrag in einer nach System gegliederten Liste steht; ohne Angabe steht er unter seinem Unternehmen. */
+  system?: string;
 }
 
 /** Umriss eines Liniensignets; ohne Angabe das übliche abgerundete Feld. */
@@ -434,6 +438,8 @@ export interface LinienSeite {
   gesamt: number;
   /** So viele davon sind Linienfamilien. */
   familien: number;
+  /** Zahl der verschiedenen Linien der Auswahl, ohne Familien; eine Linie unter zwei Systemen zählt einmal. */
+  verschieden: number;
   seite: number;
   seitenGroesse: number;
 }

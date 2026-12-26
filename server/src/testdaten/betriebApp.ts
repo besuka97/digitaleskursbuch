@@ -32,10 +32,11 @@ export function leererBetrieb(o: { katalog?: Parameters<typeof baueBetrieb>[0]['
   return betriebUeber(daten, o);
 }
 
-/** Ein Server mit dem importierten Minifeed und seinen Vorlagen. `schliesse` nach dem Test rufen. */
-export async function minifeedBetrieb(): Promise<Betrieb & { daten: string }> {
+/** Ein Server mit dem importierten Minifeed und seinen Vorlagen. `vorStart` legt vorher Dateien in den Datenordner. `schliesse` nach dem Test rufen. */
+export async function minifeedBetrieb(vorStart?: (daten: string) => void): Promise<Betrieb & { daten: string }> {
   const daten = tmpOrdner();
   (await importiereMinifeed({ ziel: join(daten, 'gtfs.sqlite'), heute: BETRIEB_HEUTE })).close();
+  vorStart?.(daten);
   return betriebUeber(daten);
 }
 

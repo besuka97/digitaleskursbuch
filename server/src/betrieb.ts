@@ -20,6 +20,7 @@ import { erstelleAuskunft } from './vorlagen/auskunft.js';
 import { erzeugbareKennungen, erzeugeNachAuftrag, erzeugeVorlagen } from './vorlagen/generator.js';
 import { oeffneVerzeichnis } from './vorlagen/verzeichnis.js';
 import { leseLinienfarben } from './linienfarben.js';
+import { KEINE_SYSTEME, leseSysteme, zuordnungAus } from './systeme.js';
 import { erstelleDatenDienst } from './admin/daten.js';
 import { GATTUNGS_VORGABEN } from '@kursbuch/shared';
 import { gattungsFinder, leseGattungen } from './gattungen.js';
@@ -95,7 +96,14 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
 
   const oeffneStand = () => {
     const db = oeffneDb(dbPfad);
-    const verzeichnis = oeffneVerzeichnis(vorlagenOrdner, db, melde, heute, sperrlistePfad, leseLinienfarben(o.daten, melde));
+    // Eine von Hand verdorbene systeme.json soll den Server nicht anhalten: Dann gliedern die Listen nach Unternehmen.
+    let systeme = KEINE_SYSTEME;
+    try {
+      systeme = zuordnungAus(leseSysteme(o.daten));
+    } catch (fehler) {
+      melde(`Systeme nicht lesbar, die Listen gliedern nach Unternehmen: ${fehler instanceof Error ? fehler.message : fehler}`);
+    }
+    const verzeichnis = oeffneVerzeichnis(vorlagenOrdner, db, melde, heute, sperrlistePfad, leseLinienfarben(o.daten, melde), systeme);
     const meta = feedMeta(db);
     const regeln = oeffneRegeln({
       ordner: o.regelnAus ? null : regelOrdner, feiertagsGebiet: o.feiertagsGebiet, schulferien, feedVon: meta.von, feedBis: meta.bis, protokoll: melde,

@@ -112,7 +112,7 @@ export function baueApp(o: AppOptionen): FastifyInstance {
 
   app.get('/api/quellen', async (): Promise<Quellenangaben> => o.quellen?.() ?? { quellen: [], hinweise: [] });
 
-  app.get<{ Querystring: { verkehrsmittel?: string; unternehmen?: string; land?: string; suche?: string; gruppe?: string; seite?: string } }>(
+  app.get<{ Querystring: { verkehrsmittel?: string; unternehmen?: string; system?: string; land?: string; suche?: string; gruppe?: string; seite?: string } }>(
     '/api/linien',
     async (anfrage, antwort) => {
       const q = anfrage.query;
@@ -126,7 +126,8 @@ export function baueApp(o: AppOptionen): FastifyInstance {
         verkehrsmittel: (q.verkehrsmittel || undefined) as VerkehrsmittelId | undefined,
         unternehmen: q.unternehmen || undefined,
         suche: q.suche?.slice(0, 100) || undefined,
-        gruppe: q.gruppe === 'unternehmen' ? 'unternehmen' : undefined,
+        system: q.system?.slice(0, 200) || undefined,
+        gruppe: q.gruppe === 'unternehmen' || q.gruppe === 'system' ? q.gruppe : undefined,
         seite: Number(q.seite) || 1,
         seitenGroesse: o.seitenGroesse ?? SEITEN_GROESSE_VORGABE,
       });
