@@ -1,4 +1,5 @@
-import { ANSCHLUESSE_HOECHSTENS, ANSCHLUSS_HALTE_HOECHSTENS, ANSCHLUSS_UEBERGANG_HOECHSTENS, ANSCHLUSS_UEBERGANG_VORGABE, type Anschlussleiste, type EditorLinie } from '@kursbuch/shared';
+import { useState } from 'react';
+import { ANSCHLUESSE_HOECHSTENS, ANSCHLUSS_HALTE_HOECHSTENS, ANSCHLUSS_UEBERGANG_HOECHSTENS, ANSCHLUSS_UEBERGANG_VORGABE, type AnschlussHalt, type Anschlussleiste, type EditorLinie } from '@kursbuch/shared';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
 import { Auswahl } from './Auswahl';
 import { sucheHalte, sucheLinien } from './editorApi';
@@ -8,6 +9,16 @@ import { ausgenommenText, Linienfilter } from './Linienfilter';
 import { abschnitte, anschluesse, anschluesseOhneBezug, fuegeAnschlussEin, loescheAnschluss, setzeAnschluss, verschiebeAnschluss } from './modell';
 import { haltOptionen, type HaltWahl } from './Zeilenliste';
 import stil from './Editor.module.css';
+
+/** So viele Stationen fasst ein Halt der Leiste höchstens zusammen (wie eine Zeile der Tabelle). */
+const STATIONEN_JE_HALT = 12;
+/** Die Stationen eines Halts der Leiste: `stops`, sonst die eine aus `stopRef`. */
+const stationenVon = (h: AnschlussHalt): string[] => (h.stops && h.stops.length > 0 ? h.stops : [h.stopRef]);
+/** Der Halt mit diesen Stationen; die erste ist der Regelhalt und gibt der Zeile den Namen. */
+const mitStationen = (h: AnschlussHalt, stationen: string[]): AnschlussHalt => {
+  const { stops: _, ...rest } = h;
+  return stationen.length > 1 ? { ...rest, stopRef: stationen[0]!, stops: stationen } : { ...rest, stopRef: stationen[0]! };
+};
 
 /**
  * Anschlussleisten: Zubringer und Abbringer anderer Linien an einer Station der Tabelle. Jede Leiste hat ihren
@@ -25,6 +36,8 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
   const sucheHaltNahe = (bezug: string) => async (text: string, signal: AbortSignal) =>
     (await sucheHalte(text, stationen.find((s) => s.schluessel === bezug)?.stopRef, signal)).flatMap(haltOptionen);
   const merke = (h: HaltWahl) => k.merkeName(h.ref, { name: h.steig ? `${h.name}, nur Steig ${h.steig}` : h.name, steig: h.steig, unbekannt: false });
+  /** Der Halt, der gerade eine weitere Station bekommt. */
+  const [dazu, setDazu] = useState<{ leiste: string; halt: number } | null>(null);
 
   return (
     <fieldset className={stil.gruppe}>
@@ -50,8 +63,11 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
         const tauscheHalt = (a: number, b: number) => {
           const halte = [...l.halte];
           [halte[a], halte[b]] = [halte[b]!, halte[a]!];
+          setDazu(null);
           setze({ halte });
         };
+        const setzeStationen = (hi: number, stationen: string[]) => setze({ halte: l.halte.map((h, j) => (j === hi ? mitStationen(h, stationen) : h)) });
+        const erweitert = dazu?.leiste === l.id ? l.halte[dazu.halt] : undefined;
         return (
           <section key={l.id} className={stil.anschluss} aria-label={titel}>
             <div className={stil.anschlussKopf}>
@@ -197,16 +213,45 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
               <ol className={stil.marken} aria-label={`Halte von ${titel}`}>
                 {l.halte.map((h, hi) => {
                   const name = nameVon(h.stopRef);
+                  const stationen = stationenVon(h);
                   return (
                     <li key={`${h.stopRef}-${hi}`} className={stil.marke}>
-                      {name}
+                      {stationen.length === 1
+                        ? name
+                        : stationen.map((ref, si) => (
+                            <span key={ref}>
+                              {si > 0 && ' + '}
+                              {nameVon(ref)}
+                              <button type="button" aria-label={`${nameVon(ref)} aus dem Halt nehmen`} title="Diese Station aus dem Halt nehmen" onClick={() => setzeStationen(hi, stationen.filter((r) => r !== ref))}>
+                                ✕
+                              </button>
+                            </span>
+                          ))}
+                      {stationen.length < STATIONEN_JE_HALT && (
+                        <button
+                          type="button"
+                          aria-label={`Weitere Station zu ${name} nehmen`}
+                          title="Weitere Station dazunehmen: Die Zeile zeigt, wer an einer von ihnen hält"
+                          aria-pressed={dazu?.leiste === l.id && dazu.halt === hi}
+                          onClick={() => setDazu(dazu?.leiste === l.id && dazu.halt === hi ? null : { leiste: l.id, halt: hi })}
+                        >
+                          ＋
+                        </button>
+                      )}
                       <button type="button" aria-label={`${name} in ${titel} nach vorn`} title="Nach vorn" disabled={hi === 0} onClick={() => tauscheHalt(hi, hi - 1)}>
                         ◀
                       </button>
                       <button type="button" aria-label={`${name} in ${titel} nach hinten`} title="Nach hinten" disabled={hi === l.halte.length - 1} onClick={() => tauscheHalt(hi, hi + 1)}>
                         ▶
                       </button>
-                      <button type="button" aria-label={`${name} aus ${titel} entfernen`} onClick={() => setze({ halte: l.halte.filter((_, j) => j !== hi) })}>
+                      <button
+                        type="button"
+                        aria-label={`${name} aus ${titel} entfernen`}
+                        onClick={() => {
+                          setDazu(null);
+                          setze({ halte: l.halte.filter((_, j) => j !== hi) });
+                        }}
+                      >
                         ×
                       </button>
                     </li>
@@ -214,6 +259,19 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
                 })}
                 {l.halte.length === 0 && <li className={stil.leise}>Noch kein Halt: Die Tabelle zeigt diesen Anschluss erst mit mindestens einem.</li>}
               </ol>
+              {erweitert && (
+                <Auswahl
+                  name={`Weitere Station für ${nameVon(erweitert.stopRef)}`}
+                  platzhalter={`Weitere Station für die Zeile „${nameVon(erweitert.stopRef)}“ suchen …`}
+                  suche={sucheHaltNahe(l.bezug)}
+                  onWahl={(h) => {
+                    merke(h);
+                    const stationen = stationenVon(erweitert);
+                    if (!stationen.includes(h.ref)) setzeStationen(dazu!.halt, [...stationen, h.ref]);
+                    setDazu(null);
+                  }}
+                />
+              )}
               {l.halte.length < ANSCHLUSS_HALTE_HOECHSTENS && (
                 <Auswahl
                   name={`Halt für Anschluss ${i + 1}`}

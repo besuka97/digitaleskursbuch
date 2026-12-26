@@ -7,6 +7,7 @@ import type { Zugang } from './admin/zugang.js';
 import { sammleZustand } from './admin/zustand.js';
 import { leseImpressum } from './seite.js';
 import { baueApp, type AppOptionen } from './api/app.js';
+import { KARTENNETZ_DATEI } from './karte/netzAblage.js';
 import type { EigeneTabellen } from './api/freieRouten.js';
 import { feedMeta, oeffneDb } from './gtfs/db.js';
 import { erstelleImportSteuerung, type ImportLauf } from './import/auftrag.js';
@@ -70,6 +71,8 @@ export interface BetriebOptionen {
   heute?: () => string;
   /** Wie lange die abgelöste Datenbank für auslaufende Anfragen offen bleibt. */
   schonfristMs?: number;
+  /** Das Liniennetz der Karte beim Start und nach jedem Import im Hintergrund bauen. */
+  karteVorbereiten?: boolean;
 }
 
 export interface Betrieb {
@@ -152,7 +155,10 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
     }, o.schonfristMs ?? 10_000);
     wecker.unref();
     schliessende.add(wecker);
+    bereiteKarteVor();
   };
+  /** Baut das Liniennetz der Karte im Hintergrund, damit nicht der erste Besucher der Karte darauf wartet. */
+  let bereiteKarteVor = (): void => {};
 
   const steuerung = erstelleImportSteuerung({
     lauf: o.importLauf,
@@ -172,6 +178,8 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
     auskunft: umschaltbar(() => stand.auskunft),
     webOrdner: o.webOrdner, protokoll: o.protokoll, proxyVertrauen: o.proxyVertrauen, eigeneTabellen: o.eigeneTabellen, quellen: o.quellen ?? (() => leseQuellen(o.daten)),
     impressum: () => leseImpressum(o.daten),
+    kartenAblage: join(o.daten, KARTENNETZ_DATEI),
+    heute: o.heute,
     admin: {
       zugang: o.zugang,
       melde,
@@ -196,6 +204,10 @@ export function baueBetrieb(o: BetriebOptionen): Betrieb {
       import: erstelleImportDienst({ datenOrdner: o.daten, dbPfad, vorlagenOrdner, meta: () => feedMeta(stand.db), steuerung, katalog: o.katalog }),
     },
   });
+  if (o.karteVorbereiten) {
+    bereiteKarteVor = () => void app.inject('/api/karte/rahmen').catch(() => {});
+    bereiteKarteVor();
+  }
 
   return {
     app,

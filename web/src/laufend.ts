@@ -197,6 +197,7 @@ export function fuegeZusammen(tage: Tagestabelle[]): LaufendeTabelle {
       hinweis: neu(s.hinweis) ?? nurHier,
       ...(s.zellenHinweise ? { zellenHinweise: s.zellenHinweise.map(neu) } : {}),
       ...(s.leisten ? { leisten: s.leisten.map((a) => a && { ...a, linieNr: nrFuer(tabelle.linien[a.linieNr]!) }) } : {}),
+      ...(s.zellenLinie ? { zellenLinie: s.zellenLinie.map((nr) => (nr === null ? null : nrFuer(tabelle.linien[nr]!))) } : {}),
     }));
     if (davor && tagPlus(davor.datum, 1) === datum) ordneUeberGrenze(spalten, davor, block, datum);
     davor = { datum, erste: spalten.length };
@@ -250,6 +251,7 @@ export function nurZeilen<T extends Tabelle>(tabelle: T, behalten: Set<number>):
     ...(s.zellenGegenzeit ? { zellenGegenzeit: nur(s.zellenGegenzeit) } : {}),
     ...(s.zellenRand ? { zellenRand: nur(s.zellenRand) } : {}),
     ...(s.zellenFluegel ? { zellenFluegel: nur(s.zellenFluegel) } : {}),
+    ...(s.zellenLinie ? { zellenLinie: nur(s.zellenLinie) } : {}),
     ...(s.leisten ? { leisten: leisten.length > 0 ? s.leisten.filter((_, i) => bleibt[i]) : undefined } : {}),
   }));
   return { ...tabelle, zeilen, spalten, ...(tabelle.leisten ? { leisten: leisten.length > 0 ? leisten : undefined } : {}) };

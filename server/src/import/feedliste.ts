@@ -31,6 +31,15 @@ function ohneVerkehrsmittel(wert: unknown, kennung: string): { ohneVerkehrsmitte
   return liste.length > 0 ? { ohneVerkehrsmittel: [...new Set(liste)] } : {};
 }
 
+/** Der Stichtag eines Feeds als Feld für die Angabe; leer, wenn keiner genannt ist. */
+function tabellenAb(wert: unknown, kennung: string): { tabellenAb?: string } {
+  if (wert === undefined || wert === null || wert === '') return {};
+  if (typeof wert !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(wert) || Number.isNaN(Date.parse(`${wert}T00:00:00Z`))) {
+    throw new FeedlisteFehlerhaft(`Feed „${kennung}“: "tabellenAb" ist kein Datum der Form 2026-12-13.`);
+  }
+  return { tabellenAb: wert };
+}
+
 /** Wo ein hochgeladener Feed mit dieser Kennung liegt. */
 export const uploadPfad = (datenOrdner: string, kennung: string): string => join(datenOrdner, UPLOAD_ORDNER, `${kennung}.zip`);
 
@@ -51,6 +60,7 @@ export function leseFeedliste(datenOrdner: string): FeedAngabe[] | null {
     land: landVon({ kennung: String(f.kennung ?? ''), land: f.land }),
     ...(typeof f.url === 'string' && f.url !== '' ? { url: f.url } : {}),
     ...ohneVerkehrsmittel(f.ohneVerkehrsmittel, String(f.kennung ?? '')),
+    ...tabellenAb(f.tabellenAb, String(f.kennung ?? '')),
   }));
 }
 
@@ -62,7 +72,7 @@ export function schreibeFeedliste(datenOrdner: string, feeds: FeedAngabe[]): voi
 
 /** Für die Oberfläche: Adressen ohne Zugangsdaten. */
 export function zeigeFeed(f: FeedAngabe, heruntergeladenAm?: string | null): AdminFeed {
-  return { kennung: f.kennung, quelle: ohneZugangsdaten(f.quelle) ?? '', land: landVon(f), ...(heruntergeladenAm === undefined ? {} : { heruntergeladenAm }) };
+  return { kennung: f.kennung, quelle: ohneZugangsdaten(f.quelle) ?? '', land: landVon(f), ...(f.tabellenAb ? { tabellenAb: f.tabellenAb } : {}), ...(heruntergeladenAm === undefined ? {} : { heruntergeladenAm }) };
 }
 
 /**
@@ -91,8 +101,9 @@ export function pruefeFeedliste(roh: unknown, bisher: FeedAngabe[], datenOrdner:
     // Unverändert übernommene Einträge behalten ihre Quelle samt Zugangsdaten, die die Oberfläche nie gesehen hat.
     const alt = bisher.find((b) => b.kennung === kennung && (b.quelle === quelle || ohneZugangsdaten(b.quelle) === quelle));
     // Was ein Feed auslässt, hängt an seiner Kennung und steht nur in der Datei: Es bleibt auch bei neuer Quelle.
-    const ohne = bisher.find((b) => b.kennung === kennung)?.ohneVerkehrsmittel;
-    const auslassen = ohne ? { ohneVerkehrsmittel: ohne } : {};
+    const { ohneVerkehrsmittel: ohne, tabellenAb: stichtag } = bisher.find((b) => b.kennung === kennung) ?? {};
+    // Den Stichtag setzt die Oberfläche; nennt sie das Feld nicht, bleibt der bisherige.
+    const auslassen = { ...(ohne ? { ohneVerkehrsmittel: ohne } : {}), ...('tabellenAb' in e ? tabellenAb(e.tabellenAb, kennung) : stichtag ? { tabellenAb: stichtag } : {}) };
     // Ebenso die Herkunftsadresse einer lokal abgelegten Datei: Die Oberfläche kennt sie nicht.
     if (alt) return { kennung, quelle: alt.quelle, land, ...(alt.url ? { url: alt.url } : {}), ...auslassen };
     if (istAdresse(quelle)) return { kennung, quelle, land, ...auslassen };

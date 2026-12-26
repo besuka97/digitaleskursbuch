@@ -58,7 +58,8 @@ export function erstelleImportDienst(o: {
     starte: (optionen) => {
       if (optionen.ohneEinlesen) {
         if (o.meta().feeds.length === 0) throw new FeedlisteFehlerhaft('Es sind noch keine Daten geladen. Bitte zuerst importieren.');
-        o.steuerung.starte({ feeds: [], optionen, dbPfad: o.dbPfad, vorlagenOrdner: o.vorlagenOrdner });
+        // Die Feeds werden nicht gelesen; ihre Liste nennt nur den Stichtag, der jetzt gilt.
+        o.steuerung.starte({ feeds: feeds(), optionen, dbPfad: o.dbPfad, vorlagenOrdner: o.vorlagenOrdner });
         return;
       }
       const liste = feeds();

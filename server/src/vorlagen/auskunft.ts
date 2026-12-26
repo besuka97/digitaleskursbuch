@@ -189,7 +189,7 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
           const r = sqlRoute.get(routeId) as { linie_id: number | null } | undefined;
           if (r && r.linie_id !== null) ids.add(r.linie_id);
         }
-        return { id: a.id, linien: linien(ids), halte: a.halte.map((h) => haltName(h.stopRef)), umstieg: a.umstieg ? haltName(a.umstieg.stopRef) : null };
+        return { id: a.id, linien: linien(ids), halte: a.halte.flatMap((h) => (h.stops && h.stops.length > 0 ? h.stops : [h.stopRef]).map(haltName)), umstieg: a.umstieg ? haltName(a.umstieg.stopRef) : null };
       });
       const gewaehlt = linien(gewaehlteIds);
       // Vorschläge: zuerst die Verkehrsmittel der gewählten Linien, darin nach den Fahrten, die in die Tabelle kämen.

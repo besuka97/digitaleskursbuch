@@ -172,6 +172,7 @@ export function mitUeberholungen<T extends Tabelle>(tabelle: T): MitUeberholunge
       ...(beteiligt.some((s) => s.zellenHinweise) ? { zellenHinweise: kopf.zellen.map((_, z) => quelle(z).zellenHinweise?.[z] ?? null) } : {}),
       ...(beteiligt.some((s) => s.zellenSteige) ? { zellenSteige: kopf.zellen.map((_, z) => quelle(z).zellenSteige?.[z] ?? null) } : {}),
       ...(beteiligt.some((s) => s.zellenFluegel) ? { zellenFluegel: kopf.zellen.map((_, z) => quelle(z).zellenFluegel?.[z] ?? false) } : {}),
+      ...(beteiligt.some((s) => s.zellenLinie) ? { zellenLinie: kopf.zellen.map((_, z) => quelle(z).zellenLinie?.[z] ?? (typeof quelle(z).zellen[z] === 'number' ? quelle(z).linieNr : null)) } : {}),
       ...(beteiligt.some((s) => s.zellenGegenzeit) ? { zellenGegenzeit: kopf.zellen.map((_, z) => quelle(z).zellenGegenzeit?.[z] ?? null) } : {}),
       // Der Anschluss einer Leiste gehört zur Fahrt, die in der Zeile ihrer Bezugsstation steht.
       ...(tabelle.leisten && beteiligt.some((s) => s.leisten) ? { leisten: tabelle.leisten.map((l, i) => quelle(l.zeile).leisten?.[i] ?? null) } : {}),

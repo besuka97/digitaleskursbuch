@@ -760,6 +760,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
           spalte={fahrt.spalte}
           inTabelle={zeilenNamen}
           tafelDatum={tafelDatum}
+          datum={(fahrt.spalte as LaufendeSpalte).datum ?? (laufend ? null : tafelDatum)}
           onZu={() => {
             setFahrt(null);
             fahrt.kopf.focus();

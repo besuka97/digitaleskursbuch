@@ -89,3 +89,26 @@ test('Kennungen der Feeds: aus dem Dateinamen, doppelte werden abgelehnt', () =>
   expect(leseQuellen(['/daten/feed.zip'])).toEqual([{ kennung: '', quelle: '/daten/feed.zip' }]);
   expect(() => leseQuellen(['/a/feed.zip', '/b/feed.zip'])).toThrow(/mehrfach/);
 });
+
+test('Stichtag eines Feeds: Was vorher endet, bildet keine Linie, die Fahrten bleiben', async () => {
+  const feed = join(tmpOrdner(), 'feed');
+  cpSync(minifeedOrdner, feed, { recursive: true });
+  // Die Linie 9 fährt nur bis zum 22.12., die übrigen bis in den Januar.
+  appendFileSync(join(feed, 'calendar.txt'), 'alt,1,1,1,1,1,1,1,20261221,20261222\n');
+  appendFileSync(join(feed, 'routes.txt'), 'r9,A,9,,3,,\n');
+  appendFileSync(join(feed, 'trips.txt'), 'r9,alt,alt1,Rathaus,0\n');
+  appendFileSync(join(feed, 'stop_times.txt'), 'alt1,07:00:00,07:00:00,A:1,1\nalt1,07:05:00,07:05:00,B,2\n');
+  const linien = async (tabellenAb?: string) => {
+    const ziel = join(tmpOrdner(), 'gtfs.sqlite');
+    await importiereGtfs({ quelle: [], feeds: [{ kennung: 'a', quelle: feed, ...(tabellenAb ? { tabellenAb } : {}) }], zielDb: ziel });
+    const db = oeffneDb(ziel);
+    return { namen: db.prepare('SELECT name FROM linien ORDER BY name').pluck().all() as string[], fahrten: db.prepare("SELECT count(*) FROM trips WHERE route_id = 'a:r9'").pluck().get() };
+  };
+  const ohne = await linien();
+  expect(ohne.namen).toContain('9');
+  const mit = await linien('2026-12-23');
+  expect(mit.namen).toEqual(ohne.namen.filter((n) => n !== '9'));
+  expect(mit.fahrten).toBe(1);
+  // Der Stichtag am letzten Verkehrstag lässt die Linie noch gelten.
+  expect((await linien('2026-12-22')).namen).toContain('9');
+});

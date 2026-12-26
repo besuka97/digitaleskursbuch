@@ -209,6 +209,17 @@ export const ANSCHLUSS_UEBERGANG_HOECHSTENS = 30;
 export const ANSCHLUSS_FENSTER = 60;
 
 /**
+ * Ein Halt einer Anschlussleiste: eine Zeile der Leiste. `stops` nennt wie bei den Zeilen der Tabelle alle
+ * Stationen, die die Zeile trifft (die erste ist `stopRef`); fehlt es, gilt allein `stopRef`. So steht in einer
+ * Zeile, wer an einer von mehreren Stationen desselben Orts hält (Stadtbahn und Bus an getrennten Haltestellen).
+ */
+export interface AnschlussHalt {
+  stopRef: string;
+  label?: string;
+  stops?: string[];
+}
+
+/**
  * Eine Anschlussleiste: Zubringer (`von`) oder Abbringer (`nach`) an einer Bezugsstation der Tabelle, mit eigenem
  * Linienfilter. Sie steht in der Tabelle unmittelbar über bzw. unter der Bezugsstation.
  */
@@ -229,11 +240,11 @@ export interface Anschlussleiste {
   /** Bestimmte Linien; hat wie `kursbuch.routeIds` Vorrang vor den Textfeldern. */
   routeIds?: string[];
   /** Anschlussstation, wenn sie nicht die Bezugsstation ist (Fußweg). Die Anschlussstation steht immer als eigene Zeile in der Leiste, auch die Bezugsstation selbst. */
-  umstieg?: { stopRef: string; label?: string };
+  umstieg?: AnschlussHalt;
   /** Mindestübergang in Minuten, bei `umstieg` samt Fußweg; fehlt: `ANSCHLUSS_UEBERGANG_VORGABE`. */
   uebergang?: number;
   /** Stationen in Fahrtrichtung der Anschlussfahrt. */
-  halte: { stopRef: string; label?: string }[];
+  halte: AnschlussHalt[];
 }
 
 export interface SignetWahl {
@@ -410,7 +421,7 @@ export interface LinienSignet extends SignetGestalt {
 
 /** Linie in den Spalten einer Tabelle; `vorlageId` führt zur Tabelle nur dieser Linie. */
 export interface TabellenLinie extends LinienSignet {
-  /** Die Linie fährt nur als Anschluss einer Leiste: Sie steht in der Legende, nicht in Titel und Linienzeile. */
+  /** Die Linie fährt nur als Anschluss einer Leiste oder als Abschnitt einer Durchbindung: Sie steht in der Legende, nicht in Titel und Linienzeile. */
   nurAnschluss?: true;
   unternehmen: string;
   vorlageId: string | null;
@@ -569,6 +580,11 @@ export interface TabellenSpalte {
   /** Dazu je Zeile: Liegt sie im gemeinsamen Lauf? Die Tabelle rahmt diese Zellen ein. Fehlt ohne Flügelung. */
   zellenFluegel?: boolean[];
   /**
+   * Je Zeile die Linie (Index in `Tabelle.linien`), unter der die Fahrt dort fährt; null an Zeilen ohne Halt. Nur an
+   * Spalten, die eine Durchbindung über mehrere Linien zeigen: Der Bildfahrplan färbt jeden Abschnitt nach seiner Linie.
+   */
+  zellenLinie?: (number | null)[];
+  /**
    * Die Fahrten des Feeds hinter dieser Spalte, soweit sie an den gewählten Tagen fahren. Meist eine; mehrere, wenn
    * Fahrten in der Tabelle gleich aussehen, außerhalb davon aber verschieden sind (anderer Laufweg, anderes Unternehmen).
    */
@@ -629,7 +645,7 @@ export interface FahrtKette {
   /** An so vielen Tagen des Fahrplanzeitraums fährt die Fahrt so; `erster` ist der früheste. */
   anzahl: number;
   erster: string;
-  /** Gilt an allen Tagen der Fahrt. */
+  /** Gilt an allen Tagen der Fahrt – oder, nach einem bestimmten Tag gefragt, an diesem. */
   immer: boolean;
 }
 
@@ -1074,6 +1090,11 @@ export interface AdminFeed {
   /** ISO-Kürzel in Kleinbuchstaben (`de`); leer = unbekannt. */
   land: string;
   /**
+   * Stichtag (ISO-Datum), etwa der Fahrplanwechsel: Fahrten, die ab diesem Tag nicht mehr verkehren, bilden keine
+   * Linien und Tabellen. Fehlt: kein Stichtag.
+   */
+  tabellenAb?: string;
+  /**
    * Feeds mit Adresse: wann die Datei auf dem Server geholt wurde (ISO), null solange sie fehlt. Fehlt bei
    * hochgeladenen Feeds.
    */
@@ -1125,4 +1146,95 @@ export interface KatalogFeed {
   /** ISO-Zeitstempel der Datei, leer wenn nicht lesbar. */
   geaendert: string;
   bytes: number;
+}
+
+/**
+ * Ab welcher Zoomstufe der Karte die Linien eines Verkehrsmittels erscheinen. Die Stationen folgen eine Stufe
+ * später (`KARTEN_STATIONEN_SPAETER`), damit erst das Netz und dann seine Punkte zu sehen sind.
+ */
+export const KARTEN_ZOOM: Record<VerkehrsmittelId, number> = {
+  fernverkehr: 5,
+  regionalverkehr: 7,
+  sbahn: 9,
+  faehre: 9,
+  ubahn: 11,
+  tram: 11,
+  seilbahn: 12,
+  sonstige: 12,
+  bus: 13,
+  rufbus: 13,
+};
+export const KARTEN_STATIONEN_SPAETER = 1;
+
+/**
+ * Schalter für die eingefrorene Liniensicht der Karte: je Linie ein Strich in ihrer Farbe, dazu die Zeitscheiben.
+ * Aus: Die Karte zeichnet Bänder je Verkehrsmittel mit den Signets der Linien, und der Server rechnet keine
+ * Zeitscheiben (das Netz ist dann deutlich schneller gebaut).
+ */
+export const KARTEN_LINIENSICHT: boolean = false;
+
+/**
+ * Zeitscheiben der Karte: Tagesart und Stunden des Kalendertags. `bis` über 24 reicht in den Folgetag (20–26: abends
+ * bis 2 Uhr, die letzten Fahrten des Tages); die Nacht (2–4) zählt zu dem Tag, an dessen frühem Morgen sie liegt.
+ * Die Grenzen folgen dem Angebot im deutschen Bestand: Morgenspitze 6–9, Tal 9–12, Schul- und Nachmittagsspitze
+ * 12–17, danach fällt die Zahl der Linien; am Wochenende ist das Tagesnetz samstags ab 8, sonntags ab 9 Uhr da.
+ */
+export interface KartenScheibe {
+  gruppe: string;
+  name: string;
+  tage: 'mo-fr' | 'sa' | 'so' | 'sa-so';
+  /** Stunden, `bis` ausgeschlossen. */
+  von: number;
+  bis: number;
+}
+export const KARTEN_SCHEIBEN: KartenScheibe[] = [
+  { gruppe: 'Mo–Fr', name: '4–6', tage: 'mo-fr', von: 4, bis: 6 },
+  { gruppe: 'Mo–Fr', name: '6–9', tage: 'mo-fr', von: 6, bis: 9 },
+  { gruppe: 'Mo–Fr', name: '9–12', tage: 'mo-fr', von: 9, bis: 12 },
+  { gruppe: 'Mo–Fr', name: '12–17', tage: 'mo-fr', von: 12, bis: 17 },
+  { gruppe: 'Mo–Fr', name: '17–20', tage: 'mo-fr', von: 17, bis: 20 },
+  { gruppe: 'Mo–Fr', name: '20–2', tage: 'mo-fr', von: 20, bis: 26 },
+  { gruppe: 'Sa', name: '4–8', tage: 'sa', von: 4, bis: 8 },
+  { gruppe: 'Sa', name: '8–20', tage: 'sa', von: 8, bis: 20 },
+  { gruppe: 'Sa', name: '20–2', tage: 'sa', von: 20, bis: 26 },
+  { gruppe: 'So', name: '4–9', tage: 'so', von: 4, bis: 9 },
+  { gruppe: 'So', name: '9–20', tage: 'so', von: 9, bis: 20 },
+  { gruppe: 'So', name: '20–2', tage: 'so', von: 20, bis: 26 },
+  { gruppe: 'Nacht 2–4', name: 'auf Mo–Fr', tage: 'mo-fr', von: 2, bis: 4 },
+  { gruppe: 'Nacht 2–4', name: 'auf Sa/So', tage: 'sa-so', von: 2, bis: 4 },
+];
+
+export interface KartenLinie {
+  id: number;
+  name: string;
+  verkehrsmittel: VerkehrsmittelId;
+  unternehmen: string;
+  farbe: string | null;
+  textfarbe: string | null;
+  /** Form und Randfarbe des Signets, wenn die Linienfarben-Sammlung sie kennt. */
+  form?: SignetForm | null;
+  rand?: string | null;
+  /** Kennung einer Tabelle der Linie; null, wenn es keine sichtbare gibt. */
+  tabelle: string | null;
+}
+
+/** Was die Karte für einen Ausschnitt und eine Zoomstufe zeichnet. Orte als [Länge, Breite]. */
+export interface KartenAusschnitt {
+  linien: KartenLinie[];
+  /**
+   * Gerade Strecken zwischen zwei Stationen, `von` ist die westlichere. `linien` nennt die Kennungen der Linien
+   * in der Reihenfolge, in der sie nebeneinander liegen.
+   */
+  strecken: {
+    von: [number, number]; nach: [number, number]; linien: number[];
+    /** Die Namen der beiden Stationen, von und nach. */
+    namen?: [string, string];
+    /**
+     * Je Linie aus `linien`, wann sie hier fährt: Bit 0 steht für alle Fahrten, Bit i + 1 für `KARTEN_SCHEIBEN[i]`.
+     */
+    zeiten: number[];
+    /** Je Linie, in denselben Bits: Sie fährt hier nur vereinzelt, weit seltener als auf ihrem stärksten Abschnitt. */
+    selten: number[];
+  }[];
+  stationen: { id: string; name: string; ort: [number, number] }[];
 }

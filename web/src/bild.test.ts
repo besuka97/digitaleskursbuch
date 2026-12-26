@@ -111,3 +111,17 @@ test('Fahrtlinien: Steht nur die Abfahrt in der Tabelle, hat der Halt mit Aufent
     { halt: 3, zeit: 9000 },
   ]);
 });
+
+test('Fahrtlinien: Eine Durchbindung über zwei Linien hat je Linie einen Abschnitt; am Wechsel schließen sie aneinander an', () => {
+  // A–B fährt die Fahrt als L (Ankunft B 10:00), ab B (10:05) als M weiter nach D.
+  const z = [zeile('A'), zeile('B', 'an'), zeile('B', 'ab'), zeile('C'), zeile('D')];
+  const t = tabelle(z, [spalte([3000, 3600, 3900, 4500, 5100], { zellenLinie: [0, 0, 1, 1, 1] }), spalte([6000, 6600, 6900, 7500, 8100])]);
+  (t.linien as unknown[]).push({ name: 'M', verkehrsmittel: 'bus', unternehmen: '', farbe: '00FF00', textfarbe: null });
+  const [durch, einfach] = fahrtlinien(t, zeilenZuHalt(halteAus(z), z.length), 'hin', null);
+  expect(durch!.teile!.map((x) => [x.linie.name, x.punkte.map((p) => p.zeit)])).toEqual([
+    ['L', [3000, 3600]],
+    ['M', [3600, 3900, 4500, 5100]],
+  ]);
+  // Ohne Linienwechsel bleibt es bei einem Linienzug.
+  expect(einfach!.teile).toBeUndefined();
+});

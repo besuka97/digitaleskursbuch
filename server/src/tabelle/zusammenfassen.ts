@@ -13,6 +13,11 @@ export interface ZeitZelle {
   halt?: string;
   /** Verbot am Halt (1 = kein Einstieg, 2 = kein Ausstieg), für die Anschlüsse. */
   verbot?: number;
+  /**
+   * Schlüssel der Linie (wie `RohSpalte.linieSchluessel`), unter der die Fahrt hier fährt. Nur an Spalten, die eine
+   * Durchbindung über mehrere Linien zeigen: Jeder Abschnitt gehört dann zu seiner Linie.
+   */
+  linie?: string;
 }
 
 /** Eine Fahrt (oder mehrere gleiche) als Spalte, noch ohne Darstellung. */
@@ -46,7 +51,10 @@ export interface RohFahrt {
   id: string;
   /** Gleich bei Fahrten, die auf ganzer Länge gleich sind (Halte, Zeiten, Unternehmen): Von ihnen bleibt eine. */
   gleich: string;
-  /** Weitere Fahrten desselben Umlaufs davor und danach (Durchbindung): Sie sind kein Anschluss dieser Fahrt. */
+  /**
+   * Weitere Fahrten desselben Umlaufs davor und danach (Durchbindung), je mit ihrem Kennzeichen (`gleich`):
+   * Sie sind kein Anschluss dieser Fahrt.
+   */
   kette?: string[];
   /** Ein Byte (0/1) je Tag ab Feed-Beginn. */
   tage: Uint8Array;
@@ -146,7 +154,7 @@ export function fasseZusammen(spalten: RohSpalte[], zeilen: SortierZeile[]): Roh
     // Auch die Randzeiten zählen: Die Tabelle zeigt sie auf Wunsch, dann müssen sie für alle Tage der Spalte gelten.
     const rand = randzeiten(s, zeilen);
     s.zeiten.forEach((z, i) => {
-      schluessel += z ? `|${zellen[i] ?? ''},${z.hinweis ?? ''},${z.steig ?? ''},${rand?.[i] ?? ''}` : `|${zellen[i] ?? ''}`;
+      schluessel += z ? `|${zellen[i] ?? ''},${z.hinweis ?? ''},${z.steig ?? ''},${rand?.[i] ?? ''}${z.linie ? `,${z.linie}` : ''}` : `|${zellen[i] ?? ''}`;
     });
     const vorhanden = jeSchluessel.get(schluessel);
     if (!vorhanden) {
@@ -163,7 +171,11 @@ export function fasseZusammen(spalten: RohSpalte[], zeilen: SortierZeile[]): Roh
       for (const f of s.fahrten ?? []) {
         const gleiche = (vorhanden.fahrten ??= []).find((x) => x.gleich === f.gleich);
         if (!gleiche) vorhanden.fahrten.push({ ...f, tage: Uint8Array.from(f.tage) });
-        else for (let i = 0; i < f.tage.length; i++) if (f.tage[i]) gleiche.tage[i] = 1;
+        else {
+          for (let i = 0; i < f.tage.length; i++) if (f.tage[i]) gleiche.tage[i] = 1;
+          // Dieselbe Fahrt kann an anderen Tagen mit anderen weiterfahren: Die Ketten kommen zusammen.
+          if (f.kette) gleiche.kette = [...new Set([...(gleiche.kette ?? []), ...f.kette])];
+        }
       }
     }
   }

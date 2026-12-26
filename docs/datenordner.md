@@ -35,6 +35,24 @@ Das Feld steht nur in der Datei: Die Verwaltung zeigt es nicht, lässt es beim
 Speichern der Liste aber stehen. Es wirkt beim nächsten Import. Was zwei
 Feeds gemeinsam haben, zeigt `npm run feedvergleich -- <Feed A> <Feed B>`.
 
+Enthält ein Feed noch den alten Fahrplan, entstünden auch für Linien und
+Laufwege Tabellen, die es nach dem Fahrplanwechsel nicht mehr gibt. Ein
+Stichtag je Feed lässt sie weg:
+
+```json
+{ "kennung": "de-delfi", "quelle": "/pfad/delfi.zip", "land": "de",
+  "tabellenAb": "2026-12-13" }
+```
+
+Fahrten, die ab diesem Tag nicht mehr verkehren, bilden keine Linien und
+Laufwege und damit keine Vorlagen. Die Fahrten selbst bleiben in den Daten:
+Eine Tabelle zeigt sie weiter, wenn man einen Tag vor dem Stichtag wählt und
+ihre Linie fortbesteht. Die Verwaltung setzt das Feld auf der Seite „Import“ in der Zeile des Feeds
+(„Tabellen ab“). Es wirkt beim nächsten
+Import und ebenso bei „Linien und Laufwege neu berechnen“ in der Verwaltung,
+also ohne die Feeds neu einzulesen. Schon erzeugte Vorlagen entfallener
+Linien bleiben als Dateien liegen.
+
 ## gattungen.json
 
 `gattungen.json` legt fest, welche Fahrt welche Zuggattung trägt (ICE, IC, RE,
@@ -304,3 +322,9 @@ E-Mail: kontakt@beispiel.example
 
 Der Server liest die Datei bei jedem Abruf; ein Neustart ist nicht nötig. Fehlt
 sie, sagt die Seite, dass kein Impressum hinterlegt ist.
+
+## karte-netz.cache
+
+Das gebaute Liniennetz der Seite `/karte`, vom Server selbst geschrieben. Die
+Datei darf jederzeit gelöscht werden; der Server baut das Netz dann neu
+([Karte](funktionsweise.md#karte)).

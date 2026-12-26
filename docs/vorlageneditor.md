@@ -223,7 +223,10 @@ der Abbringer unter ihr.
   mit „nur diese“ oder „alle außer diesen“, Ausschlüssen und Verkehrsmitteln.
 - **Halte der Leiste:** die Stationen, die die Leiste zeigt, in Fahrtrichtung
   des Anschlusses; höchstens 12. Ohne Halt zeigt die Tabelle die Leiste
-  nicht.
+  nicht. „＋“ an einem Halt nimmt eine weitere Station dazu: Die Zeile zeigt
+  dann, wer an einer von ihnen hält – etwa wenn Stadtbahn und Bus desselben
+  Platzes im Fahrplan getrennte Haltestellen haben. Sie heißt nach der
+  ersten Station.
 
 Die Pfeile neben dem Titel ordnen Leisten, die an derselben Stelle stehen.
 Eine Tabelle kann höchstens 8 Leisten haben. Welche Fahrt als Anschluss

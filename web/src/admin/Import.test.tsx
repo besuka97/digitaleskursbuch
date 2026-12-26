@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { FEEDLISTE_DATEI } from '../../../server/src/import/feedliste';
 import { leseKatalog } from '../../../server/src/import/katalog';
 import { ADMIN_TEST_PASSWORT } from '../../../server/src/testdaten/adminApp';
@@ -64,4 +64,22 @@ test('ein gestarteter Import zeigt seinen Fortschritt, danach sind die Feeds in 
   // Der Fortschritt des Imports bleibt nachlesbar, ein weiterer Import ist möglich.
   expect(screen.getByRole('log').textContent).toMatch(/stop_times\.txt/);
   await waitFor(() => expect((screen.getByRole('button', { name: /^import starten/i }) as HTMLButtonElement).disabled).toBe(false), lang);
+});
+
+test('der Stichtag eines Feeds wird in der Feed-Liste gespeichert und lässt sich wieder wegnehmen', async () => {
+  betrieb = leererBetrieb();
+  const datei = join(betrieb.daten, FEEDLISTE_DATEI);
+  writeFileSync(datei, JSON.stringify([{ kennung: 'de-mini', quelle: minifeedOrdner }]));
+  const nutzer = oeffne(betrieb.app, '/admin/import');
+  await meldeAn(nutzer, ADMIN_TEST_PASSWORT);
+  const gespeichert = () => (JSON.parse(readFileSync(datei, 'utf8')) as { tabellenAb?: string }[])[0]!.tabellenAb;
+
+  const feld = (await screen.findByLabelText('de-mini: Tabellen ab Stichtag', {}, lang)) as HTMLInputElement;
+  fireEvent.change(feld, { target: { value: '2026-12-13' } });
+  await waitFor(() => expect(gespeichert()).toBe('2026-12-13'), lang);
+  // Die Quelle auf dem Server bleibt dabei stehen.
+  expect((JSON.parse(readFileSync(datei, 'utf8')) as { quelle: string }[])[0]!.quelle).toBe(minifeedOrdner);
+
+  fireEvent.change(screen.getByLabelText('de-mini: Tabellen ab Stichtag'), { target: { value: '' } });
+  await waitFor(() => expect(gespeichert()).toBeUndefined(), lang);
 });

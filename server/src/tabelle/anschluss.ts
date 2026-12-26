@@ -26,8 +26,9 @@ export interface AnschlussFrage {
   /** Mindestübergang in Sekunden. */
   uebergang: number;
   /**
-   * Fahrten der Spalte selbst, samt denen desselben Umlaufs davor und danach (Durchbindung): Fährt eine davon die
-   * Leiste ab, ist die Spalte selbst ihr Anschluss – ohne Umstieg, also ohne Mindestübergang.
+   * Fahrten der Spalte selbst, samt denen desselben Umlaufs davor und danach (Durchbindung), je mit ihrem
+   * Kennzeichen (`RohFahrt.gleich`): Fährt eine davon die Leiste ab, ist die Spalte selbst ihr Anschluss – ohne
+   * Umstieg, also ohne Mindestübergang.
    */
   ohne: Set<string>;
 }
@@ -49,7 +50,7 @@ export function waehleAnschluss(kandidaten: AnschlussKandidat[], f: AnschlussFra
       const warten = f.richtung === 'nach' ? abstand : -abstand;
       if (warten < 0 || warten > FENSTER) continue;
       if (!f.tage.every((t) => k.tage[t + versatz] === 1)) continue;
-      const selbst = k.fahrten.some((x) => f.ohne.has(x.id) && f.tage.some((t) => x.tage[t + versatz] === 1));
+      const selbst = k.fahrten.some((x) => f.ohne.has(x.gleich) && f.tage.some((t) => x.tage[t + versatz] === 1));
       if (selbst ? bester?.selbst && warten >= besterAbstand : bester?.selbst || warten < f.uebergang || warten >= besterAbstand) continue;
       bester = { kandidat: k, versatz, selbst };
       besterAbstand = warten;

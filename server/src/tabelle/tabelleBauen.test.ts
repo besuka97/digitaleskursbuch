@@ -277,8 +277,12 @@ test('Zugnummer und Durchbindung über block_id: Weiterfahrt als andere Linie ja
           // Zwei Züge ohne Umlauf mit derselben Zugnummer: RE 5 endet am Kronenplatz, RB 7 fährt dort zehn Minuten später weiter.
           'rz1,wt,zugA,Kronenplatz,0,900,',
           'rz2,wt,zugB,Ypsilonplatz,0,900,',
+          // Dasselbe mit Nummer 901, die Weiterfahrt aber nur mittwochs.
+          'rz1,wt,zugD,Kronenplatz,0,901,',
+          'rz2,mi,zugE,Ypsilonplatz,0,901,',
         ].join('\n') + '\n',
       );
+      appendFileSync(join(o, 'calendar.txt'), 'mi,0,0,1,0,0,0,0,20261221,20270103\n');
       writeFileSync(join(o, 'routes.txt'), readFileSync(join(o, 'routes.txt'), 'utf8').trimEnd() + '\nr9,A,9,,0,,\nrz1,A,RE 5,,2,,\nrz2,A,RB 7,,2,,\n');
       // „weiter“ übernimmt das Fahrzeug von t0800 an der Endstation (an 8:20) und fährt um 8:25 als Linie 9 weiter
       writeFileSync(
@@ -286,7 +290,9 @@ test('Zugnummer und Durchbindung über block_id: Weiterfahrt als andere Linie ja
         readFileSync(join(o, 'stop_times.txt'), 'utf8').trimEnd() + '\nweiter,08:25:00,08:25:00,de:1:5:0:2,1\nweiter,08:40:00,08:40:00,X,2\n' +
           'gleicheNummer,08:30:00,08:30:00,de:1:5:0:2,1\ngleicheNummer,08:45:00,08:45:00,X,2\n' +
           'zugA,09:00:00,09:00:00,A:1,1\nzugA,09:10:00,09:10:00,B,2\nzugA,09:20:00,09:20:00,C,3\n' +
-          'zugB,09:30:00,09:30:00,C,1\nzugB,09:40:00,09:40:00,X,2\nzugB,09:50:00,09:50:00,Y,3\n',
+          'zugB,09:30:00,09:30:00,C,1\nzugB,09:40:00,09:40:00,X,2\nzugB,09:50:00,09:50:00,Y,3\n' +
+          'zugD,11:00:00,11:00:00,A:1,1\nzugD,11:20:00,11:20:00,C,2\n' +
+          'zugE,11:30:00,11:30:00,C,1\nzugE,11:50:00,11:50:00,Y,2\n',
       );
     },
   });
@@ -326,6 +332,11 @@ test('Zugnummer und Durchbindung über block_id: Weiterfahrt als andere Linie ja
   expect(kette[0]).toMatchObject({ davor: [], immer: true, danach: [{ id: 'zugB', linie: 'RB 7', zugnummer: '900' }] });
   expect(kette[0]!.danach[0]!.halte.map((h) => h.ab)).toEqual([9.5 * 3600, 9 * 3600 + 40 * 60, 9 * 3600 + 50 * 60]);
   expect(d.fahrt('zugB')!.ketten[0]).toMatchObject({ davor: [{ id: 'zugA', linie: 'RE 5' }], danach: [] });
+  // Fährt die Weiterfahrt nur an manchen Tagen, steht das dabei. Für einen bestimmten Tag gefragt, nennt die
+  // Einzelansicht nur, was an diesem Tag gilt: mittwochs die Weiterfahrt, montags keine.
+  expect(d.fahrt('zugD')!.ketten).toMatchObject([{ immer: false, danach: [{ id: 'zugE' }] }]);
+  expect(d.fahrt('zugD', '2026-12-23')!.ketten).toMatchObject([{ immer: true, danach: [{ id: 'zugE' }] }]);
+  expect(d.fahrt('zugD', '2026-12-21')!.ketten).toEqual([]);
   // Eine Straßenbahn mit zufällig gleicher Nummer ist auch dort keine Durchbindung.
   expect(d.fahrt('t0810')!.ketten).toEqual([]);
   // Die Gültigkeit gilt genau dieser Fahrt: Muster zwischen ihrem ersten und letzten Verkehrstag, nicht das der Tabelle.

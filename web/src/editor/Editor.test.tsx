@@ -434,3 +434,25 @@ test('einen Anschluss anlegen, Halt wählen und speichern; Rückgängig nimmt ih
   await speichere(nutzer);
   expect((await gespeichert()).kursbuch?.anschluesse ?? []).toEqual([]);
 });
+
+test('ein Halt einer Anschlussleiste nimmt eine weitere Station auf und gibt sie wieder ab', async () => {
+  type MitAnschluss = { kursbuch?: { anschluesse?: { halte: { stopRef: string; stops?: string[] }[] }[] } };
+  const gespeichert = async () => ((await ladeVorlage(id)) as MitAnschluss).kursbuch!.anschluesse![0]!.halte;
+  const friedhof = (await sucheHalte('Friedhof'))[0]!;
+  const garten = (await sucheHalte('Gartenstadt'))[0]!;
+
+  const nutzer = await oeffneEditor();
+  await nutzer.click(screen.getByRole('button', { name: /anschluss hinzufügen/i }));
+  await nutzer.type(await screen.findByRole('combobox', { name: /halt für anschluss/i }), 'Fried');
+  await nutzer.click(await screen.findByRole('option', { name: /Friedhof/ }, lang));
+  await nutzer.click(await screen.findByRole('button', { name: /weitere station zu .*friedhof/i }));
+  await nutzer.type(await screen.findByRole('combobox', { name: /weitere station für/i }), 'Garten');
+  await nutzer.click(await screen.findByRole('option', { name: /Gartenstadt/ }, lang));
+  await speichere(nutzer);
+  expect(await gespeichert()).toEqual([{ stopRef: friedhof.ref, stops: [friedhof.ref, garten.ref] }]);
+
+  // Die erste Station geht: Die verbliebene trägt den Halt allein.
+  await nutzer.click(screen.getByRole('button', { name: /friedhof aus dem halt nehmen/i }));
+  await speichere(nutzer);
+  expect(await gespeichert()).toEqual([{ stopRef: garten.ref }]);
+});

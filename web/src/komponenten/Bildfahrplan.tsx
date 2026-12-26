@@ -19,6 +19,8 @@ interface Props {
   gegenOffen?: boolean;
   /** Fortlaufend: dieselben Angaben wie bei der Tabelle; die Spalten tragen ihr Datum. */
   laufend?: LaufendProps;
+  /** Einzelner gezeigter Tag (JJJJ-MM-TT), für die Einzelansicht einer Fahrt. */
+  datum?: string | null;
   /** Einzelne Auswahl: beim Öffnen zu dieser Uhrzeit schieben (Sekunden) oder null. */
   startZeit: number | null;
   zeitachse: Zeitachse;
@@ -50,10 +52,16 @@ interface Kante {
   zeit: number;
 }
 
-function farbe(l: Fahrtlinie): string {
-  const s = linienStil(l.linie.farbe, l.linie.textfarbe, l.linie.verkehrsmittel) as Record<string, string>;
+function farbeDer(linie: Fahrtlinie['linie']): string {
+  const s = linienStil(linie.farbe, linie.textfarbe, linie.verkehrsmittel) as Record<string, string>;
   return s['--kennzeichen'] ?? 'currentColor';
 }
+
+const farbe = (l: Fahrtlinie): string => farbeDer(l.linie);
+
+/** Die Abschnitte einer Fahrt mit ihrer Farbe: bei einer Durchbindung je Linie einer, sonst die ganze Fahrt. */
+const abschnitteVon = (l: Fahrtlinie): { farbe: string; punkte: Fahrtlinie['punkte'] }[] =>
+  l.teile ? l.teile.map((t) => ({ farbe: farbeDer(t.linie), punkte: t.punkte })) : [{ farbe: farbe(l), punkte: l.punkte }];
 
 function beschreibung(l: Fahrtlinie, namen: string[]): string {
   const a = l.punkte[0]!;
@@ -66,7 +74,7 @@ function beschreibung(l: Fahrtlinie, namen: string[]): string {
  * Bildfahrplan: Jede Fahrt der gezeigten Tabelle und ihrer Gegenrichtung ist eine Linie über Zeit und Strecke. Die
  * Halte stehen in der Reihenfolge der gezeigten Tabelle, ihr Abstand folgt der Luftlinie zwischen den Stationen (ohne bekannte Lage der Fahrzeit).
  */
-export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZeit, zeitachse, massstab, streckenMassstab = 1, ohne, onZoom }: Props) {
+export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, datum, startZeit, zeitachse, massstab, streckenMassstab = 1, ohne, onZoom }: Props) {
   const senkrecht = zeitachse === 'senkrecht';
   const leiste = LEISTE[zeitachse];
   const px = (PIXEL_JE_STUNDE * massstab) / STUNDE;
@@ -144,7 +152,8 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
 
   /** Punkt im Bild: `s` längs der Halteachse, `t` längs der Zeit. */
   const xy = (s: number, t: number) => (senkrecht ? `${s.toFixed(1)} ${t.toFixed(1)}` : `${t.toFixed(1)} ${s.toFixed(1)}`);
-  const pfad = (l: Fahrtlinie) => l.punkte.map((p, i) => `${i === 0 ? 'M' : 'L'}${xy(SAUM + lagen[p.halt]!, (p.zeit - t0) * px)}`).join('');
+  const pfadDurch = (punkte: Fahrtlinie['punkte']) => punkte.map((p, i) => `${i === 0 ? 'M' : 'L'}${xy(SAUM + lagen[p.halt]!, (p.zeit - t0) * px)}`).join('');
+  const pfad = (l: Fahrtlinie) => pfadDurch(l.punkte);
 
   const raster = useMemo(() => {
     const quer = (t: number) => `M${xy(0, (t - t0) * px)}L${xy(breit, (t - t0) * px)}`;
@@ -164,17 +173,21 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
   // Ein Punkt an jeder Ankunft und Abfahrt: So sieht man, wo eine Fahrt hält und wo sie durchfährt. Die Punkte sind
   // Marken an den Ecken des Linienzugs, je Farbe eine – einzelne Kreise wären bei dichten Linien Zehntausende.
   const markenId = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const farben = useMemo(() => [...new Set(linien.map(farbe))], [linien]);
-  const marke = (l: Fahrtlinie) => `url(#${markenId}-${farben.indexOf(farbe(l))})`;
+  const farben = useMemo(() => [...new Set(linien.flatMap((l) => abschnitteVon(l).map((a) => a.farbe)))], [linien]);
+  const marke = (f: string) => `url(#${markenId}-${farben.indexOf(f)})`;
+  /** Der sichtbare Linienzug: bei einer Durchbindung je Linie ein Strich in ihrer Farbe. */
+  const striche = (l: Fahrtlinie, breite: number, mehr: Record<string, unknown> = {}) =>
+    abschnitteVon(l).map((a, i) => (
+      <path key={i} d={pfadDurch(a.punkte)} fill="none" stroke={a.farbe} strokeWidth={breite} strokeLinejoin="round" markerStart={marke(a.farbe)} markerMid={marke(a.farbe)} markerEnd={marke(a.farbe)} {...mehr} />
+    ));
   const fahrten = useMemo(
     () =>
       linien.map((l, nr) => {
         if (ohne?.[l.richtung]) return null;
         const d = pfad(l);
-        const punkt = marke(l);
         return (
           <g key={nr} data-fahrt={nr} data-richtung={l.richtung} className={stil.fahrt}>
-            <path d={d} fill="none" stroke={farbe(l)} strokeWidth={1.6} strokeDasharray={l.gestrichelt ? '6 4' : undefined} strokeLinejoin="round" markerStart={punkt} markerMid={punkt} markerEnd={punkt} />
+            {striche(l, 1.6, { strokeDasharray: l.gestrichelt ? '6 4' : undefined })}
             {/* Breite, unsichtbare Trefferfläche: Die Linie selbst ist zum Zeigen und Antippen zu schmal. */}
             <path d={d} fill="none" stroke="transparent" strokeWidth={12} pointerEvents="stroke" />
           </g>
@@ -419,7 +432,7 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
           )}
         </div>
       )}
-      {fahrt && <Fahrtfenster spalte={fahrt.spalte} inTabelle={zeilenNamen} onZu={() => setFahrt(null)} />}
+      {fahrt && <Fahrtfenster spalte={fahrt.spalte} inTabelle={zeilenNamen} datum={(fahrt.spalte as LaufendeSpalte).datum ?? (laufend ? null : datum)} onZu={() => setFahrt(null)} />}
       <div
         ref={rahmen}
         className={stil.rahmen}
@@ -456,7 +469,7 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
               <path d={raster.stunde} className={stil.stunde} />
               <path d={raster.tag} className={stil.tag} />
               {fahrten}
-              {hervorLinie && <path d={pfad(hervorLinie)} fill="none" stroke={farbe(hervorLinie)} strokeWidth={4} strokeLinejoin="round" pointerEvents="none" markerStart={marke(hervorLinie)} markerMid={marke(hervorLinie)} markerEnd={marke(hervorLinie)} data-gewaehlt={gewaehlt !== null ? '' : undefined} />}
+              {hervorLinie && striche(hervorLinie, 4, { pointerEvents: 'none', 'data-gewaehlt': gewaehlt !== null ? '' : undefined })}
             </svg>
             {laufend && randKasten(laufend.links, 'links')}
             {laufend && randKasten(laufend.rechts, 'rechts')}

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { ANSCHLUESSE_HOECHSTENS, ANSCHLUSS_HALTE_HOECHSTENS, ANSCHLUSS_UEBERGANG_HOECHSTENS, SIGNETE_HOECHSTENS, VERKEHRSMITTEL, type Anschlussleiste, type ExportRouteSection, type FahrplantabelleTimetablePersisted, type KursbuchZusatz, type SignetWahl, type VerkehrsmittelId, type VorlagenArt, type VorlagenDatei } from '@kursbuch/shared';
+import { ANSCHLUESSE_HOECHSTENS, ANSCHLUSS_HALTE_HOECHSTENS, ANSCHLUSS_UEBERGANG_HOECHSTENS, SIGNETE_HOECHSTENS, VERKEHRSMITTEL, type AnschlussHalt, type Anschlussleiste, type ExportRouteSection, type FahrplantabelleTimetablePersisted, type KursbuchZusatz, type SignetWahl, type VerkehrsmittelId, type VorlagenArt, type VorlagenDatei } from '@kursbuch/shared';
 
 const ARTEN: VorlagenArt[] = ['linie', 'familie', 'strecke'];
 
@@ -78,11 +78,19 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
         if (!Array.isArray(l) || l.length > hoechstens || l.some((r) => typeof r !== 'string')) throw new Error(`${wo}: "${feld}" ist keine Liste von Texten`);
         return l as string[];
       };
-      const halt = (h: unknown, feld: string): { stopRef: string; label?: string } => {
+      const halt = (h: unknown, feld: string): AnschlussHalt => {
         if (!istObjekt(h) || typeof h.stopRef !== 'string' || h.stopRef === '' || (h.label !== undefined && h.label !== null && (typeof h.label !== 'string' || h.label.length > 80))) {
           throw new Error(`${wo}: "${feld}" braucht einen Halt (stopRef) und höchstens einen Namen mit 80 Zeichen`);
         }
-        return typeof h.label === 'string' && h.label !== '' ? { stopRef: h.stopRef, label: h.label } : { stopRef: h.stopRef };
+        const s = h.stops;
+        if (s !== undefined && s !== null && (!Array.isArray(s) || s.length > VORLAGE_HOECHSTENS.halteJeZeile || s.some((x) => typeof x !== 'string' || x === ''))) {
+          throw new Error(`${wo}: "${feld}" nennt in "stops" keine Liste von höchstens ${VORLAGE_HOECHSTENS.halteJeZeile} Haltkennungen`);
+        }
+        return {
+          stopRef: h.stopRef,
+          ...(typeof h.label === 'string' && h.label !== '' ? { label: h.label } : {}),
+          ...(Array.isArray(s) && s.length > 0 ? { stops: s as string[] } : {}),
+        };
       };
       if (a.richtung !== 'von' && a.richtung !== 'nach') throw new Error(`${wo}: "richtung" ist weder "von" noch "nach"`);
       if (a.lineFilterMode !== undefined && a.lineFilterMode !== 'positive' && a.lineFilterMode !== 'negative') throw new Error(`${wo}: "lineFilterMode" ist unbekannt`);

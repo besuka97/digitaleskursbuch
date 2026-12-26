@@ -89,6 +89,11 @@ export interface Fahrtlinie {
   punkte: Punkt[];
   /** Fährt nicht an allen gewählten Tagen (Spalte mit Fußnote). */
   gestrichelt: boolean;
+  /**
+   * Durchbindung über mehrere Linien: je Linie ein Abschnitt der `punkte`, in Fahrtrichtung. Jeder Abschnitt beginnt
+   * mit dem letzten Punkt des vorigen, damit der Linienzug nicht abreißt. Fehlt bei Fahrten einer einzigen Linie.
+   */
+  teile?: { linie: TabellenLinie; punkte: Punkt[] }[];
 }
 
 const TAG = 86_400;
@@ -117,26 +122,47 @@ export function fahrtlinien(tabelle: Tabelle, zuHalt: number[] | ((spalte: Tabel
     const versatz = bezug !== null && s.datum ? tageZwischen(bezug, s.datum) * TAG : 0;
     const zu = typeof zuHalt === 'function' ? zuHalt(spalte) : zuHalt;
     const punkte: Punkt[] = [];
+    /** Je Punkt die Linie (Index in `tabelle.linien`), unter der die Fahrt dort fährt. */
+    const linieJePunkt: number[] = [];
     // Zeiten je Halt: Zellen desselben Halts (Ankunfts- und Abfahrtszeile) samt der Zeit, die die Tabelle nicht zeigt.
     // So hat ein Halt mit Aufenthalt zwei Punkte, auch wenn nur seine Abfahrt in der Tabelle steht.
     let halt = -1;
     let zeiten: number[] = [];
+    /** Linie je Zeit des Halts: Bei gleicher Zeit gilt die der früheren Zeile. */
+    let linieDerZeit = new Map<number, number>();
     const schliesse = () => {
-      for (const zeit of [...new Set(zeiten)].sort((a, b) => a - b)) punkte.push({ halt, zeit: versatz + zeit });
+      for (const zeit of [...new Set(zeiten)].sort((a, b) => a - b)) {
+        punkte.push({ halt, zeit: versatz + zeit });
+        linieJePunkt.push(linieDerZeit.get(zeit) ?? spalte.linieNr);
+      }
       zeiten = [];
+      linieDerZeit = new Map();
     };
     spalte.zellen.forEach((z, zi) => {
       const h = zu[zi] ?? -1;
       if (typeof z !== 'number' || h < 0) return;
       if (h !== halt) schliesse();
       halt = h;
+      const linieNr = spalte.zellenLinie?.[zi] ?? spalte.linieNr;
       zeiten.push(z);
+      if (!linieDerZeit.has(z)) linieDerZeit.set(z, linieNr);
       const gegen = spalte.zellenGegenzeit?.[zi];
-      if (typeof gegen === 'number') zeiten.push(gegen);
+      if (typeof gegen === 'number') {
+        zeiten.push(gegen);
+        if (!linieDerZeit.has(gegen)) linieDerZeit.set(gegen, linieNr);
+      }
     });
     schliesse();
     if (new Set(punkte.map((p) => p.halt)).size < 2) continue;
-    linien.push({ spalte, richtung, linie: tabelle.linien[spalte.linieNr]!, punkte, gestrichelt: spalte.fussnote !== null });
+    let teile: Fahrtlinie['teile'];
+    if (spalte.zellenLinie && new Set(linieJePunkt).size > 1) {
+      teile = [];
+      punkte.forEach((p, i) => {
+        if (i === 0 || linieJePunkt[i] !== linieJePunkt[i - 1]) teile!.push({ linie: tabelle.linien[linieJePunkt[i]!] ?? tabelle.linien[spalte.linieNr]!, punkte: i === 0 ? [p] : [punkte[i - 1]!, p] });
+        else teile![teile!.length - 1]!.punkte.push(p);
+      });
+    }
+    linien.push({ spalte, richtung, linie: tabelle.linien[spalte.linieNr]!, punkte, gestrichelt: spalte.fussnote !== null, ...(teile ? { teile } : {}) });
   }
   return linien;
 }

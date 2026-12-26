@@ -50,6 +50,7 @@ export function Reiseplan() {
           spalte={{ linie: fahrt.linie, zugnummer: fahrt.zugnummer, fahrten: fahrt.fahrten.map((id) => ({ id, tage: '' })), durchVon: null, durchNach: null }}
           inTabelle={new Set([fahrt.von.name, fahrt.nach.name])}
           tafelDatum={fahrt.datum}
+          datum={fahrt.datum}
           onZu={() => setFahrt(null)}
         />
       )}

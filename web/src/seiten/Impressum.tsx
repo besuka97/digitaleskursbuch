@@ -51,6 +51,11 @@ export function Impressum() {
           Schriftgröße, eingeklappte Bereiche und ähnliche Einstellungen merkt sich ebenfalls nur der Browser. Cookies setzt die Seite für
           Besucher nicht; nur die Anmeldung an der Verwaltung verwendet eines.
         </p>
+        <h3>Karte</h3>
+        <p>
+          Die Seite „Karte“ lädt ihr Kartenbild von OpenFreeMap (tiles.openfreemap.org). Dabei erfährt dieser Dienst die IP-Adresse des
+          abrufenden Geräts und den betrachteten Ausschnitt. Wer die Karte nicht öffnet, löst keinen solchen Abruf aus.
+        </p>
         <h3>Verbindungsdaten</h3>
         <p>
           Wie bei jedem Abruf einer Internetseite erfährt der Server die IP-Adresse des abrufenden Geräts. Der Webserver schreibt jeden Abruf in

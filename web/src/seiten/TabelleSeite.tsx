@@ -829,6 +829,7 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
                 ? { sprung: String(fortlaufend.sprung), start: laufendBeginn!, links: fortlaufend.links, rechts: fortlaufend.rechts, onLage: fortlaufend.onLage, stelleLinks }
                 : undefined
             }
+            datum={/^\d{4}-\d{2}-\d{2}$/.test(gezeigt) ? gezeigt : null}
             startZeit={startZeit}
             zeitachse={zeitachse}
             massstab={BILD_STUFEN[zeitStufe]! * bildFein.zeit}

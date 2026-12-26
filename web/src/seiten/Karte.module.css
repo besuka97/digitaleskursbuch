@@ -1,0 +1,188 @@
+.seite {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.flaeche {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.karte {
+  position: absolute;
+  inset: 0;
+}
+
+.stufen,
+.auswahl,
+.meldung {
+  position: absolute;
+  left: var(--raum-3);
+  background: var(--papier);
+  color: var(--tinte);
+  border: 1px solid var(--linie-fein);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+
+/* Welche Verkehrsmittel bei dieser Zoomstufe gezeichnet sind. */
+.stufen {
+  bottom: var(--raum-6);
+  max-width: calc(100% - 2 * var(--raum-3));
+  margin: 0;
+  padding: var(--raum-2) var(--raum-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--raum-1) var(--raum-3);
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.stufen li {
+  display: flex;
+  align-items: center;
+  gap: var(--raum-1);
+}
+
+.stufen li[data-sichtbar='nein'] {
+  color: var(--tinte-leise);
+  opacity: 0.6;
+}
+
+.punkt {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+}
+
+.auswahl {
+  top: var(--raum-3);
+  width: min(22rem, calc(100% - 2 * var(--raum-3)));
+  max-height: calc(100% - 7rem);
+  overflow: auto;
+  padding: var(--raum-3);
+}
+
+.auswahl h2 {
+  margin: 0 var(--raum-6) var(--raum-2) 0;
+  font-size: 1.1rem;
+}
+
+.schliessen {
+  position: absolute;
+  top: var(--raum-2);
+  right: var(--raum-2);
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--linie-fein);
+  border-radius: 4px;
+  background: var(--papier);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.linien {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linien li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--raum-2);
+  padding: var(--raum-1) 0;
+}
+
+.unternehmen {
+  color: var(--tinte-leise);
+  font-size: 0.85rem;
+}
+
+.meldung {
+  top: var(--raum-3);
+  right: var(--raum-3);
+  left: auto;
+  padding: var(--raum-2) var(--raum-3);
+}
+
+/* Die Linie fährt auf diesem Abschnitt nur mit wenigen Fahrten; auf der Karte ist sie dort gestrichelt. */
+.vereinzelt {
+  margin-left: auto;
+  padding: 0 var(--raum-1);
+  border: 1px dashed var(--tinte-leise);
+  border-radius: 3px;
+  color: var(--tinte-leise);
+  font-size: 0.8rem;
+}
+
+/* Leiste der Zeitscheiben zwischen Kopf und Karte. */
+.zeiten {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-1) var(--raum-4);
+  padding: var(--raum-2) var(--raum-3);
+  border-bottom: 1px solid var(--linie-fein);
+  background: var(--papier);
+  font-size: 0.875rem;
+}
+
+.zeitgruppe {
+  display: flex;
+  align-items: center;
+  gap: var(--raum-1);
+}
+
+.zeitname {
+  color: var(--tinte-leise);
+  margin-right: var(--raum-1);
+}
+
+.zeiten button {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--linie-fein);
+  border-radius: 4px;
+  background: var(--papier);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.zeiten button[aria-pressed='true'] {
+  background: var(--tinte);
+  border-color: var(--tinte);
+  color: var(--papier);
+}
+
+/* Das Signet in der Auswahl ist ein Knopf: Er hebt den Weg der Linie auf der Karte hervor. */
+.hervorheben {
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.hervorheben:hover {
+  border-color: var(--linie-fein);
+}
+
+.hervorheben[aria-pressed='true'] {
+  border-color: var(--tinte);
+}
+
+.anzahl {
+  margin: 0 0 var(--raum-2);
+  font-size: 0.85rem;
+  color: var(--tinte-leise, inherit);
+}
+
+/* Fernverkehr ist auf der Karte weiß mit rotem Rand: So hebt er sich von der roten Straßenbahn ab. */
+.punkt[data-hohl='ja'] {
+  background: #ffffff !important;
+  box-shadow: inset 0 0 0 2px var(--vm-fernverkehr);
+}

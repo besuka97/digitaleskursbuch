@@ -20,12 +20,14 @@ const SAMSTAG = '2026-12-26';
  */
 function mitAnschluessen(ordner: string): void {
   appendFileSync(join(ordner, 'routes.txt'), 'rs9,A,S9,,2,,\nr77,A,77,,3,,\nrk,A,K,,0,,\nrice,A,ICE 9,,2,,\n');
-  // Mit Umlauf (block_id): Die Tram K endet 9:10 in C und fährt dort 9:15 als S9 weiter.
+  // Mit Umlauf (block_id): Die Tram K endet 9:10 in C und fährt dort 9:15 als S9 weiter. Samstags gibt es beide
+  // noch einmal als eigene Fahrten des Feeds (k0a, k0b), die vor ka und kb im Feed stehen: die S9 unverändert
+  // (eine Tagesvariante derselben Fahrt), die Tram eine Minute später in C.
   const fahrten = join(ordner, 'trips.txt');
   const bisher = readFileSync(fahrten, 'utf8').trimEnd().split('\n');
   writeFileSync(
     fahrten,
-    [`${bisher[0]},block_id`, ...bisher.slice(1).map((z) => `${z},`), 'rs9,wt,s1,Friedhof,0,', 'rs9,wt,s2,Friedhof,0,', 'rs9,wt,z1,Kronenplatz,1,', 'r77,wt,u1,Ypsilonplatz,0,', 'rk,wt,ka,Kronenplatz,0,b1', 'rs9,wt,kb,Gartenstadt,0,b1', 'rice,wt,i1,Dorf,0,', 'rice,wt,i2,Gartenstadt,0,'].join('\n') + '\n',
+    [`${bisher[0]},block_id`, ...bisher.slice(1).map((z) => `${z},`), 'rs9,wt,s1,Friedhof,0,', 'rs9,wt,s2,Friedhof,0,', 'rs9,wt,z1,Kronenplatz,1,', 'r77,wt,u1,Ypsilonplatz,0,', 'rk,sa,k0a,Kronenplatz,0,b0', 'rs9,sa,k0b,Gartenstadt,0,b0', 'rk,wt,ka,Kronenplatz,0,b1', 'rs9,wt,kb,Gartenstadt,0,b1', 'rice,wt,i1,Dorf,0,', 'rice,wt,i2,Gartenstadt,0,'].join('\n') + '\n',
   );
   appendFileSync(
     join(ordner, 'stop_times.txt'),
@@ -38,6 +40,7 @@ function mitAnschluessen(ordner: string): void {
       'i1,08:05:00,08:05:00,A:1,1', 'i1,08:12:00,08:12:00,C,2', 'i1,08:16:00,08:16:00,D,3',
       'i2,08:13:00,08:13:00,C,1', 'i2,08:21:00,08:21:00,G,2',
       'ka,09:00:00,09:00:00,A:1,1', 'ka,09:10:00,09:10:00,C,2', 'kb,09:15:00,09:15:00,C,1', 'kb,09:25:00,09:25:00,G,2',
+      'k0a,09:00:00,09:00:00,A:1,1', 'k0a,09:11:00,09:11:00,C,2', 'k0b,09:15:00,09:15:00,C,1', 'k0b,09:25:00,09:25:00,G,2',
     ].join('\n') + '\n',
   );
 }
@@ -64,6 +67,8 @@ beforeAll(async () => {
   const schreibe = (name: string, anschluesse: unknown[]) => writeFileSync(join(ordner, `${name}.json`), JSON.stringify(vorlage(anschluesse)));
   schreibe('beide', [zubringer, abbringer]);
   schreibe('fuss', [zuFuss]);
+  // Eine Zeile der Leiste für zwei Stationen: Ypsilonplatz (dort hält die S9 nie) und Gartenstadt.
+  schreibe('mehrere', [{ ...abbringer, halte: [{ stopRef: 'Y', stops: ['Y', 'G'] }, { stopRef: 'F' }] }]);
   const fern = vorlage([{ ...abbringer, ...nurArt('sbahn', 'fernverkehr') }], '1,ICE 9');
   fern.timetable.includedRouteTypes = [];
   writeFileSync(join(ordner, 'fern.json'), JSON.stringify(fern));
@@ -136,6 +141,12 @@ test('Anschluss an anderer Station rechnet mit deren Zeiten und zeigt sie als er
   expect(spalte(t, uhr(8, 30)).leisten![0]).toBeNull();
 });
 
+test('eine Zeile der Leiste kann mehrere Stationen tragen: Sie zeigt, wer an einer von ihnen hält, und heißt nach der ersten', () => {
+  const t = tabelle('mehrere');
+  expect(t.leisten![0]!.zeilen[1]).toMatchObject({ name: 'Ypsilonplatz', bahnhoefe: ['Y', 'G'] });
+  expect(spalte(t, uhr(8, 0)).leisten![0]).toMatchObject({ fahrt: 's1', zellen: [uhr(8, 14), uhr(8, 24), uhr(8, 34)] });
+});
+
 test('Leisten ohne Bezugsstation oder ohne bekannten Halt lassen die Tabelle unberührt', () => {
   expect(tabelle('verwaist')).toEqual({ ...tabelle('ohne'), vorlage: expect.anything(), geschwister: expect.anything(), nachbarn: expect.anything() });
   expect(tabelle('ohne').leisten).toBeUndefined();
@@ -151,7 +162,8 @@ test('an einem Tag ohne Anschluss entfällt die Leiste; fortlaufend (alle Zeilen
 
 test('die Weiterfahrt desselben Fahrzeugs (Durchbindung) steht als eigene Fahrt in der Leiste, nicht als Umstieg', () => {
   const t = tabelle('kette', DIENSTAG, true);
-  // K kommt 9:10 in C an und fährt 9:15 als S9 weiter; eine andere S9 gibt es danach nicht.
+  // K kommt 9:10 in C an und fährt 9:15 als S9 weiter; eine andere S9 gibt es danach nicht. Dass die Leiste diese S9
+  // mit ihrer Samstagsvariante zu einer Fahrt zusammenfasst, ändert daran nichts.
   expect(spalte(t, uhr(9, 0)).leisten![0]).toMatchObject({ selbst: true, zellen: [uhr(9, 15), uhr(9, 25), null] });
   // Ein gewöhnlicher Umstieg trägt das Kennzeichen nicht.
   expect(spalte(tabelle('beide'), uhr(8, 0)).leisten![1]).not.toHaveProperty('selbst');

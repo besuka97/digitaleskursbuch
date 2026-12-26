@@ -1,13 +1,13 @@
 import type { CSSProperties } from 'react';
 import type { VerkehrsmittelId } from '@kursbuch/shared';
 
-function hex(farbe: string | null): string | null {
+export function hex(farbe: string | null): string | null {
   if (!farbe) return null;
   const f = farbe.replace('#', '').trim();
   return /^[0-9a-fA-F]{6}$/.test(f) ? `#${f}` : null;
 }
 
-function hell(farbe: string): boolean {
+export function hell(farbe: string): boolean {
   const r = parseInt(farbe.slice(1, 3), 16);
   const g = parseInt(farbe.slice(3, 5), 16);
   const b = parseInt(farbe.slice(5, 7), 16);

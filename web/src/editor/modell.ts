@@ -2,7 +2,7 @@
  * Die Vorlage, wie der Editor sie bearbeitet: das rohe JSON der Datei. Alle Funktionen hier sind rein und
  * fassen nur die Felder an, die sie nennen; alles andere im JSON bleibt, wie es ist.
  */
-import { SCHNELLER_TOLERANZ_VORGABE, VERKEHRSMITTEL, buendleZeilen, istHaltzeile, kehreZeilenUm, verkehrsmittelVon, type Anschlussleiste, type EditorLinie, type LineFilterMode, type SignetWahl, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
+import { SCHNELLER_TOLERANZ_VORGABE, VERKEHRSMITTEL, buendleZeilen, istHaltzeile, kehreZeilenUm, verkehrsmittelVon, type AnschlussHalt, type Anschlussleiste, type EditorLinie, type LineFilterMode, type SignetWahl, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
 
 export type Roh = Record<string, unknown>;
 type Zeile = Record<string, unknown>;
@@ -808,9 +808,10 @@ export function gegenrichtung(v: Roh, ausgangId: string, name: (stopRef: string)
 // ---- Anschlussleisten ----
 
 const istLeiste = (x: unknown): x is Record<string, unknown> => istObjekt(x) && typeof x.id === 'string' && Array.isArray(x.halte);
-const haltDerLeiste = (h: unknown): { stopRef: string; label?: string } => {
+const haltDerLeiste = (h: unknown): AnschlussHalt => {
   const o = istObjekt(h) ? h : {};
-  return text(o.label) ? { stopRef: text(o.stopRef), label: text(o.label) } : { stopRef: text(o.stopRef) };
+  const stationen = liste(o.stops);
+  return { stopRef: text(o.stopRef), ...(text(o.label) ? { label: text(o.label) } : {}), ...(stationen.length > 0 ? { stops: stationen } : {}) };
 };
 
 /** Die Anschlussleisten der Vorlage in ihrer Reihenfolge. */

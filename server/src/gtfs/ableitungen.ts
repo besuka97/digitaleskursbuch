@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { tagIndex } from '../kalender/datum.js';
 import type { Db } from './db.js';
 import type { VerkehrsmittelKorrektur } from './korrekturen.js';
 import { verkehrsmittelVon } from './verkehrsmittel.js';
@@ -180,8 +181,8 @@ export function berechneAbleitungen(db: Db, fortschritt?: (t: string) => void, k
   // Feedgrenzen oft nur, dass sich zwei verschiedene Linien berühren. Dieselbe Linie aus zwei Feeds wird am Ende
   // zusammengeführt (verbindeLinienUeberFeeds), doppelt gelieferte Fahrten entfallen vorher (kuerzeDoppelteFahrten),
   // auch die, die ein Feed selbst zweimal enthält.
-  const kennungen = (JSON.parse((db.prepare("SELECT wert FROM meta WHERE schluessel = 'feeds'").pluck().get() as string | undefined) ?? '[]') as { kennung: string }[])
-    .map((f) => f.kennung).filter(Boolean);
+  const feeds = JSON.parse((db.prepare("SELECT wert FROM meta WHERE schluessel = 'feeds'").pluck().get() as string | undefined) ?? '[]') as { kennung: string; tabellenAb?: string }[];
+  const kennungen = feeds.map((f) => f.kennung).filter(Boolean);
   // Die IDs eines Feeds beginnen mit `kennung:`; nach Kennung geordnet ergibt das dieselbe Reihenfolge
   // (und damit dieselben Nummern für Linien und Laufwege) wie ein Durchlauf über alles.
   const bereiche: [von: string, bis: string][] = kennungen.length > 0 ? [...kennungen].sort().map((k) => [`${k}:`, `${k};`]) : [['', '\uffff']];
@@ -197,6 +198,22 @@ export function berechneAbleitungen(db: Db, fortschritt?: (t: string) => void, k
       .filter((d) => !d.bitmaske.some(Boolean))
       .map((d) => d.service_id),
   );
+  // Stichtag eines Feeds (`tabellenAb`): Was ab diesem Tag nicht mehr fährt, bildet ebenso keine Laufwege und Linien.
+  const feedVon = db.prepare("SELECT wert FROM meta WHERE schluessel = 'feed_von'").pluck().get() as string | undefined;
+  for (const f of feeds) {
+    if (!f.tabellenAb || !feedVon) continue;
+    const ab = tagIndex(feedVon, f.tabellenAb);
+    if (ab <= 0) continue;
+    // Die Dienste eines Feeds beginnen mit seiner Kennung, auch die gekürzten (`kennung:dienst~…`).
+    const bereich = f.kennung ? `${f.kennung}:` : '';
+    let entfallen = 0;
+    for (const d of db.prepare('SELECT service_id, bitmaske FROM dienste').iterate() as Iterable<{ service_id: string; bitmaske: Buffer }>) {
+      if (ohneTage.has(d.service_id) || !d.service_id.startsWith(bereich) || d.bitmaske.subarray(ab).some(Boolean)) continue;
+      ohneTage.add(d.service_id);
+      entfallen++;
+    }
+    melde(`  ${f.kennung ? `[${f.kennung}] ` : ''}Stichtag ${f.tabellenAb}: ${entfallen} Verkehrstage-Muster enden vorher, ihre Fahrten bilden keine Linien und Tabellen`);
+  }
 
   let zeilen = 0;
   let korrigiert = 0;

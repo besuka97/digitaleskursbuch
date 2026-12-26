@@ -100,7 +100,7 @@ async function main(): Promise<void> {
       port,
       proxyVertrauen,
     },
-    version, gestartetAm, webOrdner, protokoll: true, proxyVertrauen, eigeneTabellen,
+    version, gestartetAm, webOrdner, protokoll: true, proxyVertrauen, eigeneTabellen, karteVorbereiten: true,
   });
   const { app } = betrieb;
   await app.listen({ port, host: '0.0.0.0' });

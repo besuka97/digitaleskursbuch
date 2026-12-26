@@ -3,10 +3,13 @@ import { existsSync } from 'node:fs';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { fuelleSeite, indexLeser, robotsTxt, seitenAngaben, sitemapXml } from '../seite.js';
-import { parseTagesauswahl, VERKEHRSMITTEL, type Quellenangaben, type Uebersicht, type VerkehrsmittelId } from '@kursbuch/shared';
+import { parseTagesauswahl, VERKEHRSMITTEL, type KartenAusschnitt, type Quellenangaben, type Uebersicht, type VerkehrsmittelId } from '@kursbuch/shared';
 import { adminRouten, istAdmin, type AdminOptionen } from '../admin/routen.js';
 import { freieRouten, type EigeneTabellen } from './freieRouten.js';
 import { feedMeta, type Db } from '../gtfs/db.js';
+import type { Kartennetz } from '../karte/netz.js';
+import { ladeKartennetz } from '../karte/netzAblage.js';
+import { heuteIso } from '../kalender/datum.js';
 import type { TabellenDienst } from '../tabelle/tabelleBauen.js';
 import { erstelleAuskunft, type Auskunft } from '../vorlagen/auskunft.js';
 import type { VorlagenVerzeichnis } from '../vorlagen/verzeichnis.js';
@@ -31,6 +34,10 @@ export interface AppOptionen {
   quellen?: () => Quellenangaben;
   /** Impressum des Betreibers als Text; null oder fehlend: keines hinterlegt. */
   impressum?: () => string | null;
+  /** Datei, in der das gebaute Liniennetz der Karte liegen bleibt; ohne Angabe wird es bei jedem Start neu gebaut. */
+  kartenAblage?: string;
+  /** Heutiges Datum (ISO) für die üblichen Tage der Karte; nur für Tests abweichend. */
+  heute?: () => string;
   /** Linien und Gesamttabellen je Abruf der Listen; Vorgabe: 60. */
   seitenGroesse?: number;
 }
@@ -167,6 +174,47 @@ export function baueApp(o: AppOptionen): FastifyInstance {
   // Abfahrtstafel einer Station: `halte` sind Bahnhofskennungen, durch Komma getrennt (dieselbe Station in mehreren Feeds).
   // Je Datenbank: Nach einem Import ist sie eine andere, und der Speicher beginnt leer.
   const tafelJeDb = new WeakMap<Db, { rechne: ReturnType<typeof erstelleTafel>; fertig: Map<string, string>; zeichen: number }>();
+  // Das Liniennetz der Karte je Datenbank und Stand des Verzeichnisses einmal lesen, erst wenn die Karte danach fragt.
+  const netzJeDb = new WeakMap<Db, { stand: number; netz: Promise<Kartennetz> }>();
+  const kartennetz = (): Promise<Kartennetz> => {
+    const d = db();
+    // Die Linien folgen ihren Tabellen: Mit dem Verzeichnis ändert sich auch das Netz.
+    const stand = o.verzeichnis.stand();
+    let g = netzJeDb.get(d);
+    if (!g || g.stand !== stand) {
+      const neu = { stand, netz: ladeKartennetz(d, o.verzeichnis.linientabellen(), (o.heute ?? heuteIso)(), o.kartenAblage, (t) => app.log.warn(t)) };
+      netzJeDb.set(d, (g = neu));
+      // Ein gescheiterter Aufbau soll beim nächsten Abruf neu versucht werden.
+      neu.netz.catch(() => netzJeDb.get(d) === neu && netzJeDb.delete(d));
+    }
+    return g.netz;
+  };
+  app.get('/api/karte/rahmen', async () => ({ rahmen: (await kartennetz()).rahmen }));
+  app.get<{ Querystring: { west?: string; sued?: string; ost?: string; nord?: string; zoom?: string; linie?: string } }>('/api/karte', async (anfrage, antwort): Promise<KartenAusschnitt> => {
+    const q = anfrage.query;
+    const [west, sued, ost, nord, zoom] = [q.west, q.sued, q.ost, q.nord, q.zoom].map((w) => (w === undefined || w.trim() === '' ? NaN : Number(w)));
+    if (![west, sued, ost, nord, zoom].every(Number.isFinite) || west > ost || sued > nord) {
+      return antwort.code(400).send({ meldung: 'Ungültiger Kartenausschnitt.' });
+    }
+    // Eine gewählte Linie bleibt auf der Karte, auch wenn ihr Verkehrsmittel bei dieser Zoomstufe noch nicht erscheint.
+    const immer = q.linie !== undefined && /^\d+$/.test(q.linie) ? Number(q.linie) : undefined;
+    const roh = (await kartennetz()).ausschnitt(west, sued, ost, nord, Math.floor(zoom), immer);
+    // Linien, die ab heute nicht mehr fahren (ihre Tabellen blendet das Verzeichnis aus), zeigt auch die Karte nicht.
+    const vorbei = new Set(roh.linien.filter((l) => l.routen.length > 0 && l.routen.every((r) => o.verzeichnis.routeAbgelaufen(r))).map((l) => l.id));
+    const strecken = vorbei.size === 0 ? roh.strecken : roh.strecken.map((s) => ({ ...s, linien: s.linien.filter((id) => !vorbei.has(id)) })).filter((s) => s.linien.length > 0);
+    return {
+      stationen: roh.stationen,
+      strecken,
+      linien: roh.linien.filter((l) => !vorbei.has(l.id)).map(({ routen, ...l }) => {
+        let tabelle: string | null = null;
+        for (const r of routen) if ((tabelle = o.verzeichnis.tabelleDerRoute(r)) !== null) break;
+        // Die Farbe wie in den Listen: aus der Linienfarben-Sammlung, wo der Feed keine nennt.
+        const signet = o.verzeichnis.signet(l.unternehmen, l.name, l.farbe, l.textfarbe);
+        return { ...l, farbe: signet.farbe, textfarbe: signet.textfarbe, form: signet.form, rand: signet.rand, tabelle };
+      }),
+    };
+  });
+
   app.get<{ Querystring: { halte?: string; datum?: string } }>('/api/tafel', async (anfrage, antwort) => {
     const halte = (anfrage.query.halte ?? '').split(',').filter((h) => h !== '').slice(0, 12);
     const datum = anfrage.query.datum ?? '';
@@ -194,8 +242,9 @@ export function baueApp(o: AppOptionen): FastifyInstance {
     return antwort.type('application/json; charset=utf-8').send(text);
   });
 
-  app.get<{ Querystring: { id?: string } }>('/api/fahrt', async (anfrage, antwort) => {
-    const fahrt = anfrage.query.id ? o.dienst.fahrt(anfrage.query.id) : null;
+  app.get<{ Querystring: { id?: string; tag?: string; betrieb?: string } }>('/api/fahrt', async (anfrage, antwort) => {
+    const tag = anfrage.query.tag && /^\d{4}-\d{2}-\d{2}$/.test(anfrage.query.tag) ? anfrage.query.tag : undefined;
+    const fahrt = anfrage.query.id ? o.dienst.fahrt(anfrage.query.id, tag, anfrage.query.betrieb === '1') : null;
     if (!fahrt) return antwort.code(404).send({ meldung: 'Diese Fahrt gibt es nicht.' });
     return fahrt;
   });

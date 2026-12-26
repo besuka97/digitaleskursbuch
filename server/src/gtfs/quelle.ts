@@ -97,6 +97,11 @@ export interface FeedAngabe {
    * dieser Art entfallen mit ihren Fahrten. Maßgeblich ist das Verkehrsmittel im Kursbuch, also nach `verkehrsmittel.json`.
    */
   ohneVerkehrsmittel?: VerkehrsmittelId[];
+  /**
+   * Stichtag (ISO-Datum), etwa der Fahrplanwechsel: Fahrten dieses Feeds, die ab diesem Tag nicht mehr verkehren,
+   * bilden keine Linien und Laufwege, also auch keine Tabellen. Die Fahrten selbst bleiben in den Daten.
+   */
+  tabellenAb?: string;
   /** Nur für einen Importlauf, nie in der Liste: die schon heruntergeladene Datei, die statt `quelle` gelesen wird. */
   datei?: string;
 }

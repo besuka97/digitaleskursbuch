@@ -57,6 +57,8 @@ export interface VorlagenEintrag {
   linien: string[];
   /** Halte der Zeilen in Reihenfolge, zum Abgleich der Richtung zwischen Linien- und Gesamttabellen. */
   halte: string[];
+  /** Je Eintrag von `halte` die weiteren Halte derselben Zeile (`stops` ohne den Regelhalt); null, wenn keine Zeile welche nennt. */
+  nebenhalte: (string[] | undefined)[] | null;
   /** Linie, nach der sich Kalenderregeln richten: die eigene, bei Gesamttabellen die Trägerlinie. */
   regelLinie: { schluessel: string; name: string };
   /** Letzter Tag (ab Feed-Beginn gezählt), an dem eine Route der Vorlage fährt; -1 = nie. */
@@ -141,6 +143,12 @@ export interface VorlagenVerzeichnis {
   ladeRoh(id: string): unknown | undefined;
   /** `kursbuch.linie` einer Linienvorlage (sichtbar oder ausgeblendet), die diese Route nennt; sonst leer. */
   schluesselDerRoute(routeId: string): string;
+  /** Die sichtbaren Linientabellen mit ihren Routen und der Folge ihrer Zeilen, als Fahrweg der Linien auf der Karte. */
+  linientabellen(): Pick<VorlagenEintrag, 'routen' | 'halte' | 'nebenhalte'>[];
+  /** Kennung einer sichtbaren Linientabelle, die diese Route führt; null, wenn es keine gibt. */
+  tabelleDerRoute(routeId: string): string | null;
+  /** Die Route gehört zu einer Linie mit Tabellen, die ab heute nicht mehr fährt (etwa aus dem vorigen Fahrplanjahr). */
+  routeAbgelaufen(routeId: string): boolean;
   /** Für die Verwaltung: Inhalt der Datei, auch einer ausgeblendeten Vorlage, mit ihrem Stand. */
   ladeVerwaltet(id: string): { roh: unknown; stand: string } | undefined;
   /**
@@ -512,11 +520,14 @@ export function oeffneVerzeichnis(
     const verkehrsmittel = k.verkehrsmittel ?? (typ !== undefined ? verkehrsmittelVon(Number(typ), t.identifier) : 'sonstige');
     const halte = new Set<string>();
     const folge: string[] = [];
+    let neben: (string[] | undefined)[] | null = null;
     for (const a of t.routeSections) {
       for (const z of a.rows) {
         if (z.kind !== 'station') continue;
         halte.add(nameVon(z.stopRef));
         if (folge[folge.length - 1] !== z.stopRef) folge.push(z.stopRef);
+        const weitere = z.stops?.filter((h) => h !== z.stopRef) ?? [];
+        if (weitere.length > 0) (neben ??= [])[folge.length - 1] = weitere;
       }
     }
     const unternehmen = k.unternehmen ?? '';
@@ -537,6 +548,7 @@ export function oeffneVerzeichnis(
       art: k.art ?? 'linie',
       linien: k.linien ?? [],
       halte: folge,
+      nebenhalte: neben,
       regelLinie: { schluessel: k.linie ?? k.linien?.[0] ?? '', name: t.identifier || id },
       // Vorlagen ohne Routenliste (von Hand angelegt) gelten als immer befahren.
       letzterTag: k.routeIds?.length ? Math.max(...k.routeIds.map((r) => letzterJeRoute.get(r) ?? -1)) : Infinity,
@@ -554,6 +566,25 @@ export function oeffneVerzeichnis(
   let linienNamen = new Map<string, string>();
   /** Linienschlüssel je Route, aus den Linienvorlagen (auch ausgeblendeten) des letzten Einlesens. */
   let schluesselJeRoute = new Map<string, string>();
+  /** Tabelle je Route für die Karte; erst gebildet, wenn danach gefragt wird, und je Stand des Verzeichnisses einmal. */
+  let tabelleJeRoute: { stand: number; ab: number; jeRoute: Map<string, string>; abgelaufen: Set<string> } = { stand: -1, ab: -1, jeRoute: new Map(), abgelaufen: new Set() };
+
+  const routenStand = () => {
+    const ab = abTag();
+    if (tabelleJeRoute.stand !== stand || tabelleJeRoute.ab !== ab) {
+      const jeRoute = new Map<string, string>();
+      const abgelaufen = new Set<string>();
+      for (const l of linien) {
+        if (l.vorlagen.length === 0) continue;
+        if (l.letzterTag < ab) for (const r of l.routen) abgelaufen.add(r);
+        else for (const r of l.routen) if (!jeRoute.has(r)) jeRoute.set(r, l.vorlagen[0].id);
+      }
+      // Eine Route, die auch eine geltende Linie führt, ist nicht abgelaufen.
+      for (const r of jeRoute.keys()) abgelaufen.delete(r);
+      tabelleJeRoute = { stand, ab, jeRoute, abgelaufen };
+    }
+    return tabelleJeRoute;
+  };
 
   const schreibKontext = {
     db,
@@ -892,6 +923,15 @@ export function oeffneVerzeichnis(
       return e;
     },
     schluesselDerRoute: (routeId) => schluesselJeRoute.get(routeId) ?? '',
+    linientabellen: () => {
+      const ab = abTag();
+      return linien
+        .filter((l) => l.letzterTag >= ab)
+        .flatMap((l) => l.vorlagen.flatMap((v) => eintraege.get(v.id) ?? []))
+        .map((e) => ({ routen: e.routen, halte: e.halte, nebenhalte: e.nebenhalte }));
+    },
+    tabelleDerRoute: (routeId) => routenStand().jeRoute.get(routeId) ?? null,
+    routeAbgelaufen: (routeId) => routenStand().abgelaufen.has(routeId),
     ladeVerwaltet: (id) => {
       const v = verwaltet.get(id);
       if (!v) return undefined;

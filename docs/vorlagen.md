@@ -28,9 +28,12 @@ liest den Ordner beim Start und nach jeder Änderung neu.
   Zubringer, `nach` = Abbringer), dem eigenen Linienfilter
   (`lineFilterMode`, `linePrimaryText`, `lineHardExcludeText`,
   `verkehrsmittel`, wahlweise `routeIds`), `halte` (höchstens 12, je
-  `{ "stopRef": …, "label": … }`), wahlweise `umstieg` (Anschluss an anderer
-  Station, `{ "stopRef": … }`) und `uebergang` (Minuten, 0 bis 30, ohne
-  Angabe 3). Die Leiste steht in der Tabelle unmittelbar über bzw. unter
+  `{ "stopRef": …, "label": …, "stops": […] }`), wahlweise `umstieg`
+  (Anschluss an anderer Station, `{ "stopRef": … }`) und `uebergang`
+  (Minuten, 0 bis 30, ohne Angabe 3). `stops` fasst wie bei den Zeilen der
+  Tabelle mehrere Stationen zu einer Zeile der Leiste zusammen (höchstens
+  12, die erste ist `stopRef` und gibt den Namen); ohne `stops` gilt allein
+  `stopRef`. Die Leiste steht in der Tabelle unmittelbar über bzw. unter
   ihrer Bezugsstation ([Auswahlregel](funktionsweise.md#anschlussleisten)).
 - **Ringlinie (`ring: true`):** Die Zeilen nennen genau eine Runde, vom ersten
   Halt bis wieder zu ihm (derselbe Halt steht oben und unten). Eine Fahrt, die

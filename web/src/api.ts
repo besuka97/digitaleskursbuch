@@ -1,6 +1,6 @@
 import { ohneFernverkehr } from './fernverkehr';
 import type { Abfahrtstafel } from '@kursbuch/shared';
-import type { FahrtDetail, GesamtSeite, LinienSeite, Quellenangaben, Tabelle, Tagesgruppe, Uebersicht, VerkehrsmittelId } from '@kursbuch/shared';
+import type { KartenAusschnitt, FahrtDetail, GesamtSeite, LinienSeite, Quellenangaben, Tabelle, Tagesgruppe, Uebersicht, VerkehrsmittelId } from '@kursbuch/shared';
 
 export class ApiFehler extends Error {
   /** `zeile`: Stelle der abgelehnten Zeile einer Liste (ab 0), wenn der Server eine nennt. */
@@ -127,8 +127,8 @@ export function ladeTabelle(id: string, tage: string, betrieb: boolean, vergange
 }
 
 /** Eine einzelne Fahrt auf ganzer Länge, siehe `TabellenSpalte.fahrten`. */
-export function ladeFahrt(id: string, signal?: AbortSignal): Promise<FahrtDetail> {
-  return hole<FahrtDetail>(`/api/fahrt?id=${encodeURIComponent(id)}`, { signal });
+export function ladeFahrt(id: string, signal?: AbortSignal, tag?: string | null, betrieb = false): Promise<FahrtDetail> {
+  return hole<FahrtDetail>(`/api/fahrt?id=${encodeURIComponent(id)}${tag ? `&tag=${tag}` : ''}${betrieb ? '&betrieb=1' : ''}`, { signal });
 }
 
 export function ladeTagesgruppen(id: string, vergangen: boolean): Promise<Tagesgruppe[]> {
@@ -138,4 +138,16 @@ export function ladeTagesgruppen(id: string, vergangen: boolean): Promise<Tagesg
 /** Abfahrtstafel einer Station für einen Tag; `halte`: Bahnhofskennungen, durch Komma getrennt. */
 export function ladeTafel(halte: string, datum: string, signal?: AbortSignal): Promise<Abfahrtstafel> {
   return hole<Abfahrtstafel>(`/api/tafel?halte=${encodeURIComponent(halte)}&datum=${encodeURIComponent(datum)}`, { signal });
+}
+
+/** Linien und Stationen der Karte für ein Rechteck und eine Zoomstufe. */
+/** `linie`: Diese Linie gehört auch dazu, wenn ihr Verkehrsmittel bei der Zoomstufe noch nicht erscheint. */
+export function ladeKarte(a: { west: number; sued: number; ost: number; nord: number; zoom: number; linie?: number | null }, signal?: AbortSignal): Promise<KartenAusschnitt> {
+  const p = new URLSearchParams(Object.entries(a).flatMap(([k, w]) => (w === null || w === undefined ? [] : [[k, String(w)]])));
+  return hole<KartenAusschnitt>(`/api/karte?${p}`, { signal });
+}
+
+/** Wo die Karte beginnt: [West, Süd, Ost, Nord]; null, wenn der Bestand keine Strecken hat. */
+export async function ladeKartenrahmen(): Promise<[number, number, number, number] | null> {
+  return (await hole<{ rahmen: [number, number, number, number] | null }>('/api/karte/rahmen')).rahmen;
 }

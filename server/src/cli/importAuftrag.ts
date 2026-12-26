@@ -19,7 +19,7 @@ if (!process.send) {
 process.once('message', (auftrag: ImportAuftrag) => {
   const melde = (t: string) => sende({ melde: t });
   (async () => {
-    if (auftrag.optionen.ohneEinlesen) berechneBestandNeu({ zielDb: auftrag.dbPfad, fortschritt: melde });
+    if (auftrag.optionen.ohneEinlesen) berechneBestandNeu({ zielDb: auftrag.dbPfad, fortschritt: melde, feeds: auftrag.feeds.length > 0 ? auftrag.feeds : undefined });
     else {
       const { herunterladen, nurFeed } = auftrag.optionen;
       const feeds = await bereiteFeeds(auftrag.feeds, dirname(auftrag.dbPfad), { holen: herunterladen ? 'alle' : 'fehlende', nurFeed: herunterladen === 'nur' ? nurFeed : undefined, melde });

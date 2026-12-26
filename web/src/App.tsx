@@ -15,6 +15,8 @@ import { useScrollMerker } from './scrollmerker';
 
 // Eigener Chunk: Fahrgäste laden die Verwaltung nicht mit.
 const AdminBereich = lazy(() => import('./admin/AdminBereich'));
+// Eigener Chunk: Die Kartenbibliothek ist größer als der ganze Rest.
+const Karte = lazy(() => import('./seiten/Karte'));
 // Eigener Chunk: Wer nur Fahrpläne liest, lädt den Editor nicht mit.
 const EigeneBereich = lazy(() => import('./eigene/EigeneBereich'));
 
@@ -40,6 +42,14 @@ export function App() {
       <Route path="/tafel" element={<Tafel />} />
       <Route path="/lizenzen" element={<Lizenzen />} />
       <Route path="/impressum" element={<Impressum />} />
+      <Route
+        path="/karte"
+        element={
+          <Suspense fallback={null}>
+            <Karte />
+          </Suspense>
+        }
+      />
       <Route
         path="/admin/*"
         element={

@@ -183,6 +183,16 @@ export function Import() {
                         </button>
                       </>
                     )}
+                    <label className={stil.leise} title="Fahrten, die ab diesem Tag nicht mehr verkehren, bilden keine Linien und Tabellen. Gilt ab dem nächsten Import oder der nächsten Neuberechnung.">
+                      Tabellen ab{' '}
+                      <input
+                        type="date"
+                        value={f.tabellenAb ?? ''}
+                        disabled={gesperrt}
+                        aria-label={`${f.kennung || 'Feed'}: Tabellen ab Stichtag`}
+                        onChange={(e) => void speichere(feeds.map((x) => (x.kennung === f.kennung ? { ...x, tabellenAb: e.target.value } : x)))}
+                      />
+                    </label>
                     <button
                       type="button"
                       className={stil.textknopf}

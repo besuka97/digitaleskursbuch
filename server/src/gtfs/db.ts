@@ -54,6 +54,8 @@ export interface FeedAngaben {
   land?: string;
   /** Verkehrsmittel, die der Import aus diesem Feed ausgelassen hat. */
   ohneVerkehrsmittel?: string[];
+  /** Stichtag, ab dem die Fahrten dieses Feeds Linien und Tabellen bilden (ISO-Datum). */
+  tabellenAb?: string;
   herausgeber: string;
   version: string;
   von: string;

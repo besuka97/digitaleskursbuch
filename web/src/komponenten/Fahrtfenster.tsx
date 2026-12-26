@@ -10,6 +10,8 @@ interface Props {
   spalte: Pick<TabellenSpalte, 'linie' | 'zugnummer' | 'fahrten' | 'durchVon' | 'durchNach'>;
   /** Tag, an dem die Abfahrtstafeln der Halte aufgehen; ohne Angabe heute. */
   tafelDatum?: string | null;
+  /** Tag, an dem die Fahrt angesehen wird (JJJJ-MM-TT): Durchbindungen stehen dann nur da, wenn sie an ihm gelten. */
+  datum?: string | null;
   /** Namen der Zeilen der Tabelle: Diese Halte sind im Laufweg hervorgehoben. */
   inTabelle: Set<string>;
   onZu: () => void;
@@ -105,23 +107,26 @@ function Halte({ halte, inTabelle, tafel, mitSteig, kopf, leise }: { halte: Fahr
  * Tabelle, dazu die Fahrten, als die das Fahrzeug vorher unterwegs war und danach weiterfährt (Durchbindung, auch
  * über mehrere Fahrten). Stehen hinter der Spalte mehrere Fahrten, die sich außerhalb der Tabelle unterscheiden, stehen sie nebeneinander.
  */
-export function Fahrtfenster({ spalte, inTabelle, onZu, tafelDatum }: Props) {
+export function Fahrtfenster({ spalte, inTabelle, onZu, tafelDatum, datum }: Props) {
   const tafel: Tafelziel = { datum: tafelDatum, onZu };
   const [stand, setStand] = useState<Stand>({ art: 'laedt' });
   const zu = useRef<HTMLButtonElement | null>(null);
   const ids = spalte.fahrten.map((f) => f.id).join('\u0001');
+  // Wie in der Tabelle: Halte ohne Ein- und Ausstieg stehen nur da, wenn dort „Betriebsfahrten anzeigen“ gewählt ist.
+  // Aus der Adresse gelesen, nicht über den Router: Das Fenster steht auch dort, wo es keinen gibt.
+  const betrieb = new URLSearchParams(window.location.search).get('betrieb') === '1';
 
   useEffect(() => {
     const abbruch = new AbortController();
     setStand({ art: 'laedt' });
-    Promise.all(ids.split('\u0001').map((id) => ladeFahrt(id, abbruch.signal))).then(
+    Promise.all(ids.split('\u0001').map((id) => ladeFahrt(id, abbruch.signal, datum, betrieb))).then(
       (fahrten) => setStand({ art: 'da', fahrten }),
       (fehler: unknown) => {
         if (!abbruch.signal.aborted) setStand({ art: 'fehler', meldung: fehler instanceof Error ? fehler.message : 'Die Fahrt konnte nicht geladen werden.' });
       },
     );
     return () => abbruch.abort();
-  }, [ids]);
+  }, [ids, datum, betrieb]);
 
   useEffect(() => zu.current?.focus(), []);
 

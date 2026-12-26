@@ -54,3 +54,18 @@ test('der Laufweg ist eine Tabelle mit Ankunft und Abfahrt in eigenen Spalten; d
   expect([zeile('Durch')[an]!.textContent, zeile('Durch')[ab]!.textContent]).toEqual(['', '8:40']);
   expect([zeile('Ende')[an]!.textContent, zeile('Ende')[ab]!.textContent]).toEqual(['9:12', '']);
 });
+
+test('aus der Tabelle eines Tages geöffnet fragt das Fenster nach den Durchbindungen dieses Tages', async () => {
+  const adressen: string[] = [];
+  vi.stubGlobal('fetch', async (adresse: string) => {
+    adressen.push(adresse);
+    return new Response(JSON.stringify(fahrt('a')), { headers: { 'content-type': 'application/json' } });
+  });
+  render(
+    <MemoryRouter>
+      <Fahrtfenster spalte={{ linie: 'RE 1', zugnummer: null, fahrten: [{ id: 'a', tage: '' }], durchVon: null, durchNach: null }} inTabelle={new Set()} datum="2026-12-28" onZu={() => {}} />
+    </MemoryRouter>,
+  );
+  await screen.findByRole('table', { name: 'Laufweg' });
+  expect(new URL(adressen[0]!, 'http://x').searchParams.get('tag')).toBe('2026-12-28');
+});

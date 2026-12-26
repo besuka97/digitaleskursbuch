@@ -31,3 +31,20 @@ test('was ein Feed auslässt, übersteht das Speichern aus der Verwaltung; ein u
   schreibeFeedliste(ordner, [{ kennung: 'de-vbn', quelle: 'https://example.org/vbn.zip', ohneVerkehrsmittel: ['eisenbahn' as never] }]);
   expect(() => leseFeedliste(ordner)).toThrow(/eisenbahn/);
 });
+
+test('der Stichtag eines Feeds übersteht das Speichern aus der Verwaltung; ein falsches Datum wird beim Lesen gemeldet', () => {
+  const ordner = tmpOrdner();
+  const feed = { kennung: 'de-kvv', quelle: 'https://example.org/kvv.zip', land: 'de', tabellenAb: '2026-12-13' };
+  schreibeFeedliste(ordner, [feed]);
+  const neu = pruefeFeedliste([{ kennung: 'de-kvv', quelle: 'https://example.org/kvv-neu.zip', land: 'de' }], leseFeedliste(ordner)!, ordner);
+  expect(neu[0]).toEqual({ ...feed, quelle: 'https://example.org/kvv-neu.zip' });
+
+  // Die Verwaltung setzt ihn neu oder nimmt ihn weg.
+  const von = (tabellenAb: string) => pruefeFeedliste([{ kennung: 'de-kvv', quelle: feed.quelle, land: 'de', tabellenAb }], leseFeedliste(ordner)!, ordner)[0]!.tabellenAb;
+  expect(von('2027-06-13')).toBe('2027-06-13');
+  expect(von('')).toBeUndefined();
+  expect(() => von('bald')).toThrow(/tabellenAb/);
+
+  schreibeFeedliste(ordner, [{ ...feed, tabellenAb: '13.12.2026' }]);
+  expect(() => leseFeedliste(ordner)).toThrow(/tabellenAb/);
+});

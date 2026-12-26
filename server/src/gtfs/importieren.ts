@@ -98,7 +98,7 @@ export async function importiereGtfs(o: ImportOptionen): Promise<void> {
           const ohne = feed.ohneVerkehrsmittel ?? [];
           await fuelle(db, quelle, meldeFeed, praefix, feeds.length > 1, { ohne: new Set(ohne), korrektur });
           kalender.feeds.push(await liesKalender(quelle, meldeFeed, praefix, kalender, {
-            kennung: feed.kennung, quelle: ohneZugangsdaten(feed.quelle), land: landVon(feed), ...(ohne.length > 0 ? { ohneVerkehrsmittel: ohne } : {}),
+            kennung: feed.kennung, quelle: ohneZugangsdaten(feed.quelle), land: landVon(feed), ...(ohne.length > 0 ? { ohneVerkehrsmittel: ohne } : {}), ...(feed.tabellenAb ? { tabellenAb: feed.tabellenAb } : {}),
           }));
         } finally {
           await quelle.schliessen();
@@ -136,7 +136,11 @@ export async function importiereGtfs(o: ImportOptionen): Promise<void> {
  * Berechnet Linien und Laufwege der vorhandenen Datenbank neu, ohne die Feeds einzulesen: nach geänderten Regeln
  * der Ableitung. Gerechnet wird auf einer Kopie; die bisherige Datenbank bleibt in Betrieb, bis die neue fertig ist.
  */
-export function berechneBestandNeu(o: { zielDb: string; fortschritt?: (text: string) => void }): void {
+export function berechneBestandNeu(o: {
+  zielDb: string; fortschritt?: (text: string) => void;
+  /** Die Feed-Liste, wie sie jetzt gilt: Ihr Stichtag (`tabellenAb`) ersetzt den des letzten Imports. Ohne Angabe bleibt der. */
+  feeds?: Pick<FeedAngabe, 'kennung' | 'tabellenAb'>[];
+}): void {
   const melde = o.fortschritt ?? (() => {});
   const korrektur = leseVerkehrsmittelKorrekturen(join(dirname(o.zielDb), KORREKTUR_DATEI));
   const neu = `${o.zielDb}.neu`;
@@ -149,6 +153,14 @@ export function berechneBestandNeu(o: { zielDb: string; fortschritt?: (text: str
       db.pragma('journal_mode = OFF');
       db.pragma('synchronous = OFF');
       db.pragma('cache_size = -400000');
+      if (o.feeds) {
+        const geladen = JSON.parse((db.prepare("SELECT wert FROM meta WHERE schluessel = 'feeds'").pluck().get() as string | undefined) ?? '[]') as FeedAngaben[];
+        const neu = geladen.map(({ tabellenAb: _alt, ...f }) => {
+          const stichtag = o.feeds!.find((g) => g.kennung === f.kennung)?.tabellenAb;
+          return stichtag ? { ...f, tabellenAb: stichtag } : f;
+        });
+        db.prepare("UPDATE meta SET wert = ? WHERE schluessel = 'feeds'").run(JSON.stringify(neu));
+      }
       melde('Berechne Linien und Laufwege …');
       berechneAbleitungen(db, melde, korrektur);
       db.exec('ANALYZE');
@@ -275,7 +287,7 @@ async function fuelle(
 
 /** Liest die Kalenderdateien eines Feeds in die Sammlung und liefert seinen Gültigkeitszeitraum. */
 async function liesKalender(
-  quelle: GtfsQuelle, melde: (t: string) => void, praefix: string, sammlung: KalenderSammlung, feed: { kennung: string; quelle: string | null; land: string; ohneVerkehrsmittel?: string[] },
+  quelle: GtfsQuelle, melde: (t: string) => void, praefix: string, sammlung: KalenderSammlung, feed: { kennung: string; quelle: string | null; land: string; ohneVerkehrsmittel?: string[]; tabellenAb?: string },
 ): Promise<FeedAngaben> {
   let frueh = '9999-99-99';
   let spaet = '0000-00-00';
