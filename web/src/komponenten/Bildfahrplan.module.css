@@ -13,6 +13,8 @@
   background: var(--papier);
   border-top: 1px solid var(--linie-fein);
   overscroll-behavior: contain;
+  /* Schieben bleibt beim Browser; zwei Finger vergrößern das Bild selbst, nicht die ganze Seite. */
+  touch-action: pan-x pan-y;
   /* Die fortlaufende Ansicht hält ihren Ausschnitt selbst fest. */
   overflow-anchor: none;
 }
@@ -82,6 +84,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 1.2;
+}
+
+/* Anfang und Ende der Strecke und Halte mit eigener Ankunfts- und Abfahrtszeile: die wichtigen Stationen. */
+.wichtig {
+  font-weight: 700;
 }
 
 /* Haltenamen über der Fläche, schräg gestellt (Zeit senkrecht). */

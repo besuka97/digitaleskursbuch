@@ -28,6 +28,8 @@ interface Props {
   streckenMassstab?: number;
   /** Ausgeblendete Richtungen: Ihre Linien fehlen, Achsen und Abstände bleiben, wie sie sind. */
   ohne?: { hin?: boolean; gegen?: boolean };
+  /** Zwei Finger ziehen das Bild auf oder zusammen: `faktor` gilt für beide Maßstäbe, bezogen auf den Stand davor. */
+  onZoom?: (faktor: number) => void;
 }
 
 const TAG = 86_400;
@@ -64,7 +66,7 @@ function beschreibung(l: Fahrtlinie, namen: string[]): string {
  * Bildfahrplan: Jede Fahrt der gezeigten Tabelle und ihrer Gegenrichtung ist eine Linie über Zeit und Strecke. Die
  * Halte stehen in der Reihenfolge der gezeigten Tabelle, ihr Abstand folgt der Luftlinie zwischen den Stationen (ohne bekannte Lage der Fahrzeit).
  */
-export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZeit, zeitachse, massstab, streckenMassstab = 1, ohne }: Props) {
+export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZeit, zeitachse, massstab, streckenMassstab = 1, ohne, onZoom }: Props) {
   const senkrecht = zeitachse === 'senkrecht';
   const leiste = LEISTE[zeitachse];
   const px = (PIXEL_JE_STUNDE * massstab) / STUNDE;
@@ -283,6 +285,44 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tageText, t0, lang, px, senkrecht, sprung, groesse, laufend ? null : hin]);
 
+  // ---- Zwei Finger: Zeit und Strecke gemeinsam größer oder kleiner, die Stelle zwischen den Fingern bleibt stehen ----
+  const griff = useRef<{ abstand: number; wartet: boolean } | null>(null);
+  /** Quer zur Zeit: Anteil der Stelle an der Halteachse und ihr Ort im Rahmen, bis das Bild neu gezeichnet ist. */
+  const querZiel = useRef<{ anteil: number; ort: number } | null>(null);
+  const fingerAbstand = (e: React.TouchEvent) => Math.hypot(e.touches[0]!.clientX - e.touches[1]!.clientX, e.touches[0]!.clientY - e.touches[1]!.clientY);
+  const ziehe = (e: React.TouchEvent) => {
+    const r = rahmen.current;
+    const g = griff.current;
+    if (!r || !g || !onZoom || e.touches.length !== 2 || g.wartet) return;
+    const abstand = fingerAbstand(e);
+    const faktor = abstand / g.abstand;
+    if (!Number.isFinite(faktor) || Math.abs(faktor - 1) < 0.02) return;
+    g.abstand = abstand;
+    // Höchstens ein Schritt je Bild: Jeder zeichnet alle Linien neu.
+    g.wartet = true;
+    requestAnimationFrame(() => (g.wartet = false));
+    const lage = r.getBoundingClientRect();
+    const x = (e.touches[0]!.clientX + e.touches[1]!.clientX) / 2 - lage.left;
+    const y = (e.touches[0]!.clientY + e.touches[1]!.clientY) / 2 - lage.top;
+    // Längs der Zeit hält die Kante die Stelle fest (siehe unten), quer dazu `querZiel`.
+    const ortZeit = (senkrecht ? y : x) - leiste.namen;
+    kante.current = { bezug: tage[0] ?? null, zeit: t0 + (weg(r) + ortZeit) / px - ortZeit / (px * faktor) };
+    ziel.current = null;
+    const ortQuer = (senkrecht ? x : y) - leiste.stunden;
+    querZiel.current = { anteil: ((senkrecht ? r.scrollLeft : r.scrollTop) + ortQuer) / Math.max(1, breit), ort: ortQuer };
+    onZoom(faktor);
+  };
+  useLayoutEffect(() => {
+    const r = rahmen.current;
+    const q = querZiel.current;
+    if (!r || !q) return;
+    querZiel.current = null;
+    const soll = Math.max(0, q.anteil * breit - q.ort);
+    if (senkrecht) r.scrollLeft = soll;
+    else r.scrollTop = soll;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [breit]);
+
   const stelleLinks = laufend?.stelleLinks;
   useEffect(() => {
     if (!stelleLinks) return;
@@ -357,9 +397,15 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
         data-zeitachse={zeitachse}
         onScroll={melde}
         onWheel={() => (ziel.current = null)}
-        onTouchStart={() => {
+        onTouchStart={(e) => {
           finger.current = true;
           ziel.current = null;
+          griff.current = e.touches.length === 2 ? { abstand: fingerAbstand(e), wartet: false } : null;
+        }}
+        onTouchMove={ziehe}
+        onTouchEnd={() => {
+          griff.current = null;
+          querZiel.current = null;
         }}
         onPointerDown={(e) => {
           finger.current = e.pointerType === 'touch';
@@ -388,7 +434,7 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
           </div>
           <div className={`${stil.leiste} ${senkrecht ? stil.oben : stil.seitlich}`} style={senkrecht ? { height: leiste.namen, width: flaecheBreite } : { width: leiste.namen, height: flaecheHoehe }}>
             {halte.map((h, i) => (
-              <span key={i} className={senkrecht ? stil.nameSchraeg : stil.name} style={senkrecht ? { left: SAUM + lagen[i]! } : { top: SAUM + lagen[i]! }} title={h.name}>
+              <span key={i} className={`${senkrecht ? stil.nameSchraeg : stil.name}${i === 0 || i === halte.length - 1 || h.zeilen.length > 1 ? ` ${stil.wichtig}` : ''}`} style={senkrecht ? { left: SAUM + lagen[i]! } : { top: SAUM + lagen[i]! }} title={h.name}>
                 {h.name}
               </span>
             ))}

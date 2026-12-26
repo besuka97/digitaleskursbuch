@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { parseTagesauswahl, VERKEHRSMITTEL, type Tabelle, type TabellenNachbar, type Tagesart, type Uebersicht } from '@kursbuch/shared';
 import { ApiFehler, ladeUebersicht } from '../api';
@@ -266,6 +266,9 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
   const [randzeiten, setRandzeiten] = useRandzeiten();
   const [zeitStufe, setZeitStufe] = useBildStufe('kursbuch.bild.zeit');
   const [streckenStufe, setStreckenStufe] = useBildStufe('kursbuch.bild.strecke');
+  // Mit zwei Fingern lässt sich das Bild stufenlos aufziehen: ein Faktor auf beide Stufen, bis eine Stufe neu gewählt wird.
+  const [bildFein, setBildFein] = useState(1);
+  const zoomeBild = useCallback((faktor: number) => setBildFein((f) => Math.max(0.1, Math.min(10, f * faktor))), []);
   // Gilt für alle Tabellen, bis der Tab geschlossen wird; steht deshalb nicht in der Adresse.
   const [vergangen, merkeVergangen] = useGemerkt('kursbuch.vergangen', () => false);
 
@@ -281,7 +284,11 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
   const [leiste, setLeiste] = useState<HTMLElement | null>(null);
   useFlacheTabelle(leiste);
   const [steuerungOffen, setSteuerungOffen] = useGemerkt('kursbuch.steuerung', () => window.innerWidth >= 900 && window.innerHeight >= 700);
-  const [schrift, setSchrift] = useSchrift();
+  const [schrift, setSchriftStufe] = useSchrift();
+  // Mit zwei Fingern lässt sich die Tabelle stufenlos aufziehen: ein Faktor auf die Stufe, bis eine Stufe neu gewählt wird.
+  const [schriftFein, setSchriftFein] = useState(1);
+  const setSchrift = (stufe: number) => (setSchriftFein(1), setSchriftStufe(stufe));
+  const zoomeTabelle = useCallback((faktor: number) => setSchriftFein((f) => f * faktor), []);
   const [legendeOffen, setLegendeOffen] = useGemerkt('kursbuch.legende', () => false);
 
   useEffect(() => {
@@ -734,8 +741,8 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
               <>
                 {(
                   [
-                    ['Zeit', zeitStufe, setZeitStufe],
-                    ['Strecke', streckenStufe, setStreckenStufe],
+                    ['Zeit', zeitStufe, (n: number) => (setBildFein(1), setZeitStufe(n))],
+                    ['Strecke', streckenStufe, (n: number) => (setBildFein(1), setStreckenStufe(n))],
                   ] as const
                 ).map(([name, stufe, setze], i) => (
                   <div key={name} className={i === 0 ? stil.schrift : `${stil.schrift} ${stil.schriftFolge}`} role="group" aria-label={`Maßstab ${name}`}>
@@ -743,8 +750,8 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
                     <button type="button" onClick={() => setze(stufe - 1)} disabled={stufe === 0} aria-label={`${name} kleiner`}>
                       −
                     </button>
-                    <button type="button" onClick={() => setze(BILD_NORMAL)} disabled={stufe === BILD_NORMAL} aria-label={`${name} auf normale Größe`}>
-                      {prozent(BILD_STUFEN[stufe]!)}
+                    <button type="button" onClick={() => setze(BILD_NORMAL)} disabled={stufe === BILD_NORMAL && bildFein === 1} aria-label={`${name} auf normale Größe`}>
+                      {prozent(BILD_STUFEN[stufe]! * bildFein)}
                     </button>
                     <button type="button" onClick={() => setze(stufe + 1)} disabled={stufe === BILD_STUFEN.length - 1} aria-label={`${name} größer`}>
                       +
@@ -757,8 +764,8 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
                 <button type="button" onClick={() => setSchrift(schrift - 1)} disabled={schrift === 0} aria-label="Schrift kleiner">
                   A−
                 </button>
-                <button type="button" onClick={() => setSchrift(SCHRIFT_NORMAL)} disabled={schrift === SCHRIFT_NORMAL} aria-label="Schrift auf normale Größe">
-                  {Math.round(SCHRIFTEN[schrift] * 100)} %
+                <button type="button" onClick={() => setSchrift(SCHRIFT_NORMAL)} disabled={schrift === SCHRIFT_NORMAL && schriftFein === 1} aria-label="Schrift auf normale Größe">
+                  {Math.round(SCHRIFTEN[schrift] * schriftFein * 100)} %
                 </button>
                 <button type="button" onClick={() => setSchrift(schrift + 1)} disabled={schrift === SCHRIFTEN.length - 1} aria-label="Schrift größer">
                   A+
@@ -821,8 +828,9 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
             }
             startZeit={startZeit}
             zeitachse={zeitachse}
-            massstab={BILD_STUFEN[zeitStufe]!}
-            streckenMassstab={BILD_STUFEN[streckenStufe]!}
+            massstab={BILD_STUFEN[zeitStufe]! * bildFein}
+            streckenMassstab={BILD_STUFEN[streckenStufe]! * bildFein}
+            onZoom={zoomeBild}
             ohne={ohneRichtung}
           />
         ) : tabelle.spalten.length === 0 ? (
@@ -856,7 +864,8 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
                 : undefined
             }
             startZeit={startZeit}
-            schrift={SCHRIFTEN[schrift]}
+            schrift={SCHRIFTEN[schrift] * schriftFein}
+            onZoom={zoomeTabelle}
             wahl={wahl}
             onWahl={setzeWahl}
             ueberholungen={ueberholungen}

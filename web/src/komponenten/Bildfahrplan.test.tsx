@@ -62,3 +62,23 @@ test('mit dem Finger hebt das erste Antippen hervor, erst das zweite öffnet das
   fireEvent.click(linie);
   await screen.findByRole('dialog');
 });
+
+test('zwei Finger, die auseinandergehen, verlangen einen größeren Maßstab im Verhältnis ihres Abstands', () => {
+  const faktoren: number[] = [];
+  const { container } = render(
+    <MemoryRouter>
+      <Bildfahrplan hin={hin} gegen={gegen} startZeit={null} zeitachse="senkrecht" massstab={1} onZoom={(f) => faktoren.push(f)} />
+    </MemoryRouter>,
+  );
+  const rahmen = container.querySelector('[data-zeitachse]')!;
+  const finger = (x1: number, x2: number) => ({ touches: [{ clientX: x1, clientY: 200 }, { clientX: x2, clientY: 200 }] });
+  fireEvent.touchStart(rahmen, finger(100, 200));
+  fireEvent.touchMove(rahmen, finger(50, 250));
+  expect(faktoren).toHaveLength(1);
+  expect(faktoren[0]).toBeCloseTo(2, 5);
+  // Ein einzelner Finger schiebt nur.
+  fireEvent.touchEnd(rahmen, { touches: [] });
+  fireEvent.touchStart(rahmen, { touches: [{ clientX: 100, clientY: 200 }] });
+  fireEvent.touchMove(rahmen, { touches: [{ clientX: 300, clientY: 200 }] });
+  expect(faktoren).toHaveLength(1);
+});

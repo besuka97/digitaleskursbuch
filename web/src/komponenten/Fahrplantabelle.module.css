@@ -155,9 +155,9 @@
   position: sticky;
   left: 0;
   z-index: 1;
-  width: min(42vw, 17em);
-  min-width: min(42vw, 17em);
-  max-width: min(42vw, 17em);
+  width: var(--haltbreite, min(42vw, 17em));
+  min-width: var(--haltbreite, min(42vw, 17em));
+  max-width: var(--haltbreite, min(42vw, 17em));
   padding: 0.3em var(--raum-3);
   text-align: left;
   font-weight: 500;
@@ -255,7 +255,7 @@ tbody tr:nth-child(even) .zelle {
 .datum span {
   position: sticky;
   /* Breite der Haltestellenspalte; deren em gilt in der Tabellenschrift, hier ist die Schrift kleiner. */
-  left: calc(min(42vw, 17em / 0.8125) + 0.4em);
+  left: calc(var(--haltbreite-klein, min(42vw, 17em / 0.8125)) + 0.4em);
   display: inline-block;
 }
 
@@ -661,4 +661,21 @@ tbody tr.anschlussUnten > * {
 .anschlussKnopf:focus-visible {
   color: var(--fokus);
   text-decoration: underline;
+}
+
+/* Griff am rechten Rand der Haltespalte: Ziehen macht sie schmaler oder breiter, Doppelklick stellt sie zurück. */
+.haltGriff {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  width: 11px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+
+.haltGriff:hover,
+.haltGriff:active {
+  background: linear-gradient(to right, transparent 4px, var(--fokus) 4px, var(--fokus) 7px, transparent 7px);
 }

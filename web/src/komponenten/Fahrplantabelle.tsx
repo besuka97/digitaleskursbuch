@@ -60,6 +60,8 @@ interface Props {
   onAlleFahrten?: () => void;
   /** Anschlussleisten zeigen; ohne Angabe ja. */
   anschluesse?: boolean;
+  /** Zwei Finger haben die Tabelle größer oder kleiner gezogen: `faktor` auf die Schriftgröße davor. Ohne Angabe (Vorschau im Editor) gibt es die Geste nicht. */
+  onZoom?: (faktor: number) => void;
 }
 
 /** Kontextmenü einer Haltestelle: `x`/`y` im Fenster, `kopf` bekommt beim Schließen per Taste den Fokus zurück. */
@@ -117,11 +119,14 @@ export function Fahrplantabelle(props: Props) {
   return <Tafel {...props} tabelle={stand.tabelle} laufend={{ ...laufend, links: stand.links, rechts: stand.rechts, onLage }} balken={balken.current} />;
 }
 
+const HALTBREITE_SCHLUESSEL = 'kursbuch.haltbreite';
+/** Schmalste und breiteste Haltespalte in em. */
+const HALTBREITE_GRENZEN = [4, 30] as const;
 const KEIN_WECHSEL = new Map<number, Platzwechsel[]>();
 /** Ab so vielen Zeilen steht der Takt eines Abschnitts senkrecht ausgeschrieben („alle 10 Min.“). */
 const TAKT_AUSGESCHRIEBEN_AB = 4;
 
-function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl, balken, ueberholungen = false, alleFahrten = false, onAlleFahrten, tafelDatum, anschluesse = true }: Props & { balken?: (unten: boolean) => void }) {
+function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl, balken, ueberholungen = false, alleFahrten = false, onAlleFahrten, tafelDatum, anschluesse = true, onZoom }: Props & { balken?: (unten: boolean) => void }) {
   // Taktverkehr, wenn die Vorlage es wünscht: Statt der Fahrten dazwischen steht „alle 10 Min.“, bis jemand sie
   // sehen will; fortlaufend je Tag. Überholungen gelten für die Fahrten, die stehen bleiben.
   const [aufgeklappt, setAufgeklappt] = useState(false);
@@ -199,6 +204,96 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
     el.style.left = `${links}px`;
     el.style.top = `${oben >= rand ? oben : anker.bottom + rand}px`;
   }, [tipp]);
+  // Breite der Haltespalte in em der Tabellenschrift; null = die übliche. Die Wahl bleibt auf dem Gerät gespeichert.
+  const [haltbreite, setHaltbreite] = useState<number | null>(() => {
+    try {
+      const gemerkt = Number(localStorage.getItem(HALTBREITE_SCHLUESSEL));
+      return gemerkt >= HALTBREITE_GRENZEN[0] && gemerkt <= HALTBREITE_GRENZEN[1] ? gemerkt : null;
+    } catch {
+      return null;
+    }
+  });
+  const merkeHaltbreite = (em: number | null) => {
+    setHaltbreite(em);
+    try {
+      if (em === null) localStorage.removeItem(HALTBREITE_SCHLUESSEL);
+      else localStorage.setItem(HALTBREITE_SCHLUESSEL, String(em));
+    } catch {
+      // ohne Speicher gilt die Breite nur für diese Ansicht
+    }
+  };
+  // Ohne eigene Wahl ist die Spalte so breit wie ihr längster Eintrag, höchstens so breit wie bisher. Gemessen wird
+  // nach dem Zeichnen; bis dahin (und wo sich nichts messen lässt) gilt die übliche Breite.
+  const [passend, setPassend] = useState<number | null>(null);
+  const [schriftGeladen, setSchriftGeladen] = useState(0);
+  useEffect(() => {
+    // Die Hausschrift kommt nach: Mit ihr sind die Namen anders breit.
+    void document.fonts?.ready.then(() => setSchriftGeladen(1));
+  }, []);
+  useLayoutEffect(() => {
+    const r = rahmen.current;
+    const tafel = r?.querySelector('table');
+    if (!r || !tafel || haltbreite !== null) return;
+    const schriftPx = parseFloat(getComputedStyle(tafel).fontSize) || 16;
+    let breiteste = 0;
+    for (const th of tafel.querySelectorAll<HTMLElement>('tbody th[scope="row"]')) {
+      const inhalt = th.querySelector<HTMLElement>(`.${stil.haltInhalt}`);
+      let breite = 0;
+      if (inhalt) {
+        // Der Name ist abgeschnitten, wenn er nicht passt: Seine volle Breite steht in scrollWidth.
+        for (const kind of inhalt.children) breite += kind.classList.contains(stil.haltName) ? kind.scrollWidth : (kind as HTMLElement).offsetWidth;
+      } else {
+        const bereich = document.createRange();
+        bereich.selectNodeContents(th);
+        breite = bereich.getBoundingClientRect?.().width ?? 0;
+      }
+      if (breite === 0) continue;
+      const stilTh = getComputedStyle(th);
+      breiteste = Math.max(breiteste, breite + (parseFloat(stilTh.paddingLeft) || 0) + (parseFloat(stilTh.paddingRight) || 0));
+    }
+    setPassend(breiteste > 0 ? Math.ceil((breiteste / schriftPx) * 10) / 10 + 0.2 : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabelle.zeilen, schrift, haltbreite, wahl.von, wahl.nach, schriftGeladen]);
+  const zug = useRef<{ x: number; breite: number; schrift: number; em: number } | null>(null);
+  const setzeHaltbreite = (r: HTMLElement, em: number) => {
+    r.style.setProperty('--haltbreite', `${em}em`);
+    r.style.setProperty('--haltbreite-klein', `${em / 0.8125}em`);
+  };
+  const haltGriff = (
+    <span
+      className={stil.haltGriff}
+      aria-hidden="true"
+      title="Ziehen: Haltespalte schmaler oder breiter. Doppelklick: übliche Breite"
+      onPointerDown={(e) => {
+        const r = rahmen.current;
+        const tafel = e.currentTarget.closest('table');
+        if (!r || !tafel) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const breite = e.currentTarget.parentElement!.getBoundingClientRect().width;
+        const schriftPx = parseFloat(getComputedStyle(tafel).fontSize) || 16;
+        zug.current = { x: e.clientX, breite, schrift: schriftPx, em: breite / schriftPx };
+      }}
+      onPointerMove={(e) => {
+        const z = zug.current;
+        const r = rahmen.current;
+        if (!z || !r) return;
+        z.em = Math.max(HALTBREITE_GRENZEN[0], Math.min(HALTBREITE_GRENZEN[1], (z.breite + e.clientX - z.x) / z.schrift));
+        // Während des Ziehens nur die Breite am Rahmen: Die Tabelle wird nicht bei jedem Schritt neu aufgebaut.
+        setzeHaltbreite(r, z.em);
+      }}
+      onPointerUp={() => {
+        const z = zug.current;
+        zug.current = null;
+        if (z) merkeHaltbreite(Math.round(z.em * 10) / 10);
+      }}
+      onPointerCancel={() => (zug.current = null)}
+      onDoubleClick={() => merkeHaltbreite(null)}
+    />
+  );
+  // Zwei Finger: Abstand beim Aufsetzen und der Faktor, um den die Schrift seither gewachsen ist.
+  const griff = useRef<{ abstand: number; faktor: number } | null>(null);
+  const fingerAbstand = (e: React.TouchEvent) => Math.hypot(e.touches[0]!.clientX - e.touches[1]!.clientX, e.touches[0]!.clientY - e.touches[1]!.clientY);
   // Rechtsklick (oder Menütaste, Umschalt+F10) auf eine Haltestelle: Start und Ziel wählen.
   const [menue, setMenue] = useState<Menue | null>(null);
   const menueRef = useRef<HTMLDivElement | null>(null);
@@ -731,10 +826,37 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
             melde();
           }
         }}
-        style={{ '--schrift': schrift } as CSSProperties}
+        // Schieben bleibt beim Browser; zwei Finger vergrößern die Tabelle selbst, nicht die ganze Seite.
+        style={{ '--schrift': schrift, ...(haltbreite !== null ? { '--haltbreite': `${haltbreite}em`, '--haltbreite-klein': `${haltbreite / 0.8125}em` } : passend !== null ? { '--haltbreite': `min(42vw, 17em, ${passend}em)`, '--haltbreite-klein': `min(42vw, ${17 / 0.8125}em, ${passend / 0.8125}em)` } : {}), ...(onZoom ? { touchAction: 'pan-x pan-y' } : {}) } as CSSProperties}
         ref={rahmen}
         onWheel={vergissZiel}
-        onTouchStart={vergissZiel}
+        onTouchStart={(e) => {
+          vergissZiel();
+          griff.current = onZoom && e.touches.length === 2 ? { abstand: fingerAbstand(e), faktor: 1 } : null;
+        }}
+        onTouchMove={(e) => {
+          const g = griff.current;
+          if (!g || e.touches.length !== 2) return;
+          // Die Schrift bleibt zwischen halber und dreifacher Normalgröße.
+          const faktor = Math.max(0.5 / schrift, Math.min(3 / schrift, fingerAbstand(e) / g.abstand));
+          if (!Number.isFinite(faktor) || faktor === g.faktor) return;
+          const r = e.currentTarget;
+          const lage = r.getBoundingClientRect();
+          const x = (e.touches[0]!.clientX + e.touches[1]!.clientX) / 2 - lage.left;
+          const y = (e.touches[0]!.clientY + e.touches[1]!.clientY) / 2 - lage.top;
+          const schritt = faktor / g.faktor;
+          g.faktor = faktor;
+          // Während der Geste nur die Schriftgröße am Rahmen: Die Tabelle wird nicht bei jedem Schritt neu aufgebaut.
+          r.style.setProperty('--schrift', String(schrift * faktor));
+          // Die Stelle zwischen den Fingern bleibt stehen.
+          r.scrollLeft = (r.scrollLeft + x) * schritt - x;
+          r.scrollTop = (r.scrollTop + y) * schritt - y;
+        }}
+        onTouchEnd={() => {
+          const g = griff.current;
+          griff.current = null;
+          if (g && g.faktor !== 1) onZoom?.(g.faktor);
+        }}
         onMouseDown={(e) => {
           // Der Rollbalken gehört zum Rahmen, liegt aber außerhalb seines Inhalts (unter bzw. rechts davon).
           const r = e.currentTarget;
@@ -754,6 +876,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
             {istLaufend && (
               <tr className={stil.datumZeile}>
                 <th scope="row" className={stil.ecke}>
+                  {haltGriff}
                   Tag
                 </th>
                 {tage.map((t) => (
@@ -765,7 +888,9 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
             )}
             <tr>
               <th scope="col" className={stil.ecke} data-ecke>
-                Haltestelle
+                  {haltGriff}
+                {/* Über den Zeilen „Gattung“ und „Linie“ sagt das Wort nichts: Es bleibt nur für Vorleseprogramme. */}
+                <span className={stil.unsichtbar}>Haltestelle</span>
               </th>
               {tabelle.spalten.map((s, i) => {
                 const zeit = ersteZeit(s);
@@ -799,6 +924,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
             {mitGattung && (
               <tr className={stil.linienZeile}>
                 <th scope="row" className={stil.ecke}>
+                  {haltGriff}
                   Gattung
                 </th>
                 {tabelle.spalten.map((s, si) => {
@@ -818,6 +944,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
             {mitLinie && (
               <tr className={stil.linienZeile}>
                 <th scope="row" className={stil.ecke}>
+                  {haltGriff}
                   Linie
                 </th>
                 {tabelle.spalten.map((s, si) => {
