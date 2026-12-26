@@ -21,6 +21,8 @@
   color: var(--tinte);
   box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 30%);
   overflow: auto;
+  /* Der Platz für den Rollbalken zählt von vornherein zur Breite – sonst nimmt er ihn dem Inhalt weg, und das Fenster läuft quer. */
+  scrollbar-gutter: stable;
 }
 
 .kopf {
@@ -64,8 +66,10 @@
   margin-top: var(--raum-3);
 }
 
+/* Ist der Bildschirm schmaler als der Laufweg, wird die Fahrt schmaler und lange Haltenamen brechen um, statt dass das Fenster quer läuft. */
 .fahrt {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .tage {
