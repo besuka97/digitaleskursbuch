@@ -97,10 +97,12 @@ export function ordneZu(plaetze: Platz[], halte: HaltDerFahrt[]): number[] {
       ergebnis[i] = j;
       i++;
       j++;
-    } else if (beste[i * breite + j + 1] === ziel) {
-      j++;
-    } else {
+    } else if (beste[(i + 1) * breite + j] === ziel) {
+      // Erst den Platz auslassen, nicht den Halt: Kommt die Fahrt später noch einmal am selben Bahnhof vorbei
+      // (Durchbindung zurück), gehört der erste Halt in die Zeile.
       i++;
+    } else {
+      j++;
     }
   }
   return ergebnis;
