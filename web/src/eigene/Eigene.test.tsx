@@ -160,7 +160,8 @@ test('eine eigene Tabelle gilt für beide Richtungen: Die Liste führt zur Gegen
   const hin = (await ladeTabelle(id, 'mo-fr', false, false)).zeilen.map((z) => z.name);
   await nutzer.click(within(ordner).getAllByRole('link').find((a) => a.getAttribute('href') === `/eigene/${eigene}/gegen`)!);
   // Die Zeilen über den Halten (Tage, Linie) zählen nicht mit.
-  const zurueck = (await haltnamen()).filter((n) => hin.includes(n));
+  // Am ersten und letzten Halt steht hinter dem Namen „ab“ bzw. „an“.
+  const zurueck = (await haltnamen()).map((n) => (hin.includes(n) ? n : n.replace(/(an|ab)$/, ''))).filter((n) => hin.includes(n));
   expect(zurueck).toEqual([...hin].reverse());
 });
 

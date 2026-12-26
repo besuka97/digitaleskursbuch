@@ -250,10 +250,10 @@ test('Wendeschleife: zweiter Halt am Endbahnhof ist kein „weiter nach …“',
 test('getrennte An-/Ab-Zeilen zeigen Ankunft und Abfahrt; Trennlinie einer ausgeblendeten Zeile wandert zur Zeile davor', () => {
   const t = dienst.tabelle('anab', { art: 'mo-fr' }) as Tabelle;
   expect(t.zeilen.map((z) => `${z.name} ${z.art}${z.trennlinie ? ' /' : ''}`)).toEqual([
-    'Hauptbahnhof beide /', // Friedhof (ausgeblendet) trug die Trennlinie
+    'Hauptbahnhof ab /', // erster Halt: nur Abfahrt. Friedhof (ausgeblendet) trug die Trennlinie
     'Kronenplatz an /', // zwischen Ankunft und Abfahrt steht immer eine Trennlinie
     'Kronenplatz ab',
-    'Endstation beide',
+    'Endstation an', // letzter Halt: nur Ankunft
   ]);
   const acht = t.spalten.find((s) => s.zellen[0] === 8 * 3600)!;
   expect(acht.zellen.slice(1, 3)).toEqual([8 * 3600 + 600, 8 * 3600 + 600]);

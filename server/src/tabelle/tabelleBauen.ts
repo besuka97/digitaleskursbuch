@@ -612,6 +612,14 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       }
     }
 
+    // Am ersten Halt der Tabelle steht nur die Abfahrt, am letzten nur die Ankunft – von selbst, wenn die Vorlage dort
+    // eine einzige Zeile ohne Angabe hat. Nicht bei der Ringlinie: Dort ist die Naht kein Ende.
+    if (datei.kursbuch?.ring !== true && zeilen.length >= 2) {
+      const letzte = zeilen.length - 1;
+      if (zeilen[0].art === 'beide' && sortierZeilen[1].platz !== sortierZeilen[0].platz) zeilen[0].art = sortierZeilen[0].art = 'ab';
+      if (zeilen[letzte].art === 'beide' && sortierZeilen[letzte - 1].platz !== sortierZeilen[letzte].platz) zeilen[letzte].art = sortierZeilen[letzte].art = 'an';
+    }
+
     // Stehen mehrere verschiedene Steige eines Bahnhofs in der Vorlage, trifft jeder Platz nur seinen Steig.
     const steigeJeBahnhof = new Map<string, Set<string>>();
     for (const p of plaetzeRoh) {
