@@ -73,6 +73,16 @@
   border-bottom: 1px solid var(--tinte-leise);
 }
 
+.eckTag {
+  position: absolute;
+  top: 3px;
+  left: 6px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
 /* Haltenamen neben der Fläche (Zeit waagrecht). */
 .name {
   position: absolute;

@@ -679,3 +679,31 @@ tbody tr.anschlussUnten > * {
 .haltGriff:active {
   background: linear-gradient(to right, transparent 4px, var(--fokus) 4px, var(--fokus) 7px, transparent 7px);
 }
+
+/* Mit dem Finger: breiter zu greifen und als Anfasser zu sehen. */
+@media (pointer: coarse) {
+  .haltGriff {
+    right: -8px;
+    width: 26px;
+  }
+
+  .haltGriff::after {
+    content: '';
+    position: absolute;
+    top: 15%;
+    bottom: 15%;
+    left: 14px;
+    width: 5px;
+    border-radius: 3px;
+    background: var(--tinte-leise);
+  }
+
+  .haltGriff:hover,
+  .haltGriff:active {
+    background: none;
+  }
+
+  .haltGriff:active::after {
+    background: var(--fokus);
+  }
+}

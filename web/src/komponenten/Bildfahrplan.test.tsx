@@ -63,22 +63,35 @@ test('mit dem Finger hebt das erste Antippen hervor, erst das zweite öffnet das
   await screen.findByRole('dialog');
 });
 
-test('zwei Finger, die auseinandergehen, verlangen einen größeren Maßstab im Verhältnis ihres Abstands', () => {
-  const faktoren: number[] = [];
+test('zwei Finger dehnen die Achse, längs der sie auseinandergehen: waagrecht die Strecke, senkrecht die Zeit, schräg beide', () => {
+  const faktoren: [number, number][] = [];
   const { container } = render(
     <MemoryRouter>
-      <Bildfahrplan hin={hin} gegen={gegen} startZeit={null} zeitachse="senkrecht" massstab={1} onZoom={(f) => faktoren.push(f)} />
+      <Bildfahrplan hin={hin} gegen={gegen} startZeit={null} zeitachse="senkrecht" massstab={1} onZoom={(zeit, strecke) => faktoren.push([zeit, strecke])} />
     </MemoryRouter>,
   );
   const rahmen = container.querySelector('[data-zeitachse]')!;
-  const finger = (x1: number, x2: number) => ({ touches: [{ clientX: x1, clientY: 200 }, { clientX: x2, clientY: 200 }] });
-  fireEvent.touchStart(rahmen, finger(100, 200));
-  fireEvent.touchMove(rahmen, finger(50, 250));
-  expect(faktoren).toHaveLength(1);
-  expect(faktoren[0]).toBeCloseTo(2, 5);
-  // Ein einzelner Finger schiebt nur.
-  fireEvent.touchEnd(rahmen, { touches: [] });
-  fireEvent.touchStart(rahmen, { touches: [{ clientX: 100, clientY: 200 }] });
-  fireEvent.touchMove(rahmen, { touches: [{ clientX: 300, clientY: 200 }] });
-  expect(faktoren).toHaveLength(1);
+  const finger = (a: [number, number], b: [number, number]) => ({ touches: [{ clientX: a[0], clientY: a[1] }, { clientX: b[0], clientY: b[1] }] });
+  const geste = async (von: ReturnType<typeof finger>, nach: ReturnType<typeof finger>) => {
+    fireEvent.touchStart(rahmen, von);
+    fireEvent.touchMove(rahmen, nach);
+    fireEvent.touchEnd(rahmen, { touches: [] });
+    return faktoren.pop();
+  };
+  // Zeit senkrecht: Die Strecke liegt waagrecht.
+  return (async () => {
+    const waagrecht = await geste(finger([100, 200], [200, 205]), finger([50, 200], [250, 205]));
+    expect(waagrecht![0]).toBe(1);
+    expect(waagrecht![1]).toBeCloseTo(2, 5);
+    const senkrecht = await geste(finger([100, 100], [105, 200]), finger([100, 50], [105, 350]));
+    expect(senkrecht![0]).toBeCloseTo(3, 5);
+    expect(senkrecht![1]).toBe(1);
+    const schraeg = await geste(finger([100, 100], [200, 200]), finger([50, 50], [250, 250]));
+    expect(schraeg![0]).toBeCloseTo(2, 5);
+    expect(schraeg![1]).toBeCloseTo(2, 5);
+    // Ein einzelner Finger schiebt nur.
+    fireEvent.touchStart(rahmen, { touches: [{ clientX: 100, clientY: 200 }] });
+    fireEvent.touchMove(rahmen, { touches: [{ clientX: 300, clientY: 200 }] });
+    expect(faktoren).toHaveLength(0);
+  })();
 });

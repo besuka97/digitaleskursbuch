@@ -266,9 +266,12 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
   const [randzeiten, setRandzeiten] = useRandzeiten();
   const [zeitStufe, setZeitStufe] = useBildStufe('kursbuch.bild.zeit');
   const [streckenStufe, setStreckenStufe] = useBildStufe('kursbuch.bild.strecke');
-  // Mit zwei Fingern lässt sich das Bild stufenlos aufziehen: ein Faktor auf beide Stufen, bis eine Stufe neu gewählt wird.
-  const [bildFein, setBildFein] = useState(1);
-  const zoomeBild = useCallback((faktor: number) => setBildFein((f) => Math.max(0.1, Math.min(10, f * faktor))), []);
+  // Mit zwei Fingern lässt sich das Bild stufenlos aufziehen: je Achse ein Faktor auf ihre Stufe, bis sie neu gewählt wird.
+  const [bildFein, setBildFein] = useState({ zeit: 1, strecke: 1 });
+  const zoomeBild = useCallback((zeit: number, strecke: number) => {
+    const begrenzt = (f: number) => Math.max(0.1, Math.min(10, f));
+    setBildFein((f) => ({ zeit: begrenzt(f.zeit * zeit), strecke: begrenzt(f.strecke * strecke) }));
+  }, []);
   // Gilt für alle Tabellen, bis der Tab geschlossen wird; steht deshalb nicht in der Adresse.
   const [vergangen, merkeVergangen] = useGemerkt('kursbuch.vergangen', () => false);
 
@@ -741,17 +744,17 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
               <>
                 {(
                   [
-                    ['Zeit', zeitStufe, (n: number) => (setBildFein(1), setZeitStufe(n))],
-                    ['Strecke', streckenStufe, (n: number) => (setBildFein(1), setStreckenStufe(n))],
+                    ['Zeit', zeitStufe, (n: number) => (setBildFein((f) => ({ ...f, zeit: 1 })), setZeitStufe(n)), bildFein.zeit],
+                    ['Strecke', streckenStufe, (n: number) => (setBildFein((f) => ({ ...f, strecke: 1 })), setStreckenStufe(n)), bildFein.strecke],
                   ] as const
-                ).map(([name, stufe, setze], i) => (
+                ).map(([name, stufe, setze, fein], i) => (
                   <div key={name} className={i === 0 ? stil.schrift : `${stil.schrift} ${stil.schriftFolge}`} role="group" aria-label={`Maßstab ${name}`}>
                     <span>{name}</span>
                     <button type="button" onClick={() => setze(stufe - 1)} disabled={stufe === 0} aria-label={`${name} kleiner`}>
                       −
                     </button>
-                    <button type="button" onClick={() => setze(BILD_NORMAL)} disabled={stufe === BILD_NORMAL && bildFein === 1} aria-label={`${name} auf normale Größe`}>
-                      {prozent(BILD_STUFEN[stufe]! * bildFein)}
+                    <button type="button" onClick={() => setze(BILD_NORMAL)} disabled={stufe === BILD_NORMAL && fein === 1} aria-label={`${name} auf normale Größe`}>
+                      {prozent(BILD_STUFEN[stufe]! * fein)}
                     </button>
                     <button type="button" onClick={() => setze(stufe + 1)} disabled={stufe === BILD_STUFEN.length - 1} aria-label={`${name} größer`}>
                       +
@@ -828,8 +831,8 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
             }
             startZeit={startZeit}
             zeitachse={zeitachse}
-            massstab={BILD_STUFEN[zeitStufe]! * bildFein}
-            streckenMassstab={BILD_STUFEN[streckenStufe]! * bildFein}
+            massstab={BILD_STUFEN[zeitStufe]! * bildFein.zeit}
+            streckenMassstab={BILD_STUFEN[streckenStufe]! * bildFein.strecke}
             onZoom={zoomeBild}
             ohne={ohneRichtung}
           />

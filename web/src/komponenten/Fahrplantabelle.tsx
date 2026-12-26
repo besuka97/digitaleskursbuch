@@ -121,7 +121,7 @@ export function Fahrplantabelle(props: Props) {
 
 const HALTBREITE_SCHLUESSEL = 'kursbuch.haltbreite';
 /** Schmalste und breiteste Haltespalte in em. */
-const HALTBREITE_GRENZEN = [4, 30] as const;
+const HALTBREITE_GRENZEN = [2.5, 30] as const;
 const KEIN_WECHSEL = new Map<number, Platzwechsel[]>();
 /** Ab so vielen Zeilen steht der Takt eines Abschnitts senkrecht ausgeschrieben („alle 10 Min.“). */
 const TAKT_AUSGESCHRIEBEN_AB = 4;
@@ -251,7 +251,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
       const stilTh = getComputedStyle(th);
       breiteste = Math.max(breiteste, breite + (parseFloat(stilTh.paddingLeft) || 0) + (parseFloat(stilTh.paddingRight) || 0));
     }
-    setPassend(breiteste > 0 ? Math.ceil((breiteste / schriftPx) * 10) / 10 + 0.2 : null);
+    setPassend(breiteste > 0 ? Math.ceil((breiteste / schriftPx) * 10 + 2) / 10 : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabelle.zeilen, schrift, haltbreite, wahl.von, wahl.nach, schriftGeladen]);
   const zug = useRef<{ x: number; breite: number; schrift: number; em: number } | null>(null);
@@ -279,6 +279,8 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
         const r = rahmen.current;
         if (!z || !r) return;
         z.em = Math.max(HALTBREITE_GRENZEN[0], Math.min(HALTBREITE_GRENZEN[1], (z.breite + e.clientX - z.x) / z.schrift));
+        // Schmaler als vorher muss immer gehen, auch wenn die Schrift groß gezogen ist.
+        if (e.clientX < z.x) z.em = Math.min(z.em, z.breite / z.schrift);
         // Während des Ziehens nur die Breite am Rahmen: Die Tabelle wird nicht bei jedem Schritt neu aufgebaut.
         setzeHaltbreite(r, z.em);
       }}

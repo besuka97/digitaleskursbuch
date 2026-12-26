@@ -28,8 +28,8 @@ interface Props {
   streckenMassstab?: number;
   /** Ausgeblendete Richtungen: Ihre Linien fehlen, Achsen und Abstände bleiben, wie sie sind. */
   ohne?: { hin?: boolean; gegen?: boolean };
-  /** Zwei Finger ziehen das Bild auf oder zusammen: `faktor` gilt für beide Maßstäbe, bezogen auf den Stand davor. */
-  onZoom?: (faktor: number) => void;
+  /** Zwei Finger ziehen das Bild auf oder zusammen: Faktoren für Zeit und Strecke, bezogen auf den Stand davor. */
+  onZoom?: (zeit: number, strecke: number) => void;
 }
 
 const TAG = 86_400;
@@ -119,16 +119,25 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
   // sollen die Halte nicht springen. Ein Halt, der später dazukommt, bekommt den Ersatzabstand.
   const fest = useRef<{ sprung: string; abstaende: FesteAbstaende; summe: number } | null>(null);
   const lagen = useMemo(() => {
+    // Vergrößert wächst die Achse genau mit dem Maßstab: Der Mindestabstand bremste sie sonst, solange viele Halte
+    // an ihm hängen (schmaler Bildschirm). Die Abstände nähern sich dabei immer mehr den wahren Verhältnissen.
+    const lege = (werte: number[], laenge: number): number[] => {
+      const l = haltLagen(werte, laenge, mindest);
+      if (streckenMassstab <= 1) return l;
+      const grund = haltLagen(werte, laenge / streckenMassstab, MINDEST);
+      const f = (grund[grund.length - 1]! * streckenMassstab) / (l[l.length - 1] || 1);
+      return f > 1 ? l.map((x) => x * f) : l;
+    };
     if (!laufend) {
       fest.current = null;
       const { werte } = abstaende(halte, linien);
-      return haltLagen(werte, quer, mindest);
+      return lege(werte, quer);
     }
     if (fest.current && fest.current.sprung !== laufend.sprung) fest.current = null;
     const a = abstaende(halte, linien, fest.current?.abstaende);
     const summe = a.werte.reduce((x, y) => x + y, 0) || 1;
     if (!fest.current && !gegenOffen && linien.length > 0) fest.current = { sprung: laufend.sprung, abstaende: a.fest, summe };
-    return haltLagen(a.werte, quer * (summe / (fest.current?.summe ?? summe)), mindest);
+    return lege(a.werte, quer * (summe / (fest.current?.summe ?? summe)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [halte, linien, quer, laufend?.sprung, gegenOffen]);
   const breit = (lagen[lagen.length - 1] ?? 0) + 2 * SAUM;
@@ -214,6 +223,8 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
   const hervorLinie = hervor !== null ? linien[hervor] : undefined;
 
   // ---- Lage: Start, Festhalten der Stelle, Meldung an die fortlaufende Ansicht ----
+  /** Fortlaufend: der Tag an der Anfangskante des Ausschnitts, für das Eckfeld. */
+  const [eckTag, setEckTag] = useState<string | null>(null);
   const kante = useRef<Kante | null>(null);
   /** Wohin noch geschoben werden soll; bleibt offen, solange der Inhalt dafür zu kurz ist (der Folgetag fehlt noch). */
   const ziel = useRef<Kante | null>(null);
@@ -239,6 +250,7 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
     if (s.tage.length === 0) return;
     const sicht = Math.max(1, (s.senkrecht ? r.clientHeight : r.clientWidth) - s.stunden);
     const tagLinks = s.tage[Math.max(0, Math.min(s.tage.length - 1, Math.floor((links / s.px + 1) / TAG)))]!;
+    setEckTag(tagLinks);
     onLage.current?.(
       {
         links,
@@ -285,20 +297,36 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tageText, t0, lang, px, senkrecht, sprung, groesse, laufend ? null : hin]);
 
-  // ---- Zwei Finger: Zeit und Strecke gemeinsam größer oder kleiner, die Stelle zwischen den Fingern bleibt stehen ----
-  const griff = useRef<{ abstand: number; wartet: boolean } | null>(null);
+  // ---- Zwei Finger: Jede Achse folgt dem Abstand der Finger längs von ihr; die Stelle dazwischen bleibt stehen ----
+  // Waagrecht auseinanderziehen dehnt nur, was waagrecht liegt (Strecke oder Zeit), schräg beides.
+  const griff = useRef<{ dx: number; dy: number; mitX: boolean; mitY: boolean; wartet: boolean } | null>(null);
   /** Quer zur Zeit: Anteil der Stelle an der Halteachse und ihr Ort im Rahmen, bis das Bild neu gezeichnet ist. */
   const querZiel = useRef<{ anteil: number; ort: number } | null>(null);
-  const fingerAbstand = (e: React.TouchEvent) => Math.hypot(e.touches[0]!.clientX - e.touches[1]!.clientX, e.touches[0]!.clientY - e.touches[1]!.clientY);
+  /** Darunter sagt der Abstand längs einer Achse nichts: Kleine Bewegungen gäben riesige Faktoren. */
+  const FINGER_MINDEST = 24;
+  const fingerSpanne = (e: React.TouchEvent) => ({
+    dx: Math.max(FINGER_MINDEST, Math.abs(e.touches[0]!.clientX - e.touches[1]!.clientX)),
+    dy: Math.max(FINGER_MINDEST, Math.abs(e.touches[0]!.clientY - e.touches[1]!.clientY)),
+  });
+  const greife = (e: React.TouchEvent) => {
+    if (e.touches.length !== 2) return null;
+    const { dx, dy } = fingerSpanne(e);
+    const abstand = Math.hypot(dx, dy);
+    // Eine Achse macht mit, wenn die Finger längs von ihr deutlich auseinanderliegen.
+    return { dx, dy, mitX: dx >= 0.4 * abstand, mitY: dy >= 0.4 * abstand, wartet: false };
+  };
   const ziehe = (e: React.TouchEvent) => {
     const r = rahmen.current;
     const g = griff.current;
     if (!r || !g || !onZoom || e.touches.length !== 2 || g.wartet) return;
-    const abstand = fingerAbstand(e);
-    const faktor = abstand / g.abstand;
-    if (!Number.isFinite(faktor) || Math.abs(faktor - 1) < 0.02) return;
-    g.abstand = abstand;
-    // Höchstens ein Schritt je Bild: Jeder zeichnet alle Linien neu.
+    const { dx, dy } = fingerSpanne(e);
+    const fx = g.mitX ? dx / g.dx : 1;
+    const fy = g.mitY ? dy / g.dy : 1;
+    if (Math.abs(fx - 1) < 0.02 && Math.abs(fy - 1) < 0.02) return;
+    g.dx = dx;
+    g.dy = dy;
+    const faktor = senkrecht ? fy : fx;
+    const faktorStrecke = senkrecht ? fx : fy;
     g.wartet = true;
     requestAnimationFrame(() => (g.wartet = false));
     const lage = r.getBoundingClientRect();
@@ -310,7 +338,7 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
     ziel.current = null;
     const ortQuer = (senkrecht ? x : y) - leiste.stunden;
     querZiel.current = { anteil: ((senkrecht ? r.scrollLeft : r.scrollTop) + ortQuer) / Math.max(1, breit), ort: ortQuer };
-    onZoom(faktor);
+    onZoom(faktor, faktorStrecke);
   };
   useLayoutEffect(() => {
     const r = rahmen.current;
@@ -368,6 +396,7 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
       </div>
     );
 
+  const datumImEck = laufend ? (eckTag !== null && tage.includes(eckTag) ? eckTag : (tage[0] ?? null)) : /^\d{4}-\d{2}-\d{2}$/.test(hin.tage.auswahl) ? hin.tage.auswahl : null;
   const flaecheBreite = senkrecht ? breit : lang;
   const flaecheHoehe = senkrecht ? lang : breit;
   const spalten = senkrecht ? `${leiste.stunden}px ${flaecheBreite}px` : `${leiste.namen}px ${flaecheBreite}px`;
@@ -400,7 +429,7 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
         onTouchStart={(e) => {
           finger.current = true;
           ziel.current = null;
-          griff.current = e.touches.length === 2 ? { abstand: fingerAbstand(e), wartet: false } : null;
+          griff.current = greife(e);
         }}
         onTouchMove={ziehe}
         onTouchEnd={() => {
@@ -446,7 +475,10 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZei
               </span>
             ))}
           </div>
-          <div className={stil.ecke} style={senkrecht ? { width: leiste.stunden, height: leiste.namen } : { width: leiste.namen, height: leiste.stunden }} />
+          <div className={stil.ecke} style={senkrecht ? { width: leiste.stunden, height: leiste.namen } : { width: leiste.namen, height: leiste.stunden }}>
+            {/* Der Tag, der gerade zu sehen ist: fortlaufend der an der Anfangskante, sonst das gewählte Datum. */}
+            {datumImEck && <span className={stil.eckTag}>{tagKurz(datumImEck)}</span>}
+          </div>
         </div>
       </div>
     </div>
