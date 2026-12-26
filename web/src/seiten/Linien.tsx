@@ -4,6 +4,7 @@ import { VERKEHRSMITTEL, type LinieKurz, type Uebersicht, type VerkehrsmittelId 
 import { ApiFehler, ladeLinien, ladeUebersicht } from '../api';
 import { Hinweis } from '../komponenten/Hinweis';
 import { Kopf } from '../komponenten/Kopf';
+import { liesGruppierung, merkeGruppierung } from '../gruppierung';
 import { LinienListe } from '../komponenten/LinienListe';
 import { landName, landPfad } from '../land';
 import { useLand } from '../landwahl';
@@ -12,7 +13,7 @@ import stil from './Linien.module.css';
 
 // Schon geladene Linien je Auswahl: Wer von einer Tabelle zurückkommt, findet die Liste so vor, wie er sie verlassen
 // hat, samt nachgeladener Seiten; nur so ist die Seite lang genug für die gemerkte Scrollposition.
-const gemerkt = new Map<string, { linien: LinieKurz[]; gesamt: number; familien: number; seiten: number }>();
+const gemerkt = new Map<string, { linien: LinieKurz[]; gesamt: number; verschieden: number; seiten: number }>();
 
 // Ebenso die Übersicht je Land: Aus ihr kommt die Auswahl der Unternehmen über der Liste. Erschiene sie erst nach
 // dem Zurückscrollen, stünde die Liste um ihre Höhe versetzt.
@@ -25,26 +26,29 @@ export function vergissLinienlisten(): void {
 }
 
 export function Linien() {
-  // Zwei Zugänge: /v/<verkehrsmittel> (mit Unternehmen als Filter) und /u/<unternehmen> (alle Verkehrsmittel).
-  // Beide gibt es auch je Land: /l/<land>/v/… und /l/<land>/u/…
+  // Drei Zugänge: /v/<verkehrsmittel> (mit Unternehmen als Filter), /u/<unternehmen> und /s/<system> (je alle
+  // Verkehrsmittel). Alle gibt es auch je Land: /l/<land>/v/…, /l/<land>/u/… und /l/<land>/s/…
   // Ohne Land in der Adresse gilt das gemerkte, wie auf der Startseite.
-  const { verkehrsmittel, unternehmen: firma } = useParams();
+  const { verkehrsmittel, unternehmen: firma, system } = useParams();
   const { land, bereit } = useLand();
   const wurzel = landPfad(land);
   const vm = VERKEHRSMITTEL.find((v) => v.id === verkehrsmittel);
   const [parameter, setParameter] = useSearchParams();
   const unternehmen = firma ?? parameter.get('unternehmen') ?? '';
-  // Ein Verkehrsmittel steht nach Unternehmen gruppiert da, solange keines gewählt ist; abwählen lässt es sich (`gruppe=keine`).
-  const ungruppiert = parameter.get('gruppe') === 'keine';
-  const gruppiert = firma === undefined && !unternehmen && !ungruppiert;
-  useSeitentitel(firma ?? vm?.name ?? null);
+  // Ein Verkehrsmittel steht gegliedert da, solange kein Unternehmen gewählt ist: nach System oder nach Unternehmen
+  // (ohne Angabe in der Adresse wie auf der Startseite gewählt) oder gar nicht (`gruppe=keine`).
+  const gewaehlt = parameter.get('gruppe');
+  const gliederung: 'system' | 'unternehmen' | 'keine' = gewaehlt === 'system' || gewaehlt === 'unternehmen' || gewaehlt === 'keine' ? gewaehlt : liesGruppierung();
+  const gruppiert = firma === undefined && system === undefined && !unternehmen && gliederung !== 'keine';
+  const gruppe = gruppiert ? (gliederung as 'system' | 'unternehmen') : undefined;
+  useSeitentitel(system ?? firma ?? vm?.name ?? null);
 
-  const merkName = `${land ?? ''}|${verkehrsmittel ?? ''}|${unternehmen}|${gruppiert ? 'g' : ''}`;
+  const merkName = `${land ?? ''}|${verkehrsmittel ?? ''}|${unternehmen}|${system ?? ''}|${gruppe ?? ''}`;
   const stand = gemerkt.get(merkName);
   const [uebersicht, setUebersicht] = useState<Uebersicht | null>(uebersichtGemerkt.get(land ?? '') ?? null);
   const [linien, setLinien] = useState<LinieKurz[]>(stand?.linien ?? []);
   const [gesamt, setGesamt] = useState<number | null>(stand?.gesamt ?? null);
-  const [familien, setFamilien] = useState(stand?.familien ?? 0);
+  const [verschieden, setVerschieden] = useState(stand?.verschieden ?? 0);
   const [seite, setSeite] = useState(stand?.seiten ?? 1);
   // Für welche Auswahl die Liste steht und wie viele Seiten davon schon da sind: Die lädt niemand noch einmal.
   const geladen = useRef({ name: merkName, seiten: stand?.seiten ?? 0 });
@@ -66,24 +70,24 @@ export function Linien() {
     geladen.current = { name: merkName, seiten: s?.seiten ?? 0 };
     setLinien(s?.linien ?? []);
     setGesamt(s?.gesamt ?? null);
-    setFamilien(s?.familien ?? 0);
+    setVerschieden(s?.verschieden ?? 0);
     setSeite(s?.seiten ?? 1);
   }, [merkName]);
 
   useEffect(() => {
-    if ((!vm && firma === undefined) || !bereit || geladen.current.seiten >= seite) return;
+    if ((!vm && firma === undefined && system === undefined) || !bereit || geladen.current.seiten >= seite) return;
     const abbruch = new AbortController();
     setLaedt(true);
-    ladeLinien({ land, verkehrsmittel: vm?.id as VerkehrsmittelId | undefined, unternehmen: unternehmen || undefined, gruppe: gruppiert ? 'unternehmen' : undefined, seite }, abbruch.signal).then(
+    ladeLinien({ land, verkehrsmittel: vm?.id as VerkehrsmittelId | undefined, unternehmen: unternehmen || undefined, system, gruppe, seite }, abbruch.signal).then(
       (s) => {
         geladen.current = { name: merkName, seiten: seite };
         setLinien((bisher) => {
           const alle = seite === 1 ? s.linien : [...bisher, ...s.linien];
-          gemerkt.set(merkName, { linien: alle, gesamt: s.gesamt, familien: s.familien, seiten: seite });
+          gemerkt.set(merkName, { linien: alle, gesamt: s.gesamt, verschieden: s.verschieden, seiten: seite });
           return alle;
         });
         setGesamt(s.gesamt);
-        setFamilien(s.familien);
+        setVerschieden(s.verschieden);
         setLaedt(false);
         setFehler(null);
       },
@@ -96,7 +100,7 @@ export function Linien() {
     );
     return () => abbruch.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [land, bereit, vm, firma, unternehmen, gruppiert, seite]);
+  }, [land, bereit, vm, firma, system, unternehmen, gruppe, seite]);
 
   const mehr = gesamt !== null && linien.length < gesamt;
   const ladeMehr = useCallback(() => {
@@ -112,7 +116,7 @@ export function Linien() {
     return () => beobachter.disconnect();
   }, [ladeMehr, mehr]);
 
-  if (!vm && firma === undefined) {
+  if (!vm && firma === undefined && system === undefined) {
     return (
       <>
         <Kopf />
@@ -122,23 +126,25 @@ export function Linien() {
   }
 
   const firmen = uebersicht?.unternehmen ?? [];
+  const hatSysteme = (uebersicht?.systeme.length ?? 0) > 0;
+  const eigeneSeite = firma !== undefined || system !== undefined;
   return (
     <>
       <Kopf>
-        <h1 className={stil.titel}>{firma ?? vm?.name}</h1>
+        <h1 className={stil.titel}>{system ?? firma ?? vm?.name}</h1>
       </Kopf>
       <main className={stil.inhalt}>
         <nav className={stil.zurueck}>
           <Link to={wurzel || '/'}>Startseite</Link>
           {land !== undefined && <span className={stil.ort}>{landName(land)}</span>}
         </nav>
-        {firma === undefined && firmen.length > 1 && (
+        {!eigeneSeite && firmen.length > 1 && (
           <p className={stil.filter}>
             <label htmlFor="unternehmen">Verkehrsunternehmen</label>
             <select
               id="unternehmen"
               value={unternehmen}
-              onChange={(e) => setParameter(e.target.value ? { unternehmen: e.target.value } : ungruppiert ? { gruppe: 'keine' } : {}, { replace: true })}
+              onChange={(e) => setParameter(e.target.value ? { unternehmen: e.target.value } : gewaehlt ? { gruppe: gliederung } : {}, { replace: true })}
             >
               <option value="">Alle</option>
               {firmen.map((f) => (
@@ -148,24 +154,41 @@ export function Linien() {
               ))}
             </select>
             {!unternehmen && (
-              <label className={stil.schalter}>
-                <input
-                  type="checkbox"
-                  checked={gruppiert}
-                  onChange={(e) => setParameter(e.target.checked ? {} : { gruppe: 'keine' }, { replace: true })}
-                />
-                Nach Verkehrsunternehmen gruppieren
-              </label>
+              <>
+                <label htmlFor="gliederung" className={stil.schalter}>
+                  Gliederung
+                </label>
+                <select
+                  id="gliederung"
+                  // Ohne Systeme ist „nach System“ dasselbe wie „nach Unternehmen“.
+                  value={gliederung === 'system' && !hatSysteme ? 'unternehmen' : gliederung}
+                  onChange={(e) => {
+                    const wahl = e.target.value as 'system' | 'unternehmen' | 'keine';
+                    if (wahl !== 'keine') merkeGruppierung(wahl);
+                    setParameter({ gruppe: wahl }, { replace: true });
+                  }}
+                >
+                  {hatSysteme && <option value="system">nach System</option>}
+                  <option value="unternehmen">nach Unternehmen</option>
+                  <option value="keine">ohne Gruppen</option>
+                </select>
+              </>
             )}
           </p>
         )}
         {fehler && <Hinweis titel={fehler} />}
         {gesamt !== null && (
-          <p className={stil.anzahl} aria-live="polite">
-            {gesamt - familien === 1 ? '1 Linie' : `${gesamt - familien} Linien`}
+          <p className={stil.anzahl} role="status">
+            {verschieden === 1 ? '1 Linie' : `${verschieden} Linien`}
           </p>
         )}
-        <LinienListe linien={linien} mitUnternehmen={firma === undefined && firmen.length > 1} gruppiert={gruppiert} firmaLink={(u) => `${wurzel}/u/${encodeURIComponent(u)}`} />
+        <LinienListe
+          linien={linien}
+          mitUnternehmen={firma === undefined && firmen.length > 1}
+          gruppiert={gruppiert}
+          firmaLink={(u) => `${wurzel}/u/${encodeURIComponent(u)}`}
+          systemLink={(s) => `${wurzel}/s/${encodeURIComponent(s)}`}
+        />
         {gesamt === 0 && !laedt && <Hinweis titel="Für diese Auswahl gibt es keine Linien." />}
         {laedt && <p className={stil.anzahl}>Linien werden geladen …</p>}
         <div ref={waechter} />

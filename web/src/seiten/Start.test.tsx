@@ -140,7 +140,7 @@ test('Linienliste eines Verkehrsmittels: je Unternehmen ein Abschnitt; abgewähl
     // Die Überschrift führt zur Seite des Unternehmens.
     expect(within(abschnitt).getByRole('heading').querySelector('a')?.getAttribute('href')).toBe(`/u/${encodeURIComponent(firma)}`);
   }
-  await nutzer.click(screen.getByRole('checkbox'));
+  await nutzer.selectOptions(screen.getByRole('combobox', { name: 'Gliederung' }), 'keine');
   await waitFor(() => expect(screen.queryAllByRole('region')).toHaveLength(0), lang);
   await waitFor(() => expect(tabellenLinks(document.body)).toHaveLength(derArt.length), lang);
 });

@@ -43,6 +43,11 @@ export async function hole<T>(pfad: string, optionen?: RequestInit): Promise<T> 
 }
 
 const uebersichten = new Map<string, Promise<Uebersicht>>();
+/** Vergisst die gemerkten Übersichten (für Tests). */
+export function vergissUebersichten(): void {
+  uebersichten.clear();
+}
+
 /** Die Übersicht des ganzen Bestands, mit `land` (Kürzel aus der Adresse) die eines Landes. */
 export function ladeUebersicht(land?: string): Promise<Uebersicht> {
   const k = land ?? '';
@@ -77,8 +82,10 @@ export interface LinienFilter {
   land?: string;
   verkehrsmittel?: VerkehrsmittelId;
   unternehmen?: string;
+  /** Nur die Linien dieses Systems. */
+  system?: string;
   suche?: string;
-  gruppe?: 'unternehmen';
+  gruppe?: 'unternehmen' | 'system';
   seite?: number;
 }
 
@@ -87,6 +94,7 @@ export function ladeLinien(f: LinienFilter, signal?: AbortSignal): Promise<Linie
   if (f.land) p.set('land', f.land);
   if (f.verkehrsmittel) p.set('verkehrsmittel', f.verkehrsmittel);
   if (f.unternehmen) p.set('unternehmen', f.unternehmen);
+  if (f.system) p.set('system', f.system);
   if (f.suche) p.set('suche', f.suche);
   if (f.gruppe) p.set('gruppe', f.gruppe);
   if (f.seite) p.set('seite', String(f.seite));

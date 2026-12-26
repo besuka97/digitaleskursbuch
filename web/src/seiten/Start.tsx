@@ -4,6 +4,7 @@ import type { GesamtSeite, LinienSeite, Uebersicht } from '@kursbuch/shared';
 import { ApiFehler, ladeGesamt, ladeLinien, ladeUebersicht } from '../api';
 import { Signete } from '../komponenten/Signete';
 import { eigeneTitel } from '../editor/eigeneKennungen';
+import { liesGruppierung, merkeGruppierung, type Gruppierung } from '../gruppierung';
 import { GesamtListe } from '../komponenten/GesamtListe';
 import { Hinweis } from '../komponenten/Hinweis';
 import { Kopf } from '../komponenten/Kopf';
@@ -89,6 +90,13 @@ export function Start() {
   // Eingeklappte Verkehrsmittel bleiben es beim nächsten Besuch.
   const [eingeklappt, setEingeklappt] = useState<string[]>(liesEingeklappt);
   const eigeneOffen = !eingeklappt.includes(EIGENE_ABSCHNITT);
+  // Gegliedert wird nach System, auf Wunsch nach Unternehmen; die Wahl bleibt beim nächsten Besuch.
+  const [gruppe, setGruppe] = useState<Gruppierung>(liesGruppierung);
+  const waehleGruppe = (g: Gruppierung) => {
+    setGruppe(g);
+    merkeGruppierung(g);
+  };
+  const hatSysteme = (uebersicht?.systeme.length ?? 0) > 0;
   const schalte = (id: string) => {
     const neu = eingeklappt.includes(id) ? eingeklappt.filter((e) => e !== id) : [...eingeklappt, id];
     setEingeklappt(neu);
@@ -179,8 +187,19 @@ export function Start() {
                   )}
                 </section>
               )}
+              {hatSysteme && (
+                <div className={stil.gliederung} role="group" aria-label="Gliederung der Linien">
+                  <span className={stil.zeilenTitel}>Linien</span>
+                  <button type="button" aria-pressed={gruppe === 'system'} onClick={() => waehleGruppe('system')}>
+                    nach System
+                  </button>
+                  <button type="button" aria-pressed={gruppe === 'unternehmen'} onClick={() => waehleGruppe('unternehmen')}>
+                    nach Unternehmen
+                  </button>
+                </div>
+              )}
               {uebersicht.verkehrsmittel.map((v) => (
-                <VerkehrsmittelAbschnitt key={`${land ?? ''}|${v.id}`} land={land} vm={v} offen={!eingeklappt.includes(v.id)} onUmschalten={() => schalte(v.id)} />
+                <VerkehrsmittelAbschnitt key={`${land ?? ''}|${v.id}|${gruppe}`} land={land} vm={v} gruppe={gruppe} offen={!eingeklappt.includes(v.id)} onUmschalten={() => schalte(v.id)} />
               ))}
               {uebersicht.gesamt.familien + uebersicht.gesamt.strecken > 0 && (
                 <p className={stil.zeile}>

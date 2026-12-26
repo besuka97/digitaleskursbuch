@@ -202,3 +202,30 @@
   margin: var(--raum-3) 0 0;
   font-size: 0.9375rem;
 }
+
+/* Wahl zwischen der Gliederung nach System und nach Unternehmen. */
+.gliederung {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--raum-2);
+  margin: var(--raum-3) 0 var(--raum-2);
+  font-size: 0.9375rem;
+}
+
+.gliederung button {
+  min-height: 2.25rem;
+  padding: var(--raum-1) var(--raum-3);
+  border: 1px solid var(--tinte-leise);
+  border-radius: var(--rund);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.gliederung button[aria-pressed='true'] {
+  border-color: var(--tinte);
+  background: var(--tinte);
+  color: var(--papier);
+}

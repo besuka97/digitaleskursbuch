@@ -29,10 +29,12 @@ export function App() {
       <Route path="/" element={<Start />} />
       <Route path="/v/:verkehrsmittel" element={<Linien />} />
       <Route path="/u/:unternehmen" element={<Linien />} />
+      <Route path="/s/:system" element={<Linien />} />
       <Route path="/gesamt" element={<Gesamt />} />
       <Route path="/l/:land" element={<Start />} />
       <Route path="/l/:land/v/:verkehrsmittel" element={<Linien />} />
       <Route path="/l/:land/u/:unternehmen" element={<Linien />} />
+      <Route path="/l/:land/s/:system" element={<Linien />} />
       <Route path="/l/:land/gesamt" element={<Gesamt />} />
       <Route path="/tabelle/:vorlageId" element={<TabelleSeite />} />
       <Route path="/tafel" element={<Tafel />} />

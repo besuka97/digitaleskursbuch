@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { LinieKurz, VerkehrsmittelId } from '@kursbuch/shared';
 import { ApiFehler, ladeLinien } from '../api';
+import type { Gruppierung } from '../gruppierung';
 import { LinienListe } from '../komponenten/LinienListe';
 import { landPfad } from '../land';
 import stil from './Start.module.css';
@@ -19,16 +20,18 @@ interface Props {
   /** Land in Adressform; undefined, wenn der Bestand nur eines kennt. */
   land: string | undefined;
   vm: { id: VerkehrsmittelId; name: string; linien: number };
+  /** Wonach die Linien gegliedert sind. Wechselt sie, braucht der Abschnitt einen neuen `key`: Er lädt dann neu. */
+  gruppe: Gruppierung;
   offen: boolean;
   onUmschalten: () => void;
 }
 
 /**
  * Ein Verkehrsmittel auf der Startseite: Überschrift mit Link zur eigenen Seite und Knopf zum Ein- und Ausklappen, darunter die Linien nach
- * Verkehrsunternehmen. Geladen wird seitenweise und nur auf Wunsch weiter, damit die folgenden Abschnitte erreichbar bleiben.
+ * System oder Verkehrsunternehmen. Geladen wird seitenweise und nur auf Wunsch weiter, damit die folgenden Abschnitte erreichbar bleiben.
  */
-export function VerkehrsmittelAbschnitt({ land, vm, offen, onUmschalten }: Props) {
-  const merkName = `${land ?? ''}|${vm.id}`;
+export function VerkehrsmittelAbschnitt({ land, vm, gruppe, offen, onUmschalten }: Props) {
+  const merkName = `${land ?? ''}|${vm.id}|${gruppe}`;
   const stand = gemerkt.get(merkName);
   const [linien, setLinien] = useState<LinieKurz[]>(stand?.linien ?? []);
   const [gesamt, setGesamt] = useState<number | null>(stand?.gesamt ?? null);
@@ -46,7 +49,7 @@ export function VerkehrsmittelAbschnitt({ land, vm, offen, onUmschalten }: Props
     let gilt = true;
     setLaedt(true);
     setFehler(null);
-    ladeLinien({ land, verkehrsmittel: vm.id, gruppe: 'unternehmen', seite }, abbruch.signal).then(
+    ladeLinien({ land, verkehrsmittel: vm.id, gruppe, seite }, abbruch.signal).then(
       (s) => {
         if (!gilt) return;
         geladen.current = seite;
@@ -68,7 +71,7 @@ export function VerkehrsmittelAbschnitt({ land, vm, offen, onUmschalten }: Props
       gilt = false;
       abbruch.abort();
     };
-  }, [offen, gewuenscht, versuch, land, vm.id]);
+  }, [offen, gewuenscht, versuch, land, vm.id, gruppe]);
 
   const mehr = gesamt !== null && linien.length < gesamt;
   return (
@@ -86,7 +89,7 @@ export function VerkehrsmittelAbschnitt({ land, vm, offen, onUmschalten }: Props
       </h2>
       {offen && (
         <div className={stil.abschnittInhalt}>
-          <LinienListe linien={linien} mitUnternehmen={false} gruppiert dicht firmaLink={(u) => `${landPfad(land)}/u/${encodeURIComponent(u)}`} />
+          <LinienListe linien={linien} mitUnternehmen={false} gruppiert dicht firmaLink={(u) => `${landPfad(land)}/u/${encodeURIComponent(u)}`} systemLink={(s) => `${landPfad(land)}/s/${encodeURIComponent(s)}`} />
           {fehler && (
             <p className={stil.meldung} role="alert">
               {fehler}{' '}
