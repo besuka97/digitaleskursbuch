@@ -62,7 +62,7 @@ function beschreibung(l: Fahrtlinie, namen: string[]): string {
 
 /**
  * Bildfahrplan: Jede Fahrt der gezeigten Tabelle und ihrer Gegenrichtung ist eine Linie über Zeit und Strecke. Die
- * Halte stehen in der Reihenfolge der gezeigten Tabelle, ihr Abstand folgt der Fahrzeit.
+ * Halte stehen in der Reihenfolge der gezeigten Tabelle, ihr Abstand folgt der Luftlinie zwischen den Stationen (ohne bekannte Lage der Fahrzeit).
  */
 export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, startZeit, zeitachse, massstab, streckenMassstab = 1, ohne }: Props) {
   const senkrecht = zeitachse === 'senkrecht';

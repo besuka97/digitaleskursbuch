@@ -83,6 +83,20 @@ test('Abstände: Median der Fahrzeiten beider Richtungen; ohne Fahrt der Median 
   expect(abstaende(mehr, [], erst.fest).werte).toEqual([240, 240, 300, 240]);
 });
 
+test('Abstände: Mit bekannter Lage zählt die Luftlinie; ein Paar ohne Lage fügt sich über die Fahrzeit maßstäblich ein', () => {
+  // A, B und C liegen auf einem Meridian: A–B ein Zehntelgrad (rund 11,1 km), B–C doppelt so weit. D hat keine Lage.
+  const z = [{ ...zeile('A'), lage: [49, 8] }, { ...zeile('B'), lage: [49.1, 8] }, { ...zeile('C'), lage: [49.3, 8] }, zeile('D')] as TabellenZeile[];
+  const halte = halteAus(z);
+  // Die Fahrzeiten widersprechen der Lage (A–B dauert länger als B–C): Maßgeblich ist die Entfernung.
+  const hin = fahrtlinien(tabelle(z, [spalte([0, 600, 900, 1200])]), zeilenZuHalt(halte, 4), 'hin', null);
+  const { werte } = abstaende(halte, hin);
+  expect(werte[0]).toBeCloseTo(11.12, 1);
+  expect(werte[1]! / werte[0]!).toBeCloseTo(2, 2);
+  // C–D: 300 s beim mittleren Tempo der beiden bekannten Paare (11,12 km in 600 s und 22,24 km in 300 s).
+  const tempo = (werte[0]! / 600 + werte[1]! / 300) / 2;
+  expect(werte[2]).toBeCloseTo(300 * tempo, 5);
+});
+
 test('Fahrtlinien: Steht nur die Abfahrt in der Tabelle, hat der Halt mit Aufenthalt trotzdem Ankunft und Abfahrt', () => {
   // B nennt nur die Abfahrt (Ankunft 20 Minuten früher), C hat eigene Zeilen für Ankunft und Abfahrt.
   const z = [zeile('A'), zeile('B'), zeile('C', 'an'), zeile('C', 'ab'), zeile('D')];

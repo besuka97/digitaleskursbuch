@@ -5,6 +5,8 @@ import type { LaufendeSpalte } from './laufend';
 export interface Halt {
   name: string;
   zeilen: number[];
+  /** Breite und Länge in Grad, soweit bekannt. */
+  lage?: [number, number];
 }
 
 /**
@@ -17,7 +19,7 @@ export function halteAus(zeilen: TabellenZeile[], nur?: number[]): Halt[] {
     const z = zeilen[i]!;
     const letzter = halte[halte.length - 1];
     if (letzter && letzter.name === z.name) letzter.zeilen.push(i);
-    else halte.push({ name: z.name, zeilen: [i] });
+    else halte.push({ name: z.name, zeilen: [i], ...(z.lage ? { lage: z.lage } : {}) });
   }
   return halte;
 }
@@ -157,10 +159,19 @@ const MINDESTENS = 30;
 /** Abstand, wenn keine Fahrt zwei benachbarte Halte verbindet. */
 const OHNE_FAHRT = 120;
 
+/** Luftlinie zweier Orte in Kilometern (Großkreis). */
+export function luftlinie([lat1, lon1]: [number, number], [lat2, lon2]: [number, number]): number {
+  const rad = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * rad) / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lon2 - lon1) * rad) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(a));
+}
+
 /**
- * Abstand je benachbartem Haltepaar in Sekunden: die mittlere Fahrzeit (Median) der Fahrten, die an beiden
- * nacheinander halten; ohne solche Fahrt der Median aller Abstände. Mit `fest` gelten dessen Werte; Paare, die es
- * nicht kennt, bekommen `fest.median`.
+ * Abstand je benachbartem Haltepaar in Kilometern: die Luftlinie zwischen den beiden Stationen. Kennt der Fahrplan
+ * die Lage einer Station nicht, steht dafür die mittlere Fahrzeit (Median) der Fahrten, die an beiden nacheinander
+ * halten, umgerechnet mit dem üblichen Tempo der übrigen Paare; ohne solche Fahrt der Median aller Abstände. Hat
+ * kein Paar eine Lage, sind die Werte die Fahrzeiten in Sekunden – es zählt nur ihr Verhältnis. Mit `fest` gelten
+ * dessen Werte; Paare, die es nicht kennt, bekommen `fest.median`.
  */
 export function abstaende(halte: Halt[], linien: Fahrtlinie[], fest?: FesteAbstaende): { werte: number[]; fest: FesteAbstaende } {
   const paare = halte.slice(0, -1).map((h, i) => paar(h, halte[i + 1]!));
@@ -174,9 +185,20 @@ export function abstaende(halte: Halt[], linien: Fahrtlinie[], fest?: FesteAbsta
       zeiten[Math.min(a.halt, b.halt)]!.push(Math.max(MINDESTENS, Math.abs(b.zeit - a.zeit)));
     }
   }
-  const bekannt = zeiten.filter((z) => z.length > 0).map(median);
+  const fahrzeit = zeiten.map((z) => (z.length > 0 ? median(z) : null));
+  const km = paare.map((_, i) => {
+    const a = halte[i]!.lage;
+    const b = halte[i + 1]!.lage;
+    return a && b ? luftlinie(a, b) : null;
+  });
+  // Kilometer je Sekunde aus den Paaren, die beides haben: So fügt sich ein Paar ohne Lage maßstäblich ein.
+  const tempi = km.flatMap((k, i) => (k !== null && k > 0 && fahrzeit[i] !== null ? [k / fahrzeit[i]!] : []));
+  const mitLage = km.some((k) => k !== null);
+  const tempo = !mitLage ? 1 : tempi.length > 0 ? median(tempi) : null;
+  const roh = km.map((k, i) => k ?? (tempo !== null && fahrzeit[i] !== null ? fahrzeit[i]! * tempo : null));
+  const bekannt = roh.filter((w): w is number => w !== null);
   const ersatz = bekannt.length > 0 ? median(bekannt) : OHNE_FAHRT;
-  const werte = zeiten.map((z) => (z.length > 0 ? median(z) : ersatz));
+  const werte = roh.map((w) => w ?? ersatz);
   return { werte, fest: { paare: new Map(paare.map((p, i) => [p, werte[i]!])), median: ersatz } };
 }
 

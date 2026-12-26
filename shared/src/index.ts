@@ -451,6 +451,8 @@ export interface TabellenZeile {
   trennlinie: boolean;
   /** Kennungen der Bahnhöfe dieser Zeile, für die Abfahrtstafel der Station. */
   bahnhoefe?: string[];
+  /** Lage der Station (Breite, Länge in Grad), soweit der Fahrplan sie kennt: für die Abstände im Bildfahrplan. */
+  lage?: [number, number];
 }
 
 /** Eine Fahrt an der Station der Abfahrtstafel. Zeiten in Sekunden seit Mitternacht des gezeigten Tags. */

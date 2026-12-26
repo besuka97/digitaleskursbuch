@@ -216,6 +216,15 @@ export function erstelleTabellenDienst(o: TabellenDienstOptionen): TabellenDiens
 
   const sqlHalt = db.prepare('SELECT bahnhof_id FROM stops WHERE stop_id = ?').pluck();
   const sqlBahnhofName = db.prepare('SELECT name FROM bahnhoefe WHERE bahnhof_id = ?').pluck();
+  // Koordinaten fehlen in Datenbanken aus älteren Importen.
+  const sqlBahnhofLage =
+    db.prepare("SELECT 1 FROM pragma_table_info('bahnhoefe') WHERE name = 'lat'").get() !== undefined
+      ? db.prepare('SELECT lat, lon FROM bahnhoefe WHERE bahnhof_id = ?')
+      : null;
+  const lageVon = (bahnhofId: string): [number, number] | null => {
+    const l = sqlBahnhofLage?.get(bahnhofId) as { lat: number | null; lon: number | null } | undefined;
+    return l && l.lat !== null && l.lon !== null ? [l.lat, l.lon] : null;
+  };
   // Steig aus platform_code; fehlt bei Datenbanken aus älteren Importen.
   const sqlSteig =
     db.prepare("SELECT 1 FROM pragma_table_info('stops') WHERE name = 'steig'").get() !== undefined
@@ -587,6 +596,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         if (typeof zeile.rowId === 'string') zeileVonRowId.set(zeile.rowId, zeilen.length);
         const art: TabellenZeile['art'] = zeile.stationRowMode === 'ARRIVAL' ? 'an' : zeile.stationRowMode === 'DEPARTURE' ? 'ab' : 'beide';
         const geteilt = art === 'beide' && bezugJeRichtung.von.has(zeile.rowId) && bezugJeRichtung.nach.has(zeile.rowId);
+        const lage = lageVon(plaetzeRoh[platz].bahnhofId);
         for (const teil of geteilt ? (['an', 'ab'] as const) : [art]) {
           zeilen.push({
             name: zeile.label?.trim() || bahnhofName(plaetzeRoh[platz].bahnhofId),
@@ -594,6 +604,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
             einrueckung: abschnitt.indentationLevel,
             trennlinie: zeile.separatorAfter === true && !(geteilt && teil === 'an'),
             bahnhoefe: [...new Set((plaetzeRoh[platz].bezuege ?? [plaetzeRoh[platz]]).map((b) => b.bahnhofId))],
+            ...(lage ? { lage } : {}),
           });
           sortierZeilen.push({ art: teil, platz, inSortierung: zeile.inSortingArea !== false });
           gruppenJeZeile.push(zeile.requiredInGroups ?? []);
