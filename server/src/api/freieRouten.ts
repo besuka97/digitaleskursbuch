@@ -88,13 +88,13 @@ export function freieRouten(app: FastifyInstance, o: FreieOptionen): void {
     });
 
     frei.post('/api/tabelle', koerper, async (anfrage, antwort) => {
-      const k = anfrage.body as { tage?: unknown; betrieb?: unknown; vergangen?: unknown; zeilen?: unknown } | null;
+      const k = anfrage.body as { tage?: unknown; betrieb?: unknown; vergangen?: unknown; zeilen?: unknown; fern?: unknown } | null;
       const datei = leseKoerperVorlage(k, antwort);
       if (!datei) return antwort;
       const auswahl = k?.tage === undefined || typeof k.tage === 'string' ? parseTagesauswahl(k?.tage as string | undefined) : null;
       if (!auswahl) return antwort.code(400).send({ meldung: 'Unbekannte Tagesauswahl.' });
       const ergebnis = await rechne(anfrage, antwort, (grenzen) =>
-        o.dienst.tabelleAus(datei, auswahl, { betrieb: k?.betrieb === true, vergangen: k?.vergangen === true, alleZeilen: k?.zeilen === 'alle', ...grenzen }),
+        o.dienst.tabelleAus(datei, auswahl, { betrieb: k?.betrieb === true, vergangen: k?.vergangen === true, alleZeilen: k?.zeilen === 'alle', ohneFern: k?.fern === false, ...grenzen }),
       );
       if (ergebnis && typeof ergebnis === 'object' && 'fehler' in ergebnis) {
         return antwort.code(404).send({ meldung: 'Diese Tagesgruppe gibt es nicht mehr.' });

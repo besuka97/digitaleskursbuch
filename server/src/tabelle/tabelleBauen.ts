@@ -62,6 +62,8 @@ export interface FreiOptionen {
   vergangen?: boolean;
   /** Auch Zeilen behalten, an denen in dieser Ansicht keine Fahrt hält. */
   alleZeilen?: boolean;
+  /** Nur Nahverkehr: ohne die Fahrten des Fernverkehrs, auch als Anschluss. */
+  ohneFern?: boolean;
   /** So lange darf die Rechnung am Stück dauern (Millisekunden); fehlt die Angabe, gibt es keine Grenze. */
   zeitGrenzeMs?: number;
   /** Höchstzahl der Fahrten, die die Rechnung ansehen darf; fehlt sie, gibt es keine Grenze. */
@@ -75,7 +77,7 @@ export interface TabellenDienst {
   /** `betrieb`: auch Abschnitte ohne Ein- und Ausstieg am Anfang und Ende der Fahrten zeigen (Betriebsfahrt). */
   /** `vergangen`: Tagesarten und Tagesgruppen ab Feed-Beginn statt ab heute. */
   /** `alleZeilen`: auch Zeilen behalten, an denen in dieser Ansicht keine Fahrt hält; so haben alle Tage dieselben Zeilen. */
-  tabelle(vorlageId: string, auswahl: Tagesauswahl, betrieb?: boolean, vergangen?: boolean, alleZeilen?: boolean): Tabelle | { fehler: 'vorlage-unbekannt' | 'gruppe-unbekannt' };
+  tabelle(vorlageId: string, auswahl: Tagesauswahl, betrieb?: boolean, vergangen?: boolean, alleZeilen?: boolean, ohneFern?: boolean): Tabelle | { fehler: 'vorlage-unbekannt' | 'gruppe-unbekannt' };
   tagesgruppen(vorlageId: string, vergangen?: boolean): Tagesgruppe[] | { fehler: 'vorlage-unbekannt' };
   /** Eine Fahrt des Feeds auf ganzer Länge; null, wenn es sie nicht gibt. */
   fahrt(id: string): FahrtDetail | null;
@@ -1009,10 +1011,10 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
   /** Darstellung einer Spalte: je Zeile Zeit, Durchfahrt oder leer. */
   const tabellen = new Lru<Tabelle>(o.cacheGroesse ?? 200);
 
-  function rechne(q: Quelle, auswahl: Tagesauswahl, betrieb: boolean, vergangen: boolean, alleZeilen = false): Tabelle | { fehler: 'vorlage-unbekannt' | 'gruppe-unbekannt' } {
+  function rechne(q: Quelle, auswahl: Tagesauswahl, betrieb: boolean, vergangen: boolean, alleZeilen = false, ohneFern = false): Tabelle | { fehler: 'vorlage-unbekannt' | 'gruppe-unbekannt' } {
       const vorlageId = q.kennung;
       const tabellen = q.tabellen;
-      const cacheSchluessel = `${vorlageId}|${betrieb ? 'b' : ''}${vergangen ? 'v' : ''}${alleZeilen ? 'z' : ''}|${formatTagesauswahl(auswahl)}|${o.heute()}|${verzeichnis.stand()}|${regeln.stand()}`;
+      const cacheSchluessel = `${vorlageId}|${betrieb ? 'b' : ''}${vergangen ? 'v' : ''}${alleZeilen ? 'z' : ''}${ohneFern ? 'f' : ''}|${formatTagesauswahl(auswahl)}|${o.heute()}|${verzeichnis.stand()}|${regeln.stand()}`;
       const fertig = tabellen.hole(cacheSchluessel);
       if (fertig) return fertig;
 
@@ -1075,7 +1077,21 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         sonder = tage.filter((i) => ab.has(i));
         tage = tage.filter((i) => !ab.has(i));
       }
-      let spalten = g.spalten.filter((s) => faehrtAn(s, tage));
+      // Nur Nahverkehr (etwa fürs Deutschlandticket): Der Fernverkehr fällt weg, als Fahrt der Tabelle und als
+      // Anschluss – dort rückt der nächste Nahverkehr nach. Eine Tabelle nur aus Fernverkehr behält ihre Fahrten.
+      const e = g.eintrag;
+      const fernJeLinie = new Map<string, boolean>();
+      const istFern = (schluessel: string): boolean => {
+        let fern = fernJeLinie.get(schluessel);
+        if (fern === undefined) {
+          fern = ((schluessel.startsWith('n:') ? undefined : (sqlLinie?.get(Number(schluessel)) as { verkehrsmittel: VerkehrsmittelId } | undefined)?.verkehrsmittel) ?? e.verkehrsmittel) === 'fernverkehr';
+          fernJeLinie.set(schluessel, fern);
+        }
+        return fern;
+      };
+      const fernInSpalten = g.spalten.some((s) => istFern(s.linieSchluessel)) && g.spalten.some((s) => !istFern(s.linieSchluessel));
+      const zeigt = (s: { linieSchluessel: string }) => !(ohneFern && fernInSpalten && istFern(s.linieSchluessel));
+      let spalten = g.spalten.filter((s) => zeigt(s) && faehrtAn(s, tage));
       if (mitSondertagen) {
         sonder = [...sonder, ...sondertage(spalten, tage)].sort((a, b) => a - b);
         if (sonder.length > 0) {
@@ -1087,7 +1103,6 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       spalten = sortiereSpalten(g.sortierZeilen, nurWoSchneller(spalten, tage, g.sortierZeilen, (i) => g.zeilen[i].name, g.schnellerToleranz, g.spalten));
 
       // Linien der Spalten mit Farbe; bei Gesamttabellen samt Verweis auf die Tabelle der einzelnen Linie.
-      const e = g.eintrag;
       const beteiligt = e.art === 'linie' ? [] : verzeichnis.linienVon(e.id);
       const linieVonSchluessel = new Map<string, TabellenLinie>();
       for (const s of spalten) {
@@ -1154,7 +1169,10 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           // kommt oder sie hier verlässt, hat keinen – auch wenn sie außerhalb davon weiterläuft.
           if (!s.zeiten.some((x, i) => x !== null && (nach ? i < l.ersteZeile : i > l.letzteZeile))) return null;
           const eigeneTage = tage.filter((i) => s.tage[i]);
-          const wahl = waehleAnschluss(l.kandidaten, { richtung: l.richtung, zeit, tage: eigeneTage, uebergang: l.uebergang, ohne: new Set((s.fahrten ?? []).flatMap((f) => [f.id, ...(f.kette ?? [])])) });
+          const eigene = new Set((s.fahrten ?? []).flatMap((f) => [f.id, ...(f.kette ?? [])]));
+          // Ohne Fernverkehr bleibt von ihm nur die eigene Weiterfahrt der Spalte: Das ist kein Umstieg.
+          const kandidaten = ohneFern ? l.kandidaten.filter((k) => !istFern(k.linieSchluessel) || k.fahrten.some((f) => eigene.has(f.id))) : l.kandidaten;
+          const wahl = waehleAnschluss(kandidaten, { richtung: l.richtung, zeit, tage: eigeneTage, uebergang: l.uebergang, ohne: eigene });
           if (!wahl) return null;
           const fahrt = wahl.kandidat.fahrten.find((f) => f.tage[eigeneTage[0] + wahl.versatz]) ?? wahl.kandidat.fahrten[0];
           return fahrt
@@ -1322,6 +1340,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         },
         zeilen,
         ...(leisten.length > 0 ? { leisten } : {}),
+        ...(ohneFern ? { fernverkehr: 'aus' as const } : fernInSpalten || anschluesse.some((jeSpalte) => jeSpalte.some((a) => a && !a.selbst && istFern(a.kandidat.linieSchluessel))) ? { fernverkehr: 'an' as const } : {}),
         spalten: fertigeSpalten,
         fussnoten,
         hinweise,
@@ -1417,10 +1436,10 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
   }
 
   return {
-    tabelle: (vorlageId, auswahl, betrieb = false, vergangen = false, alleZeilen = false) => rechne(gespeicherteQuelle(vorlageId), auswahl, betrieb, vergangen, alleZeilen),
+    tabelle: (vorlageId, auswahl, betrieb = false, vergangen = false, alleZeilen = false, ohneFern = false) => rechne(gespeicherteQuelle(vorlageId), auswahl, betrieb, vergangen, alleZeilen, ohneFern),
 
     tabelleAus(datei, auswahl, o = {}) {
-      const ergebnis = rechne(freieQuelle(datei, o), auswahl, o.betrieb === true, o.vergangen === true, o.alleZeilen === true);
+      const ergebnis = rechne(freieQuelle(datei, o), auswahl, o.betrieb === true, o.vergangen === true, o.alleZeilen === true, o.ohneFern === true);
       if ('fehler' in ergebnis && ergebnis.fehler === 'vorlage-unbekannt') throw new Error('Freie Quelle ohne Grundlage');
       return ergebnis as Tabelle | { fehler: 'gruppe-unbekannt' };
     },

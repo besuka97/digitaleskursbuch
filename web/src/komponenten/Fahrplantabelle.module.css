@@ -152,11 +152,6 @@
   align-items: baseline;
 }
 
-.anAbRechts {
-  margin-left: auto;
-  padding-left: var(--raum-2);
-}
-
 .haltName {
   display: inline-block;
   flex: 0 1 auto;
@@ -172,6 +167,12 @@
   font-size: 0.75em;
   font-weight: 400;
   color: var(--tinte-leise);
+}
+
+/* Nach `.anAb`, damit der Abstand hier gewinnt. */
+.anAbRechts {
+  margin-left: auto;
+  padding-left: var(--raum-2);
 }
 
 .zelle {

@@ -1,3 +1,4 @@
+import { ohneFernverkehr, setzeOhneFernverkehr } from '../fernverkehr';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { VERKEHRSMITTEL, type Abfahrtstafel, type TafelFahrt } from '@kursbuch/shared';
@@ -44,7 +45,9 @@ export function Tafel() {
   // Abgewählte Steige stehen in der Adresse; ohne Angabe sind alle dabei.
   const ohne = useMemo(() => new Set(parameter.getAll('ohne')), [parameter]);
   /** Abgewählte Kategorien (Verkehrsmittel). */
-  const ohneArt = useMemo(() => new Set(parameter.getAll('ohneart')), [parameter]);
+  // Nur Nahverkehr gilt auf dem Gerät überall (`ohneFernverkehr`): Die Kategorie Fernverkehr schaltet hier dieselbe Wahl.
+  const [ohneFern, setOhneFern] = useState(ohneFernverkehr);
+  const ohneArt = useMemo(() => new Set([...parameter.getAll('ohneart'), ...(ohneFern ? ['fernverkehr'] : [])]), [parameter, ohneFern]);
 
   const [stand, setStand] = useState<{ schluessel: string; tafel?: Abfahrtstafel; fehler?: string } | null>(null);
   const schluessel = `${halte}|${datum}`;
@@ -178,7 +181,14 @@ export function Tafel() {
               <legend>Kategorien</legend>
               {arten.map((v) => (
                 <label key={v.id}>
-                  <input type="checkbox" checked={!ohneArt.has(v.id)} onChange={(e) => schalte('ohneart', v.id, e.target.checked)} />
+                  <input type="checkbox" checked={!ohneArt.has(v.id)} onChange={(e) => {
+                      if (v.id === 'fernverkehr') {
+                        setzeOhneFernverkehr(!e.target.checked);
+                        setOhneFern(!e.target.checked);
+                      }
+                      schalte('ohneart', v.id, e.target.checked || v.id === 'fernverkehr');
+                    }}
+                  />
                   {v.name}
                 </label>
               ))}

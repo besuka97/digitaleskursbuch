@@ -19,13 +19,13 @@ const SAMSTAG = '2026-12-26';
  * und der Bus 77 ab Xantener Weg (X) um 8:25 nach Ypsilonplatz (Y) – alle nur werktags.
  */
 function mitAnschluessen(ordner: string): void {
-  appendFileSync(join(ordner, 'routes.txt'), 'rs9,A,S9,,2,,\nr77,A,77,,3,,\nrk,A,K,,0,,\n');
+  appendFileSync(join(ordner, 'routes.txt'), 'rs9,A,S9,,2,,\nr77,A,77,,3,,\nrk,A,K,,0,,\nrice,A,ICE 9,,2,,\n');
   // Mit Umlauf (block_id): Die Tram K endet 9:10 in C und fährt dort 9:15 als S9 weiter.
   const fahrten = join(ordner, 'trips.txt');
   const bisher = readFileSync(fahrten, 'utf8').trimEnd().split('\n');
   writeFileSync(
     fahrten,
-    [`${bisher[0]},block_id`, ...bisher.slice(1).map((z) => `${z},`), 'rs9,wt,s1,Friedhof,0,', 'rs9,wt,s2,Friedhof,0,', 'rs9,wt,z1,Kronenplatz,1,', 'r77,wt,u1,Ypsilonplatz,0,', 'rk,wt,ka,Kronenplatz,0,b1', 'rs9,wt,kb,Gartenstadt,0,b1'].join('\n') + '\n',
+    [`${bisher[0]},block_id`, ...bisher.slice(1).map((z) => `${z},`), 'rs9,wt,s1,Friedhof,0,', 'rs9,wt,s2,Friedhof,0,', 'rs9,wt,z1,Kronenplatz,1,', 'r77,wt,u1,Ypsilonplatz,0,', 'rk,wt,ka,Kronenplatz,0,b1', 'rs9,wt,kb,Gartenstadt,0,b1', 'rice,wt,i1,Dorf,0,', 'rice,wt,i2,Gartenstadt,0,'].join('\n') + '\n',
   );
   appendFileSync(
     join(ordner, 'stop_times.txt'),
@@ -34,6 +34,9 @@ function mitAnschluessen(ordner: string): void {
       's2,08:44:00,08:44:00,C,1', 's2,08:54:00,08:54:00,G,2', 's2,09:04:00,09:04:00,F,3',
       'z1,07:40:00,07:40:00,F,1', 'z1,07:50:00,07:50:00,G,2', 'z1,08:05:00,08:05:00,C,3',
       'u1,08:25:00,08:25:00,X,1', 'u1,08:35:00,08:35:00,Y,2',
+      // Der ICE 9 fährt 8:05 ab A über C nach D (Fahrt der Tabelle „fern“) und 8:13 ab C nach G (Abbringer vor der S9).
+      'i1,08:05:00,08:05:00,A:1,1', 'i1,08:12:00,08:12:00,C,2', 'i1,08:16:00,08:16:00,D,3',
+      'i2,08:13:00,08:13:00,C,1', 'i2,08:21:00,08:21:00,G,2',
       'ka,09:00:00,09:00:00,A:1,1', 'ka,09:10:00,09:10:00,C,2', 'kb,09:15:00,09:15:00,C,1', 'kb,09:25:00,09:25:00,G,2',
     ].join('\n') + '\n',
   );
@@ -61,6 +64,9 @@ beforeAll(async () => {
   const schreibe = (name: string, anschluesse: unknown[]) => writeFileSync(join(ordner, `${name}.json`), JSON.stringify(vorlage(anschluesse)));
   schreibe('beide', [zubringer, abbringer]);
   schreibe('fuss', [zuFuss]);
+  const fern = vorlage([{ ...abbringer, ...nurArt('sbahn', 'fernverkehr') }], '1,ICE 9');
+  fern.timetable.includedRouteTypes = [];
+  writeFileSync(join(ordner, 'fern.json'), JSON.stringify(fern));
   const einzeilig = (anschluesse: Record<string, unknown>[]) => {
     const v = vorlage(anschluesse.map((a) => ({ ...a, bezug: 'C' })));
     v.timetable.routeSections[0]!.rows = [zeile('A'), zeile('C'), zeile('D'), zeile('de:1:5')];
@@ -76,8 +82,8 @@ beforeAll(async () => {
   dienst = erstelleTabellenDienst({ db, verzeichnis: oeffneVerzeichnis(ordner, db), feiertagsGebiet: 'BW', heute: () => feedMeta(db).von, protokoll: () => {} });
 });
 
-const tabelle = (id: string, datum = DIENSTAG, alleZeilen = false): Tabelle => {
-  const t = dienst.tabelle(id, { art: 'tag', datum }, false, false, alleZeilen);
+const tabelle = (id: string, datum = DIENSTAG, alleZeilen = false, ohneFern = false): Tabelle => {
+  const t = dienst.tabelle(id, { art: 'tag', datum }, false, false, alleZeilen, ohneFern);
   if ('fehler' in t) throw new Error(t.fehler);
   return t;
 };
@@ -156,4 +162,20 @@ test('der Linienfilter einer Leiste wählt nach Kategorie: Die S9 (im Feed schli
   expect(spalte(s, uhr(8, 0)).leisten![0]).toMatchObject({ zellen: [uhr(8, 14), uhr(8, 24), uhr(8, 34)] });
   expect(s.linien[spalte(s, uhr(8, 0)).leisten![0]!.linieNr]!.name).toBe('S9');
   expect(tabelle('regional', DIENSTAG, true).spalten.every((x) => (x.leisten ?? []).every((l) => l === null))).toBe(true);
+});
+
+test('nur Nahverkehr: Der Fernverkehr fällt als Fahrt und als Anschluss weg, der nächste Nahverkehr rückt als Anschluss nach', () => {
+  const mit = tabelle('fern');
+  expect(mit.fernverkehr).toBe('an');
+  expect(mit.spalten.some((s) => s.linie === 'ICE 9')).toBe(true);
+  // 8:00 ab A ist 8:10 in C: Der ICE um 8:13 ist der nächste Abbringer.
+  expect(spalte(mit, uhr(8, 0)).leisten![0]).toMatchObject({ fahrt: 'i2' });
+
+  const ohne = tabelle('fern', DIENSTAG, false, true);
+  expect(ohne.fernverkehr).toBe('aus');
+  expect(ohne.spalten.map((s) => s.linie)).not.toContain('ICE 9');
+  expect(ohne.spalten).toHaveLength(mit.spalten.length - 1);
+  expect(spalte(ohne, uhr(8, 0)).leisten![0]).toMatchObject({ fahrt: 's1', zellen: [uhr(8, 14), uhr(8, 24), uhr(8, 34)] });
+  // Zeigt die Tabelle keinen Fernverkehr, gibt es nichts zu schalten.
+  expect(tabelle('beide').fernverkehr).toBeUndefined();
 });

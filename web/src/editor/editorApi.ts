@@ -1,3 +1,4 @@
+import { ohneFernverkehr } from '../fernverkehr';
 import type { EditorHalt, EditorLinie, Tabelle, Tagesgruppe, VorlagenAuskunft } from '@kursbuch/shared';
 import { hole } from '../api';
 import type { Roh } from './modell';
@@ -8,7 +9,7 @@ function senden(koerper: unknown, signal?: AbortSignal): RequestInit {
 }
 
 export function rechneTabelle(vorlage: Roh, tage: string, o: { betrieb?: boolean; vergangen?: boolean; alleZeilen?: boolean } = {}, signal?: AbortSignal): Promise<Tabelle> {
-  return hole<Tabelle>('/api/tabelle', senden({ vorlage, tage, betrieb: o.betrieb === true, vergangen: o.vergangen === true, ...(o.alleZeilen ? { zeilen: 'alle' } : {}) }, signal));
+  return hole<Tabelle>('/api/tabelle', senden({ vorlage, tage, betrieb: o.betrieb === true, vergangen: o.vergangen === true, ...(o.alleZeilen ? { zeilen: 'alle' } : {}), ...(ohneFernverkehr() ? { fern: false } : {}) }, signal));
 }
 
 export function rechneTagesgruppen(vorlage: Roh, vergangen: boolean): Promise<Tagesgruppe[]> {

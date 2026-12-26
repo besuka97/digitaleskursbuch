@@ -151,10 +151,10 @@ export function baueApp(o: AppOptionen): FastifyInstance {
     });
   });
 
-  app.get<{ Params: { vorlageId: string }; Querystring: { tage?: string; betrieb?: string; vergangen?: string; zeilen?: string } }>('/api/tabelle/:vorlageId', async (anfrage, antwort) => {
+  app.get<{ Params: { vorlageId: string }; Querystring: { tage?: string; betrieb?: string; vergangen?: string; zeilen?: string; fern?: string } }>('/api/tabelle/:vorlageId', async (anfrage, antwort) => {
     const auswahl = parseTagesauswahl(anfrage.query.tage);
     if (!auswahl) return antwort.code(400).send({ meldung: 'Unbekannte Tagesauswahl.' });
-    const ergebnis = o.dienst.tabelle(anfrage.params.vorlageId, auswahl, anfrage.query.betrieb === '1', anfrage.query.vergangen === '1', anfrage.query.zeilen === 'alle');
+    const ergebnis = o.dienst.tabelle(anfrage.params.vorlageId, auswahl, anfrage.query.betrieb === '1', anfrage.query.vergangen === '1', anfrage.query.zeilen === 'alle', anfrage.query.fern === '0');
     if ('fehler' in ergebnis) {
       return antwort.code(404).send({
         meldung: ergebnis.fehler === 'gruppe-unbekannt' ? 'Diese Tagesgruppe gibt es nicht mehr.' : 'Diese Fahrplantabelle gibt es nicht.',

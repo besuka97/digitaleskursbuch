@@ -18,6 +18,7 @@ import { KuerzelLegende } from '../komponenten/KuerzelLegende';
 import { Tagesauswahl } from '../komponenten/Tagesauswahl';
 import { useSeitentitel } from '../seitentitel';
 import { mitRandzeiten } from '../randzeiten';
+import { ohneFernverkehr, setzeOhneFernverkehr } from '../fernverkehr';
 import { bekannteWahl, filtereStartZiel, type StartZiel } from '../startZiel';
 import { serverQuelle, type Tabellenquelle } from '../tabellenquelle';
 import { formatDatum, heuteIso, jetztSekunden, tagKurz } from '../zeit';
@@ -231,7 +232,15 @@ interface AnsichtProps {
 const STANDARD_TAGE = 'laufend';
 
 /** Die Tabellenseite, unabhängig davon, woher die Tabelle kommt. */
-export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
+export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) {
+  // Nur Nahverkehr: Die Wahl liest jede Anfrage selbst (`ohneFernverkehr`); eine neue Quelle lässt alles neu laden.
+  const [ohneFern, setOhneFernZustand] = useState(ohneFernverkehr);
+  const setOhneFern = (ohne: boolean) => {
+    setzeOhneFernverkehr(ohne);
+    setOhneFernZustand(ohne);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const quelle = useMemo(() => ({ ...quelleRoh }), [quelleRoh, ohneFern]);
   const [parameter, setParameter] = useSearchParams();
   const navigate = useNavigate();
   // Ohne Angabe gilt der fortlaufende Fahrplan ab jetzt. Er braucht den Fahrplanzeitraum aus der Übersicht;
@@ -586,6 +595,18 @@ export function TabellenAnsicht({ quelle, kopierbar }: AnsichtProps) {
           <Link to={gegenrichtung} replace className={stil.gegen} aria-label="Gegenrichtung" title="Gegenrichtung" onClick={zurGegenrichtung}>
             <span aria-hidden="true">⇄</span>
           </Link>
+        )}
+        {(tabelle.fernverkehr || ohneFern) && (
+          <button
+            type="button"
+            className={ohneFern ? `${stil.gegen} ${stil.fern} ${stil.fernAus}` : `${stil.gegen} ${stil.fern}`}
+            aria-pressed={!ohneFern}
+            aria-label="Fernverkehr"
+            title={ohneFern ? 'Nur Nahverkehr (etwa fürs Deutschlandticket). Fernverkehr wieder einblenden' : 'Fernverkehr ausblenden: nur Nahverkehr, etwa fürs Deutschlandticket'}
+            onClick={() => setOhneFern(!ohneFern)}
+          >
+            <span aria-hidden="true">FV</span>
+          </button>
         )}
         <button
           type="button"

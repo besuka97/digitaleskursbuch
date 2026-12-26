@@ -688,6 +688,11 @@ export interface Tabelle {
   zeilen: TabellenZeile[];
   /** Anschlussleisten; fehlt ohne solche. */
   leisten?: TabellenLeiste[];
+  /**
+   * 'an': Die Tabelle zeigt neben anderem auch Fernverkehr, als Fahrt oder als Anschluss. 'aus': Er ist auf Wunsch
+   * weggelassen (nur Nahverkehr). Fehlt, wenn es nichts wegzulassen gibt.
+   */
+  fernverkehr?: 'an' | 'aus';
   spalten: TabellenSpalte[];
   fussnoten: Fussnote[];
   /** Hinweise des Feeds (Voranmeldung, „nur zum Einstieg“ …); ohne Zeichen: gilt für alle Fahrten der Tabelle. */

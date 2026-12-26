@@ -1,3 +1,4 @@
+import { ohneFernverkehr } from './fernverkehr';
 import type { Abfahrtstafel } from '@kursbuch/shared';
 import type { FahrtDetail, GesamtSeite, LinienSeite, Quellenangaben, Tabelle, Tagesgruppe, Uebersicht, VerkehrsmittelId } from '@kursbuch/shared';
 
@@ -110,7 +111,7 @@ export function ladeGesamt(f: GesamtFilter, signal?: AbortSignal): Promise<Gesam
 
 /** `alleZeilen`: auch Zeilen, an denen an diesen Tagen keine Fahrt hält; so haben alle Tage dieselben Zeilen. */
 export function ladeTabelle(id: string, tage: string, betrieb: boolean, vergangen: boolean, signal?: AbortSignal, alleZeilen = false): Promise<Tabelle> {
-  const mehr = `${betrieb ? '&betrieb=1' : ''}${vergangen ? '&vergangen=1' : ''}${alleZeilen ? '&zeilen=alle' : ''}`;
+  const mehr = `${betrieb ? '&betrieb=1' : ''}${vergangen ? '&vergangen=1' : ''}${alleZeilen ? '&zeilen=alle' : ''}${ohneFernverkehr() ? '&fern=0' : ''}`;
   return hole<Tabelle>(`/api/tabelle/${encodeURIComponent(id)}?tage=${encodeURIComponent(tage)}${mehr}`, { signal });
 }
 
