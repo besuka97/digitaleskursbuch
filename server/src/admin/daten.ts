@@ -118,9 +118,20 @@ export function erstelleDatenDienst(o: {
     return systeme.map((s) => ({ ...s, linien: zahl.get(s.name) ?? 0 }));
   };
 
+  /** Warum `systeme.json` nicht lesbar ist; null, wenn sie fehlt oder stimmt. */
+  const systemeFehler = (): string | null => {
+    try {
+      leseSysteme(o.daten);
+      return null;
+    } catch (fehler) {
+      return fehler instanceof Error ? fehler.message : String(fehler);
+    }
+  };
+
   return {
     lies: () => ({
       systeme: mitStand(oderLeer(() => leseSysteme(o.daten))),
+      ...(systemeFehler() === null ? {} : { systemeFehler: systemeFehler()! }),
       verkehrsmittel: oderLeer(() => leseVorgaben(join(o.daten, KORREKTUR_DATEI))),
       quellen: leseQuellen(o.daten),
       linienfarben: oderLeer(() => leseEigeneFarben(o.daten)),
@@ -165,6 +176,9 @@ export function erstelleDatenDienst(o: {
     setzeSysteme: (roh) => {
       const systeme = geprueft(() => pruefeSysteme(roh));
       frei();
+      // Eine von Hand verdorbene Datei erscheint in der Verwaltung leer: Sie zu überschreiben, löschte die ganze Handpflege.
+      const kaputt = systemeFehler();
+      if (kaputt !== null) throw new DatenFehlerhaft(`Nicht gespeichert, weil die bestehende Datei nicht lesbar ist und sonst überschrieben würde. Bitte zuerst reparieren oder entfernen: ${kaputt}`);
       schreibe(SYSTEME_DATEI, { systeme });
       o.erneuere();
       return mitStand(systeme);

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import type { AdminDaten, LinienSeite, Quellenangaben, SystemStand, SystemVorschau, Tabelle, VerkehrsmittelErgebnis } from '@kursbuch/shared';
@@ -139,4 +139,18 @@ test('die Vorschau nennt die getroffenen Linien, ohne zu speichern', async () =>
   expect(vorschau.linien.map((l) => l.name).sort()).toEqual(['1', '21']);
   expect(vorschau.gesamt).toBe(2);
   expect(existsSync(join(daten, 'systeme.json'))).toBe(false);
+});
+
+test('eine von Hand verdorbene systeme.json wird gemeldet und nicht überschrieben', async () => {
+  const { daten, setze, lies } = await server();
+  const pfad = join(daten, 'systeme.json');
+  const verdorben = '{ "systeme": [ { "name": "Netz", "auswahl": [ { "unternehmen": "Verkehrsbetriebe A" } ] }, ] }';
+  writeFileSync(pfad, verdorben);
+  const stand = await lies();
+  expect(stand.systeme).toEqual([]);
+  expect(stand.systemeFehler).toMatch(/systeme\.json/);
+
+  const antwort = await setze('systeme', { systeme: [{ name: 'Neu', auswahl: [{ unternehmen: 'Taxi B' }] }] });
+  expect(antwort.statusCode).toBe(400);
+  expect(readFileSync(pfad, 'utf8')).toBe(verdorben);
 });

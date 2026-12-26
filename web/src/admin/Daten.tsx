@@ -369,7 +369,7 @@ export function Daten() {
               <option key={u} value={u} />
             ))}
           </datalist>
-          <Systeme anfang={daten.systeme} vorschlaege={vorschlaege} feeds={daten.feeds} />
+          <Systeme anfang={daten.systeme} fehler={daten.systemeFehler} vorschlaege={vorschlaege} feeds={daten.feeds} />
           <Linienfarben anfang={daten.linienfarben} vorschlaege={vorschlaege} />
           <Verkehrsmittel anfang={daten.verkehrsmittel} vorschlaege={vorschlaege} />
           <Gattungen anfang={daten.gattungen} vorschlaege={vorschlaege} feeds={daten.feeds} />

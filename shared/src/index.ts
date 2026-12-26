@@ -939,6 +939,8 @@ export interface AdminDaten {
   gattungen: GattungsRegel[];
   /** Die Systeme aus `systeme.json` mit der Zahl ihrer Linien im Bestand. */
   systeme: SystemStand[];
+  /** Ist `systeme.json` nicht lesbar: warum. Gespeichert wird dann nicht, sonst ginge ihr Inhalt verloren. */
+  systemeFehler?: string;
   /** Kennungen der Feeds im Bestand, als Vorschläge. */
   feeds: string[];
   /** Namen der Unternehmen im Bestand, als Vorschläge. */

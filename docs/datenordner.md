@@ -150,7 +150,8 @@ Unternehmens, die sich nirgends berühren, und aus Unternehmensnamen, die das
 System schon nennen. Ein Vorschlag wirkt erst, wenn er übernommen und
 gespeichert ist. Speichern wirkt sofort, ein Import ist nicht nötig. Nach
 einer Änderung von Hand den Server neu starten. Ist die Datei fehlerhaft,
-meldet der Server das und gliedert nach Unternehmen.
+meldet der Server das und gliedert nach Unternehmen. Die Verwaltung
+überschreibt eine fehlerhafte Datei nicht: Erst reparieren oder entfernen.
 
 ## quellen.json
 

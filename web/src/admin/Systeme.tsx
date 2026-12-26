@@ -53,7 +53,7 @@ const kennung = (v: SystemVorschlag) => JSON.stringify(v.auswahl);
  * Systeme, nach denen die Linienlisten gegliedert sind, und darunter die Vorschläge: fertige Gruppen von Linien
  * ohne System. Übernehmen ändert nur das Formular; es gilt, was gespeichert ist.
  */
-export function Systeme(p: { anfang: SystemStand[]; vorschlaege: string; feeds: string[] }) {
+export function Systeme(p: { anfang: SystemStand[]; fehler?: string; vorschlaege: string; feeds: string[] }) {
   const feedListe = useId();
   const [systeme, setSysteme] = useState(() => p.anfang.map(alsSystem));
   const [vm, setVm] = useState<VerkehrsmittelId | ''>('');
@@ -131,6 +131,11 @@ export function Systeme(p: { anfang: SystemStand[]; vorschlaege: string; feeds: 
         return 'Gespeichert.';
       }}
     >
+      {p.fehler && (
+        <p className={stil.fehler} role="alert">
+          Die Datei der Systeme ist nicht lesbar und wird nicht überschrieben. Bitte zuerst reparieren oder entfernen: {p.fehler}
+        </p>
+      )}
       <datalist id={feedListe}>
         {p.feeds.map((f) => (
           <option key={f} value={f} />
