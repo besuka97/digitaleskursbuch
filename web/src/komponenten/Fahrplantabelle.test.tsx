@@ -169,7 +169,7 @@ function tabelleMitLeiste(): Tabelle {
   } as unknown as Tabelle;
 }
 const haltKoepfe = () =>
-  within(document.querySelector('tbody')!).getAllByRole('rowheader').map((k) => k.textContent ?? '').filter((t) => ['Mainz', 'Bingen', 'Wiesbaden'].some((n) => t.startsWith(n)));
+  within(document.querySelector('tbody')!).getAllByRole('rowheader').flatMap((k) => ['Mainz', 'Bingen', 'Wiesbaden'].filter((n) => (k.textContent ?? '').startsWith(n)));
 
 test('Die Anschlussleiste steht unmittelbar unter ihrer Bezugsstation und verschwindet, wenn Anschlüsse abgeschaltet sind', () => {
   const { rerender } = render(<Fahrplantabelle tabelle={tabelleMitLeiste()} startZeit={null} schrift={1} />);

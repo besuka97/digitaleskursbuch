@@ -146,8 +146,21 @@
   white-space: nowrap;
 }
 
+/* Name links, „an“/„ab“ am rechten Rand der Spalte. */
+.haltInhalt {
+  display: flex;
+  align-items: baseline;
+}
+
+.anAbRechts {
+  margin-left: auto;
+  padding-left: var(--raum-2);
+}
+
 .haltName {
   display: inline-block;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;

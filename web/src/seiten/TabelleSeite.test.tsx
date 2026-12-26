@@ -114,7 +114,7 @@ test('Start und Ziel per Kontextmenü: nur Fahrten über beide Halte; die Wahl s
     return { von: p.get('von'), nach: p.get('nach') };
   };
   const waehle = async (halt: string, eintrag: number) => {
-    const kopf = screen.getAllByRole('rowheader').find((h) => h.firstElementChild?.textContent === halt)!;
+    const kopf = screen.getAllByRole('rowheader').find((h) => h.textContent?.startsWith(halt))!;
     fireEvent.contextMenu(kopf);
     await nutzer.click(within(screen.getByRole('menu')).getAllByRole('menuitem')[eintrag]!);
     expect(screen.queryByRole('menu')).toBeNull();

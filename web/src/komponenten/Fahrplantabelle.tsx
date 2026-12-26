@@ -345,14 +345,18 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
         {l.zeilen.map((z, zi) => (
           <tr key={zi} className={`${stil.anschluss}${zi === l.zeilen.length - 1 ? unten : ''}`}>
             <th scope="row" className={stil.halt}>
-              <span className={stil.haltName}>
-                {z.bahnhoefe?.length ? (
-                  <Link to={tafelPfad(z.bahnhoefe, tafelDatum)} data-tipp={`Abfahrtstafel ${z.name}`}>
-                    {z.name}
-                  </Link>
-                ) : (
-                  z.name
-                )}
+              <span className={stil.haltInhalt}>
+                <span className={stil.haltName}>
+                  {z.bahnhoefe?.length ? (
+                    <Link to={tafelPfad(z.bahnhoefe, tafelDatum)} data-tipp={`Abfahrtstafel ${z.name}`}>
+                      {z.name}
+                    </Link>
+                  ) : (
+                    z.name
+                  )}
+                </span>
+                {/* Abbringer: ab an der Umsteigestation, an den Halten danach an; Zubringer umgekehrt. */}
+                <span className={`${stil.anAb} ${stil.anAbRechts}`}>{(l.richtung === 'nach') === (zi === 0) && (l.richtung === 'nach' || zi < l.zeilen.length - 1) ? 'ab' : 'an'}</span>
               </span>
             </th>
             {zellen((_, a) => {
@@ -832,19 +836,21 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                   style={z.einrueckung > 0 ? { paddingInlineStart: `${0.75 + z.einrueckung}rem` } : undefined}
                   {...(onWahl ? { tabIndex: 0, 'aria-haspopup': 'menu' as const, onContextMenu: (e: React.MouseEvent<HTMLElement>) => oeffneMenue(e, z.name) } : {})}
                 >
-                  <span className={stil.haltName}>
-                    {z.bahnhoefe?.length ? (
-                      <Link to={tafelPfad(z.bahnhoefe, tafelDatum)} data-tipp={`Abfahrtstafel ${z.name}`}>
-                        {z.name}
-                      </Link>
-                    ) : (
-                      z.name
-                    )}
+                  <span className={stil.haltInhalt}>
+                    <span className={stil.haltName}>
+                      {z.bahnhoefe?.length ? (
+                        <Link to={tafelPfad(z.bahnhoefe, tafelDatum)} data-tipp={`Abfahrtstafel ${z.name}`}>
+                          {z.name}
+                        </Link>
+                      ) : (
+                        z.name
+                      )}
+                    </span>
+                    {z.name === wahl.von && <span className={stil.wahlMarke}>Start</span>}
+                    {z.name === wahl.nach && <span className={stil.wahlMarke}>Ziel</span>}
+                    {z.steig && <span className={stil.anAb}>Steig {z.steig}</span>}
+                    {z.art !== 'beide' && <span className={`${stil.anAb} ${stil.anAbRechts}`}>{z.art}</span>}
                   </span>
-                  {z.name === wahl.von && <span className={stil.wahlMarke}>Start</span>}
-                  {z.name === wahl.nach && <span className={stil.wahlMarke}>Ziel</span>}
-                  {z.steig && <span className={stil.anAb}>Steig {z.steig}</span>}
-                  {z.art !== 'beide' && <span className={stil.anAb}>{z.art}</span>}
                 </th>
                 {tabelle.spalten.map((s, si) => {
                   const zelle = s.zellen[zi];
