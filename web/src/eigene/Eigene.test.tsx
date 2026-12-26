@@ -176,7 +176,12 @@ test('Dateien lassen sich auf die Liste ziehen: Eine Sicherung und eine einzelne
   const seite = await screen.findByRole('main', {}, lang);
   fireEvent.drop(seite, { dataTransfer: { types: ['Files'], files: [archiv, einzeln] } });
   // Beide stehen danach in der Liste, je mit ihrem Verweis zur Tabelle.
-  const titel = () => verweisNach('/eigene/').filter((a) => /^\/eigene\/(?!neu$)[^/]+$/.test(a.getAttribute('href')!)).map((a) => a.textContent!.trim()).sort();
+  // Je Tabelle der Verweis mit ihrem Titel; die Verweise der einzelnen Richtungen tragen eine eigene Beschriftung.
+  const titel = () =>
+    verweisNach('/eigene/')
+      .filter((a) => /^\/eigene\/(?!neu$)[^/]+$/.test(a.getAttribute('href')!) && !a.hasAttribute('aria-label'))
+      .map((a) => a.textContent!.trim().replace(/^⇄ /, ''))
+      .sort();
   await waitFor(() => expect(titel()).toEqual(['Aus der Sicherung', 'Einzelne Vorlage']), lang);
   expect(eigeneKennungen()).toHaveLength(2);
 });

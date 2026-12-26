@@ -58,6 +58,12 @@ export function titelDerGegenrichtung(titel: string): string {
   return teile.length < 3 ? titel : teile.reverse().join('');
 }
 
+/** Die beiden Enden eines Titels der Form „A → B“; null, wenn er sie nicht eindeutig nennt. */
+export function titelEnden(titel: string): [string, string] | null {
+  const teile = titel.split(TITEL_TRENNER);
+  return teile.length === 3 && teile[0]!.trim() && teile[2]!.trim() ? [teile[0]!.trim(), teile[2]!.trim()] : null;
+}
+
 /** Gilt die Vorlage für beide Richtungen? */
 export function hatBeideRichtungen(vorlage: unknown): boolean {
   return istObjekt(vorlage) && istObjekt(vorlage.kursbuch) && vorlage.kursbuch.beideRichtungen === true;

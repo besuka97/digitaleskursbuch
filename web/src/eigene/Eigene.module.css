@@ -95,6 +95,13 @@
   margin: var(--raum-2) 0 0;
 }
 
+/* Die zwei Richtungen einer Tabelle, die für beide gilt: je ein Verweis, als Paar beisammen. */
+.richtungen {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--raum-1) var(--raum-3);
+}
+
 /* Die eigens gepflegte Gegenrichtung eines Paars: eigene Zeile unter der Tabelle, zurückgenommen. */
 .gegen {
   display: flex;

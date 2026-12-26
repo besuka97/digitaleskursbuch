@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router';
-import { abgeleiteteGegenrichtung, gegenKennung, hatBeideRichtungen, type Uebersicht } from '@kursbuch/shared';
+import { abgeleiteteGegenrichtung, gegenKennung, hatBeideRichtungen, titelEnden, type Uebersicht } from '@kursbuch/shared';
 import { ApiFehler, ladeUebersicht } from '../api';
 import type { AblageEintrag } from '../editor/ablage';
 import { browserAblage } from '../editor/browserAblage';
@@ -130,15 +130,26 @@ function Liste() {
       // Speicher gesperrt: Der Zustand gilt nur bis zum Neuladen.
     }
   };
-  const zeile = (z: Listenzeile) => (
+  const zeile = (z: Listenzeile) => {
+    // Gilt die Tabelle für beide Richtungen, stehen ihre Enden mit Doppelpfeil da und jede Richtung hat ihren Verweis.
+    const beide = z.eintrag.beideRichtungen === true;
+    const enden = beide ? titelEnden(z.eintrag.titel) : null;
+    const pfad = ablage.pfadTabelle(z.eintrag.id);
+    return (
     <li key={z.eintrag.id}>
-      <Link className={stil.titel} to={ablage.pfadTabelle(z.eintrag.id)}>
-        {z.eintrag.linien && z.eintrag.linien.length > 0 && <Signete linien={z.eintrag.linien} max={8} />} {z.eintrag.titel}
+      <Link className={stil.titel} to={pfad}>
+        {z.eintrag.linien && z.eintrag.linien.length > 0 && <Signete linien={z.eintrag.linien} max={8} />}{' '}
+        {enden ? `${enden[0]} ⇄ ${enden[1]}` : beide ? `⇄ ${z.eintrag.titel}` : z.eintrag.titel}
       </Link>
-      {z.eintrag.beideRichtungen && (
-        <Link to={`${ablage.pfadTabelle(z.eintrag.id)}/gegen`} aria-label={`Gegenrichtung von ${z.eintrag.titel}`} title="Gegenrichtung öffnen">
-          ⇄ Gegenrichtung
-        </Link>
+      {beide && (
+        <span className={stil.richtungen}>
+          <Link to={pfad} aria-label={`${z.eintrag.titel}: Hinrichtung`} title="Diese Richtung öffnen">
+            → {enden ? enden[1] : 'Hinrichtung'}
+          </Link>
+          <Link to={`${pfad}/gegen`} aria-label={`Gegenrichtung von ${z.eintrag.titel}`} title="Gegenrichtung öffnen">
+            → {enden ? enden[0] : 'Gegenrichtung'}
+          </Link>
+        </span>
       )}
       <Link to={ablage.pfadEditor(z.eintrag.id)} aria-label={`${z.eintrag.titel} bearbeiten`}>
         Bearbeiten
@@ -161,7 +172,8 @@ function Liste() {
         </span>
       )}
     </li>
-  );
+    );
+  };
   const ordner = eintraege ? inOrdnern(eintraege) : [];
 
   async function loesche(e: AblageEintrag) {
