@@ -381,6 +381,18 @@ test('„alle Linien“ mit einer Ausnahme wird als Filter ohne Namensliste gesp
   expect(d.kursbuch ?? {}).not.toHaveProperty('routeIds');
 });
 
+test('eine Tabelle ohne Titel heißt beim Speichern nach ihrem ersten und letzten Halt', async () => {
+  const namen = await namenDer(await datei());
+  const nutzer = await oeffneEditor();
+  const titel = screen.getByRole('textbox', { name: /^titel$/i }) as HTMLInputElement;
+  await nutzer.clear(titel);
+  await speichere(nutzer);
+
+  const erwartet = `${namen[0]} – ${namen[namen.length - 1]}`;
+  expect((await datei()).timetable.title).toBe(erwartet);
+  expect(titel.value).toBe(erwartet);
+});
+
 test('Löschen entfernt die geöffnete Vorlage erst nach Rückfrage und führt zur Übersicht', async () => {
   const nutzer = await oeffneEditor();
   const vorhanden = async () => linienImBaum(await ladeBaum()).some((l) => l.vorlagen.some((v) => v.ids.includes(id)));

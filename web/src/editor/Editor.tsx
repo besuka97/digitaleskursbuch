@@ -152,7 +152,18 @@ export default function Editor({ ablage, id, von = null }: Props) {
     return signeteDer(v, await ladeAuskunft(v).catch(() => auskunft));
   }
 
+  /** Eine Tabelle ohne Titel heißt beim Speichern nach ihrem ersten und letzten Halt. */
+  function mitTitel(v: Roh): Roh {
+    if (kopf(v).titel.trim()) return v;
+    const zeilenName = new Map((auskunft?.zeilen ?? []).map((z) => [z.rowId, z.name]));
+    const halte = abschnitte(v).flatMap((a) => a.zeilen.flatMap((z) => (z.art === 'halt' ? [z.name || zeilenName.get(z.schluessel) || namen.get(z.stopRef)?.name || ''] : [])));
+    const enden = [...new Set([halte[0], halte[halte.length - 1]])].filter((n): n is string => !!n);
+    return enden.length > 0 ? setzeKopf(v, { title: enden.join(' – ') }) : v;
+  }
+
   async function speichere(ueberschreiben = false) {
+    const vorlage = mitTitel(verlauf.wert);
+    if (vorlage !== verlauf.wert) verlauf.setze(vorlage);
     setSpeichert(true);
     setFehler(null);
     setMeldung(null);
