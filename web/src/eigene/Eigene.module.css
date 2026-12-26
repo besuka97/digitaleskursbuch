@@ -80,3 +80,37 @@
   font-family: ui-monospace, monospace;
   font-size: 0.8rem;
 }
+
+/* Ein Ordner der Liste: Überschrift zum Auf- und Zuklappen, darunter seine Tabellen. */
+.ordner {
+  margin: var(--raum-4) 0;
+}
+
+.ordner summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ordner .liste {
+  margin: var(--raum-2) 0 0;
+}
+
+/* Die eigens gepflegte Gegenrichtung eines Paars: eigene Zeile unter der Tabelle, zurückgenommen. */
+.gegen {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: var(--raum-1) var(--raum-4);
+  padding-left: var(--raum-4);
+  color: var(--tinte-leise);
+}
+
+.gegen a:first-child {
+  flex: 1 1 12rem;
+}
+
+/* Über der Seite hängt eine gezogene Datei: Loslassen liest sie ein. */
+.ziel {
+  outline: 0.2rem dashed var(--tinte-leise);
+  outline-offset: -0.4rem;
+}

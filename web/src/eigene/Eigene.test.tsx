@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readdirSync } from 'node:fs';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { Tabelle } from '../../../shared/src/index';
@@ -11,7 +11,8 @@ import { ladeLinien, ladeTabelle } from '../api';
 import { App } from '../App';
 import { browserAblage, eigeneKennungen } from '../editor/browserAblage';
 import { ladeVorlage } from '../editor/editorApi';
-import { kopieVon } from '../editor/modell';
+import { kopieVon, setzeKopf, setzeOrdner } from '../editor/modell';
+import { packeSicherung } from './sicherung';
 
 let fabrik: AdminAppFabrik;
 /** Eine öffentliche Linientabelle als Ausgangspunkt. */
@@ -140,4 +141,42 @@ test('ein unlesbarer Eintrag im Speicher lässt sich aus der Liste löschen', as
   window.confirm = () => true;
   await nutzer.click(screen.getByRole('button', { name: /unlesbar.*löschen/i }));
   await waitFor(() => expect(eigeneKennungen()).toEqual([eigene]));
+});
+
+test('eine eigene Tabelle gilt für beide Richtungen: Die Liste führt zur Gegenrichtung, die die Halte umgekehrt zeigt; Ordner fassen Tabellen zusammen', async () => {
+  const ablage = browserAblage();
+  const eigene = await legeEigeneAn();
+  const g = await ablage.lade(eigene);
+  await ablage.speichere(eigene, setzeOrdner(g.vorlage, 'Pfalz'), g.stand);
+  const andere = (await ablage.legeAn(setzeKopf(kopieVon(await ladeVorlage(id)), { title: 'Ohne Ordner' }))).id;
+
+  const nutzer = await starte('/eigene');
+  // Die Tabelle steht in ihrem Ordner, die andere außerhalb.
+  const ordner = (await screen.findByText('Pfalz', {}, lang)).closest('details')!;
+  expect(within(ordner).queryAllByRole('link').some((a) => a.getAttribute('href') === `/eigene/${eigene}`)).toBe(true);
+  expect(within(ordner).queryAllByRole('link').some((a) => a.getAttribute('href') === `/eigene/${andere}`)).toBe(false);
+  expect(verweisNach(`/eigene/${andere}`).length).toBeGreaterThan(0);
+
+  const hin = (await ladeTabelle(id, 'mo-fr', false, false)).zeilen.map((z) => z.name);
+  await nutzer.click(within(ordner).getAllByRole('link').find((a) => a.getAttribute('href') === `/eigene/${eigene}/gegen`)!);
+  // Die Zeilen über den Halten (Tage, Linie) zählen nicht mit.
+  const zurueck = (await haltnamen()).filter((n) => hin.includes(n));
+  expect(zurueck).toEqual([...hin].reverse());
+});
+
+test('Dateien lassen sich auf die Liste ziehen: Eine Sicherung und eine einzelne Vorlage kommen als Tabellen dazu', async () => {
+  const vorlage = kopieVon(await ladeVorlage(id));
+  const ablage = browserAblage();
+  await ablage.legeAn(setzeKopf(vorlage, { title: 'Aus der Sicherung' }));
+  const archiv = new File([packeSicherung(ablage.alle()) as BlobPart], 'sicherung.zip');
+  const einzeln = new File([JSON.stringify(setzeKopf(vorlage, { title: 'Einzelne Vorlage' }))], 'einzeln.json');
+  localStorage.clear();
+
+  await starte('/eigene');
+  const seite = await screen.findByRole('main', {}, lang);
+  fireEvent.drop(seite, { dataTransfer: { types: ['Files'], files: [archiv, einzeln] } });
+  // Beide stehen danach in der Liste, je mit ihrem Verweis zur Tabelle.
+  const titel = () => verweisNach('/eigene/').filter((a) => /^\/eigene\/(?!neu$)[^/]+$/.test(a.getAttribute('href')!)).map((a) => a.textContent!.trim()).sort();
+  await waitFor(() => expect(titel()).toEqual(['Aus der Sicherung', 'Einzelne Vorlage']), lang);
+  expect(eigeneKennungen()).toHaveLength(2);
 });

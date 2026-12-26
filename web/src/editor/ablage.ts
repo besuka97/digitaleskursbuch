@@ -6,6 +6,12 @@ export interface AblageEintrag {
   titel: string;
   /** Signets der Linien der Tabelle, soweit die Ablage sie kennt. */
   linien?: LinienSignet[];
+  /** Ordner, in dem die Tabelle in der Liste steht. */
+  ordner?: string;
+  /** Die Tabelle gilt für beide Richtungen. */
+  beideRichtungen?: boolean;
+  /** Kennung einer eigens gepflegten Gegenrichtung. */
+  gegenrichtungId?: string;
 }
 
 /** Wo der Editor Vorlagen holt und ablegt: auf dem Server (Verwaltung) oder im Browser (eigene Tabellen). */

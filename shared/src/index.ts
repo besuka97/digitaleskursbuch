@@ -1,5 +1,7 @@
 // Gemeinsame Typen von Server und Oberfläche.
 
+export * from './gegenrichtung.js';
+
 export type VerkehrsmittelId =
   | 'fernverkehr'
   | 'regionalverkehr'
@@ -152,6 +154,16 @@ export interface KursbuchZusatz {
   /** Dazu: So viele Minuten früher darf eine andere Fahrt abfahren und später ankommen und gilt doch als gleich schnell. Vorgabe 5. */
   schnellerToleranz?: number;
   gegenrichtungId?: string;
+  /**
+   * Die Vorlage gilt für beide Richtungen: Die Gegenrichtung entsteht bei jedem Abruf aus ihr
+   * (`abgeleiteteGegenrichtung`) und hat die Kennung `gegenKennung(id)`. `gegenrichtungId` bleibt dann leer.
+   */
+  beideRichtungen?: boolean;
+  /** Dazu: Titel und Zielangabe der Gegenrichtung, wenn sie nicht aus dem Titel entstehen sollen. */
+  gegenTitel?: string;
+  gegenRichtung?: string;
+  /** Ordner in der Liste der eigenen Tabellen; ohne Angabe steht die Tabelle außerhalb. */
+  ordner?: string;
   /** Hält Vorlagen einer Linie zusammen, wenn mehrere Linien eines Unternehmens gleich heißen. */
   linie?: string;
   /** In der Verwaltung gespeichert: Der Generator überschreibt die Datei nicht mehr, auch nicht mit --force. */
@@ -744,6 +756,8 @@ export interface AdminVorlagenZeile {
   bearbeitet: boolean;
   /** Vom Generator angelegt, aber die Linie gibt es in den Fahrplandaten nicht mehr: lässt sich nicht neu erzeugen. */
   verwaist: boolean;
+  /** Die Vorlage gilt für beide Richtungen; die Gegenrichtung hat die Kennung `gegenKennung(ids[0])`. */
+  beideRichtungen?: true;
 }
 
 /** Auftrag an den Generator aus der Verwaltung. */

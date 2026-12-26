@@ -1,11 +1,16 @@
 import type { LinienSignet } from '@kursbuch/shared';
 import { ApiFehler } from '../api';
-import { StandVeraltet, type Ablage } from './ablage';
+import { StandVeraltet, type Ablage, type AblageEintrag } from './ablage';
 import { inUmschlag, kopf, type Roh } from './modell';
 
 import { EIGENE_PRAEFIX, eigeneKennungen, sichererSpeicher } from './eigeneKennungen';
 
 export { EIGENE_PRAEFIX, eigeneKennungen };
+
+/** Eine eigene Tabelle, wie sie im Speicher liegt: für Sicherung und Übertragung auf ein anderes Gerät. */
+export interface GespeicherteTabelle extends Eintrag {
+  id: string;
+}
 
 interface Eintrag {
   vorlage: Roh;
@@ -22,6 +27,10 @@ export type BrowserAblage = Ablage & {
   unlesbare(): { id: string; text: string }[];
   /** Lässt der Browser das Speichern überhaupt zu? */
   benutzbar(): boolean;
+  /** Alle lesbaren Tabellen mit Kennung und Stand. */
+  alle(): GespeicherteTabelle[];
+  /** Legt eine Tabelle mit ihrer Kennung und ihrem Stand ab; eine vorhandene gleicher Kennung wird ersetzt. */
+  uebernimm(t: GespeicherteTabelle): void;
 };
 
 /** Eigene Tabellen eines Fahrgasts: Sie liegen nur im Speicher dieses Browsers. */
@@ -59,6 +68,18 @@ export function browserAblage(speicher?: Storage): BrowserAblage {
     pfadNeu: (von) => `/eigene/neu${von ? `?von=${encodeURIComponent(von)}` : ''}`,
     unlesbar: () => unlesbar,
     unlesbare: () => unlesbare,
+    alle: () => eigeneKennungen(s ?? undefined).flatMap((id) => {
+      const e = lies(id);
+      return e ? [{ id, ...e }] : [];
+    }),
+    uebernimm: ({ id, vorlage, geaendertAm, linien }) => {
+      try {
+        if (!s) throw new Error('kein Speicher');
+        s.setItem(EIGENE_PRAEFIX + id, JSON.stringify({ vorlage, geaendertAm, ...(linien ? { linien } : {}) } satisfies Eintrag));
+      } catch {
+        throw new ApiFehler('Der Browser lässt das Speichern nicht zu.', 0);
+      }
+    },
     benutzbar: () => {
       if (!s) return false;
       try {
@@ -70,7 +91,7 @@ export function browserAblage(speicher?: Storage): BrowserAblage {
       }
     },
     async liste() {
-      const eintraege: { id: string; titel: string; geaendertAm: string; linien?: LinienSignet[] }[] = [];
+      const eintraege: (AblageEintrag & { geaendertAm: string })[] = [];
       unlesbar = 0;
       unlesbare = [];
       for (const id of eigeneKennungen(s ?? undefined)) {
@@ -79,11 +100,17 @@ export function browserAblage(speicher?: Storage): BrowserAblage {
           unlesbar++;
           unlesbare.push({ id, text: s?.getItem(EIGENE_PRAEFIX + id) ?? '' });
         }
-        else eintraege.push({ id, titel: kopf(e.vorlage).titel || 'Ohne Titel', geaendertAm: e.geaendertAm, linien: e.linien });
+        else {
+          const k = kopf(e.vorlage);
+          eintraege.push({
+            id, titel: k.titel || 'Ohne Titel', geaendertAm: e.geaendertAm, ...(e.linien ? { linien: e.linien } : {}),
+            ...(k.ordner ? { ordner: k.ordner } : {}), ...(k.beideRichtungen ? { beideRichtungen: true } : {}), ...(k.gegenrichtungId ? { gegenrichtungId: k.gegenrichtungId } : {}),
+          });
+        }
       }
       // Zuletzt Geändertes zuerst
       eintraege.sort((a, b) => (a.geaendertAm < b.geaendertAm ? 1 : -1));
-      return eintraege.map(({ id, titel, linien }) => ({ id, titel, ...(linien ? { linien } : {}) }));
+      return eintraege.map(({ geaendertAm: _, ...e }) => e);
     },
     async lade(id) {
       const e = lies(id);

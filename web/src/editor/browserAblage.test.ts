@@ -10,7 +10,7 @@ const mitTitel = (titel: string) => setzeKopf(leereVorlage(), { title: titel });
 test('eine angelegte Tabelle ist nach neuem Öffnen der Ablage da und lässt sich ändern und löschen', async () => {
   const { id, stand } = await browserAblage().legeAn(mitTitel('Meine Strecke'));
   const spaeter = browserAblage();
-  expect(await spaeter.liste()).toEqual([{ id, titel: 'Meine Strecke' }]);
+  expect(await spaeter.liste()).toEqual([{ id, titel: 'Meine Strecke', beideRichtungen: true }]);
   const geladen = await spaeter.lade(id);
   expect(geladen.stand).toBe(stand);
   await spaeter.speichere(id, setzeKopf(geladen.vorlage, { title: 'Umbenannt' }), geladen.stand);
@@ -24,7 +24,7 @@ test('Signets der Linien bleiben stehen, wenn ohne neue Angabe gespeichert wird'
   const ablage = browserAblage();
   const { id, stand } = await ablage.legeAn(mitTitel('Familie'), [signet]);
   const zweiter = await ablage.speichere(id, mitTitel('Familie 2'), stand);
-  expect((await browserAblage().liste())[0]).toEqual({ id, titel: 'Familie 2', linien: [signet] });
+  expect((await browserAblage().liste())[0]).toEqual({ id, titel: 'Familie 2', linien: [signet], beideRichtungen: true });
   await ablage.speichere(id, mitTitel('Familie 3'), zweiter.stand, []);
   expect((await browserAblage().liste())[0]!.linien).toEqual([]);
 });

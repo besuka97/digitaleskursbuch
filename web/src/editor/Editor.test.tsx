@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
-import { linienImBaum, type EditorHalt, type VorlagenAuskunft } from '../../../shared/src/index';
+import { gegenKennung, linienImBaum, type EditorHalt, type VorlagenAuskunft } from '../../../shared/src/index';
 import { ADMIN_TEST_PASSWORT, bereiteAdminAppVor, type AdminAppFabrik } from '../../../server/src/testdaten/adminApp';
 import { ladeBaum, ladeAdminVorlage, meldeAn as meldeAnApi, speichereAdminVorlage } from '../admin/adminApi';
 import { meldeAn, oeffne, verbinde } from '../admin/testhilfe';
@@ -35,7 +35,7 @@ const namenDer = async (d: Datei) => ((await ladeAuskunft(d)) as VorlagenAuskunf
 async function oeffneEditor() {
   const nutzer = oeffne(fabrik(), `/admin/vorlagen/${id}/bearbeiten`);
   await meldeAn(nutzer, ADMIN_TEST_PASSWORT);
-  await screen.findByRole('textbox', { name: /titel/i }, lang);
+  await screen.findByRole('textbox', { name: /^titel$/i }, lang);
   // Die Namen der Halte kommen mit der Auskunft nach.
   await waitFor(() => expect(screen.queryAllByRole('button', { name: /^Verschieben: ./ }).length).toBeGreaterThan(1), lang);
   return nutzer;
@@ -152,7 +152,7 @@ test('die Vorschau zeigt die Tabelle zur letzten Änderung, auch wenn eine älte
 test('JSON einfügen ersetzt die Vorlage erst nach bestandener Prüfung und speichert nicht von selbst', async () => {
   const alt = await datei();
   const nutzer = await oeffneEditor();
-  const titel = () => screen.getByRole('textbox', { name: /titel/i }) as HTMLInputElement;
+  const titel = () => screen.getByRole('textbox', { name: /^titel$/i }) as HTMLInputElement;
   await nutzer.click(screen.getByRole('button', { name: /json/i }));
   const dialog = await screen.findByRole('dialog');
   const feld = within(dialog).getByRole('textbox');
@@ -178,7 +178,7 @@ test('wurde die Vorlage inzwischen geändert, lässt sie sich nach Rückfrage ü
   (fremd.vorlage as Datei).timetable.title = 'Von anderswo';
   await speichereAdminVorlage(id, fremd.vorlage, fremd.stand);
 
-  const titel = screen.getByRole('textbox', { name: /titel/i });
+  const titel = screen.getByRole('textbox', { name: /^titel$/i });
   await nutzer.clear(titel);
   await nutzer.type(titel, 'Meine Fassung');
   await nutzer.click(speichern());
@@ -219,7 +219,7 @@ test('eine Änderung während laufender Rechnung lässt die Vorschau stehen stat
 
 test('was während des Speicherns geändert wird, gilt danach nicht als gespeichert', async () => {
   const nutzer = await oeffneEditor();
-  const titel = screen.getByRole('textbox', { name: /titel/i });
+  const titel = screen.getByRole('textbox', { name: /^titel$/i });
   await nutzer.type(titel, ' A');
   await waitFor(() => expect(speichern().disabled).toBe(false), lang);
 
@@ -268,7 +268,7 @@ test('eine erzeugte Gegenrichtung lässt sich nach dem Anlegen in der Ausgangsvo
 test('zusammenhängendes Tippen ist ein einziger Rückgängig-Schritt', async () => {
   const anfang = (await datei()).timetable.title;
   const nutzer = await oeffneEditor();
-  const titel = screen.getByRole('textbox', { name: /titel/i }) as HTMLInputElement;
+  const titel = screen.getByRole('textbox', { name: /^titel$/i }) as HTMLInputElement;
   await nutzer.type(titel, ' neu');
   expect(titel.value).toBe(`${anfang} neu`);
 
@@ -291,7 +291,7 @@ test('„Speichern unter“ legt den geänderten Stand als neue Vorlage an und l
   try {
     await nutzer.click(unter());
     // Der Editor zeigt danach die neue Vorlage: gespeichert, mit dem gewählten Titel.
-    await waitFor(() => expect((screen.getByRole('textbox', { name: /titel/i }) as HTMLInputElement).value).toBe('Neue Fassung'), lang);
+    await waitFor(() => expect((screen.getByRole('textbox', { name: /^titel$/i }) as HTMLInputElement).value).toBe('Neue Fassung'), lang);
   } finally {
     window.prompt = frage;
   }
@@ -302,6 +302,11 @@ test('„Speichern unter“ legt den geänderten Stand als neue Vorlage an und l
   expect(neu.timetable.title).toBe('Neue Fassung');
   expect(halteDer(neu)).toEqual(halteDer(vorher).slice(1));
   expect(await datei()).toEqual(vorher);
+  // Die Kopie gilt für beide Richtungen: Die Gegenrichtung gibt es als eigene Tabelle, ohne eigene Vorlage.
+  const gegen = (await ladeVorlage(gegenKennung(neue[0]!))) as Datei;
+  expect(halteDer(gegen)).toEqual(halteDer(neu).reverse());
+  expect((await ladeTabelle(neue[0]!, 'mo-fr', false, false)).vorlage.gegenrichtungId).toBe(gegenKennung(neue[0]!));
+  expect((await ladeTabelle(gegenKennung(neue[0]!), 'mo-fr', false, false)).vorlage.gegenrichtungId).toBe(neue[0]);
 });
 
 test('ein Teilstück einer anderen Tabelle landet an der gewählten Stelle', async () => {
@@ -373,7 +378,7 @@ test('Löschen entfernt die geöffnete Vorlage erst nach Rückfrage und führt z
     window.confirm = () => true;
     await nutzer.click(screen.getByRole('button', { name: /^löschen$/i }));
     await waitFor(async () => expect(await vorhanden()).toBe(false), lang);
-    await waitFor(() => expect(screen.queryByRole('textbox', { name: /titel/i })).toBeNull(), lang);
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: /^titel$/i })).toBeNull(), lang);
   } finally {
     window.confirm = frage;
   }

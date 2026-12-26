@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { gegenKennung } from '@kursbuch/shared';
 import type { AdminVorlagenBaum, AdminVorlagenLinie, AdminVorlagenZeile, ErzeugeAuftrag, ErzeugeErgebnis, GesamtArt, VerkehrsmittelId, VorlagenArt } from '@kursbuch/shared';
 import type { ApiFehler } from '../api';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
@@ -443,6 +444,11 @@ function Zeile(p: { zeile: AdminVorlagenZeile; gesperrt: boolean; onAendern: Aen
               {RICHTUNGEN[i]!.zeichen}
             </Link>
           ))}
+        {!z.ausgeblendet && z.beideRichtungen && (
+          <Link to={`/tabelle/${encodeURIComponent(gegenKennung(z.ids[0]!))}`} target="_blank" aria-label={RICHTUNGEN[1]!.name} title="Aus dieser Vorlage abgeleitet">
+            {RICHTUNGEN[1]!.zeichen}
+          </Link>
+        )}
       </span>
       <span className={stil.verweise}>
         {z.ids.map((id, i) => (

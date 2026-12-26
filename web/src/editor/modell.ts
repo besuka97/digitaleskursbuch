@@ -2,7 +2,7 @@
  * Die Vorlage, wie der Editor sie bearbeitet: das rohe JSON der Datei. Alle Funktionen hier sind rein und
  * fassen nur die Felder an, die sie nennen; alles andere im JSON bleibt, wie es ist.
  */
-import { SCHNELLER_TOLERANZ_VORGABE, VERKEHRSMITTEL, verkehrsmittelVon, type Anschlussleiste, type EditorLinie, type LineFilterMode, type SignetWahl, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
+import { SCHNELLER_TOLERANZ_VORGABE, VERKEHRSMITTEL, buendleZeilen, istHaltzeile, kehreZeilenUm, verkehrsmittelVon, type Anschlussleiste, type EditorLinie, type LineFilterMode, type SignetWahl, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
 
 export type Roh = Record<string, unknown>;
 type Zeile = Record<string, unknown>;
@@ -128,7 +128,8 @@ export function leereVorlage(): Roh {
       includeTripHeadsignAsTrainName: false,
       routeSections: [leererAbschnitt('Hauptstrecke')],
     },
-    kursbuch: { routeIds: [] },
+    // Eine neue Tabelle gilt zunächst für beide Richtungen.
+    kursbuch: { routeIds: [], beideRichtungen: true },
   };
 }
 
@@ -138,6 +139,8 @@ export function kopieVon(roh: unknown): Roh {
   const k = { ...kursbuch(v) };
   delete k.gegenrichtungId;
   delete k.bearbeitet;
+  // Die Kopie steht zunächst für beide Richtungen; eine Ringlinie hat nur eine.
+  if (k.ring !== true) k.beideRichtungen = true;
   return { ...mitTimetable(v, { id: '' }), kursbuch: k };
 }
 
@@ -153,6 +156,12 @@ export interface Kopf {
   unternehmen: string;
   linie: string;
   gegenrichtungId: string;
+  /** Die Tabelle gilt für beide Richtungen; die Gegenrichtung entsteht aus ihr. */
+  beideRichtungen: boolean;
+  /** Dazu: eigener Titel und eigene Zielangabe der Gegenrichtung, leer = aus dem Titel. */
+  gegenTitel: string;
+  gegenRichtung: string;
+  ordner: string;
   ganzeRoute: boolean;
   ring: boolean;
   takt: boolean;
@@ -177,6 +186,10 @@ export function kopf(v: Roh): Kopf {
     unternehmen: text(k.unternehmen),
     linie: text(k.linie),
     gegenrichtungId: text(k.gegenrichtungId),
+    beideRichtungen: k.beideRichtungen === true,
+    gegenTitel: text(k.gegenTitel),
+    gegenRichtung: text(k.gegenRichtung),
+    ordner: text(k.ordner),
     ganzeRoute: t.includeFullRoute === true,
     ring: k.ring === true,
     takt: k.takt === true,
@@ -223,24 +236,9 @@ export function linienwahl(v: Roh): Linienwahl {
   };
 }
 
-const istHalt = (z: Zeile): boolean => z.kind === 'station';
-/** Bilden diese zwei Zeilen einen Halt mit getrennter Ankunft und Abfahrt? */
-function istPaar(a: Zeile | undefined, b: Zeile | undefined): boolean {
-  return (
-    !!a && !!b && istHalt(a) && istHalt(b) && a.stationRowMode === 'ARRIVAL' && b.stationRowMode === 'DEPARTURE' &&
-    text(a.stationId) !== '' && a.stationId === b.stationId
-  );
-}
-
-/** Zeilen eines Abschnitts, gebündelt zu dem, was der Editor als einen Eintrag führt. */
-function buendel(rows: Zeile[]): Zeile[][] {
-  const ergebnis: Zeile[][] = [];
-  for (let i = 0; i < rows.length; i++) {
-    if (istPaar(rows[i], rows[i + 1])) ergebnis.push([rows[i]!, rows[++i]!]);
-    else ergebnis.push([rows[i]!]);
-  }
-  return ergebnis;
-}
+const istHalt = istHaltzeile;
+const buendel = buendleZeilen<Zeile>;
+const kehreUm = kehreZeilenUm<Zeile>;
 
 /** Die Halte einer Zeile: `stops`, sonst der eine aus `stopRef`. */
 function halteVon(z: Zeile): string[] {
@@ -367,24 +365,6 @@ export interface Stueck {
   von: number;
   bis: number;
   umgekehrt?: boolean;
-}
-
-const tauscheAnAb = (z: Zeile): Zeile =>
-  !istHalt(z) || z.stationRowMode === 'BOTH' || z.stationRowMode === undefined
-    ? z
-    : { ...z, stationRowMode: z.stationRowMode === 'ARRIVAL' ? 'DEPARTURE' : 'ARRIVAL' };
-
-/** Einträge in umgekehrter Reihenfolge: Ankunft und Abfahrt getauscht, Trennlinien zwischen denselben Nachbarn. */
-function kehreUm(b: Zeile[][]): Zeile[][] {
-  // Trennlinie unter Eintrag i liegt zwischen i und i+1; umgekehrt gehört sie unter den früheren Nachfolger.
-  const linieUnter = b.map((e) => e[e.length - 1]!.separatorAfter === true);
-  return b
-    .map((e, i) => {
-      const zeilen = e.length === 2 ? e : e.map(tauscheAnAb);
-      const trennlinie = i > 0 && linieUnter[i - 1]!;
-      return zeilen.map((z, j): Zeile => ({ ...z, separatorAfter: j === zeilen.length - 1 ? trennlinie : false }));
-    })
-    .reverse();
 }
 
 /**
@@ -625,7 +605,22 @@ export function setzeZuordnung(v: Roh, z: Zuordnung): Roh {
 }
 
 export function setzeGegenrichtung(v: Roh, id: string | null): Roh {
-  return mitKursbuch(v, { gegenrichtungId: id ?? '' });
+  // Eine eigens gepflegte Gegenrichtung und die abgeleitete schließen sich aus.
+  return mitKursbuch(v, id ? { gegenrichtungId: id, beideRichtungen: undefined, gegenTitel: '', gegenRichtung: '' } : { gegenrichtungId: '' });
+}
+
+/** Die Tabelle gilt für beide Richtungen (die Gegenrichtung entsteht aus ihr) oder nur für diese. */
+export function setzeBeideRichtungen(v: Roh, an: boolean): Roh {
+  return mitKursbuch(v, an ? { beideRichtungen: true, gegenrichtungId: '' } : { beideRichtungen: undefined, gegenTitel: '', gegenRichtung: '' });
+}
+
+/** Titel und Zielangabe der abgeleiteten Gegenrichtung; der leere Text überlässt sie dem Titel. */
+export function setzeGegenKopf(v: Roh, felder: { gegenTitel?: string; gegenRichtung?: string }): Roh {
+  return mitKursbuch(v, felder);
+}
+
+export function setzeOrdner(v: Roh, ordner: string): Roh {
+  return mitKursbuch(v, { ordner: ordner.trim() });
 }
 
 /**

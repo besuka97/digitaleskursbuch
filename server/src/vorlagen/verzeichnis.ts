@@ -17,6 +17,8 @@ import {
   type VorlagenArt,
   type VorlageKurz,
   type VorlagenDatei,
+  abgeleiteteGegenrichtung,
+  gegenKennung,
 } from '@kursbuch/shared';
 import { feedMeta, type Db, type FeedAngaben } from '../gtfs/db.js';
 import { landVon } from '../gtfs/quelle.js';
@@ -43,6 +45,10 @@ export interface VorlagenEintrag {
   form: SignetForm | null;
   rand: string | null;
   gegenrichtungId: string | null;
+  /** Die Vorlage gilt für beide Richtungen (`kursbuch.beideRichtungen`). */
+  beideRichtungen: boolean;
+  /** Abgeleitete Gegenrichtung: Kennung der Vorlage, aus deren Datei (`pfad`) sie entsteht; sonst null. */
+  abgeleitetVon: string | null;
   /** Linienschlüssel aus der Vorlage; leer, wenn sie keinen nennt. */
   linie: string;
   art: VorlagenArt;
@@ -299,6 +305,7 @@ function baueBaum(verwaltet: Map<string, Verwaltet>, landDer: (e: VorlagenEintra
       ausgeblendet: paar.some((v) => v.ausgeblendet),
       bearbeitet: paar.some((v) => v.eintrag.bearbeitet),
       verwaist: paar.some((v) => verwaist(v.eintrag)),
+      ...(paar.length === 1 && erste.beideRichtungen ? { beideRichtungen: true as const } : {}),
     };
     const darunter = new Set<Knoten>();
     for (const { eintrag: e } of paar) {
@@ -475,7 +482,7 @@ export function oeffneVerzeichnis(
   };
 
   /** Verzeichniseintrag einer gelesenen Vorlage. */
-  const bildeEintrag = (id: string, pfad: string, d: VorlagenDatei): VorlagenEintrag => {
+  const bildeEintrag = (id: string, pfad: string, d: VorlagenDatei, abgeleitetVon: string | null = null): VorlagenEintrag => {
     const t = d.timetable;
     const k = d.kursbuch ?? {};
     const typ = t.includedRouteTypes[0];
@@ -499,7 +506,10 @@ export function oeffneVerzeichnis(
       verkehrsmittel,
       unternehmen,
       ...mitSignet(linienfarben, unternehmen, t.identifier || id, k.linienFarbe ?? null, k.linienTextfarbe ?? null),
-      gegenrichtungId: k.gegenrichtungId ?? null,
+      // Die abgeleitete Gegenrichtung gibt es nur für Vorlagen des Verzeichnisses (mit Datei).
+      gegenrichtungId: k.beideRichtungen && pfad !== '' ? gegenKennung(id) : k.gegenrichtungId || null,
+      beideRichtungen: k.beideRichtungen === true,
+      abgeleitetVon,
       linie: k.linie ?? '',
       art: k.art ?? 'linie',
       linien: k.linien ?? [],
@@ -546,7 +556,7 @@ export function oeffneVerzeichnis(
    * Je Datei das zuletzt Gelesene mit seiner Marke: Beim Neueinlesen werden nur neue und geänderte Dateien gelesen.
    * Bei Zehntausenden Vorlagen dauert sonst jede Änderung an einer einzigen Sekunden.
    */
-  let gelesenJeDatei = new Map<string, { marke: string; eintrag: VorlagenEintrag } | { marke: string; fehler: string }>();
+  let gelesenJeDatei = new Map<string, { marke: string; eintrag: VorlagenEintrag; gegen?: VorlagenEintrag } | { marke: string; fehler: string }>();
 
   const liesEin = () => {
     const marken = markenDesOrdners();
@@ -559,7 +569,12 @@ export function oeffneVerzeichnis(
       let stand = gelesenJeDatei.get(pfad);
       if (!stand || stand.marke !== marke) {
         try {
-          stand = { marke, eintrag: bildeEintrag(id, pfad, leseVorlagenDatei(pfad)) };
+          const datei = leseVorlagenDatei(pfad);
+          stand = {
+            marke,
+            eintrag: bildeEintrag(id, pfad, datei),
+            ...(datei.kursbuch?.beideRichtungen ? { gegen: bildeEintrag(gegenKennung(id), pfad, abgeleiteteGegenrichtung(datei, id), id) } : {}),
+          };
         } catch (fehler) {
           stand = { marke, fehler: fehler instanceof Error ? fehler.message : String(fehler) };
         }
@@ -593,6 +608,14 @@ export function oeffneVerzeichnis(
     }
     // Ab hier gibt es ausgeblendete Vorlagen nicht mehr.
     const neu = new Map([...gelesen].filter(([id]) => !neuVerwaltet.get(id)!.ausgeblendet));
+    // Vorlagen für beide Richtungen: Die Gegenrichtung steht als eigene Tabelle daneben, entsteht aber aus derselben
+    // Datei. Verwaltet (bearbeitet, ausgeblendet, gelöscht) wird nur die Vorlage selbst.
+    for (const stand of jeDatei.values()) {
+      if (!('eintrag' in stand) || !stand.gegen || neu.get(stand.eintrag.id)?.pfad !== stand.eintrag.pfad) continue;
+      const g = stand.gegen;
+      if (gelesen.has(g.id)) protokoll(`Gegenrichtung nicht abgeleitet: ${g.pfad} – die Kennung "${g.id}" trägt schon eine andere Vorlage`);
+      else neu.set(g.id, { ...g, regelLinie: { ...g.regelLinie } });
+    }
 
     const jeLinie = new Map<string, Linie>();
     const vonVorlage = new Map<string, Linie>();
@@ -847,7 +870,7 @@ export function oeffneVerzeichnis(
       const e = eintraege.get(id);
       if (!e) return undefined;
       try {
-        return JSON.parse(readFileSync(e.pfad, 'utf8')) as unknown;
+        return e.abgeleitetVon !== null ? abgeleiteteGegenrichtung(leseVorlagenDatei(e.pfad), e.abgeleitetVon) : (JSON.parse(readFileSync(e.pfad, 'utf8')) as unknown);
       } catch {
         return undefined;
       }
@@ -856,7 +879,8 @@ export function oeffneVerzeichnis(
       const e = eintraege.get(id);
       if (!e) return undefined;
       try {
-        return leseVorlagenDatei(e.pfad);
+        const datei = leseVorlagenDatei(e.pfad);
+        return e.abgeleitetVon !== null ? abgeleiteteGegenrichtung(datei, e.abgeleitetVon) : datei;
       } catch (fehler) {
         protokoll(`Vorlage nicht lesbar: ${e.pfad} – ${fehler instanceof Error ? fehler.message : fehler}`);
         return undefined;

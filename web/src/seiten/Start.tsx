@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { GesamtSeite, LinienSeite, Uebersicht } from '@kursbuch/shared';
 import { ApiFehler, ladeGesamt, ladeLinien, ladeUebersicht } from '../api';
+import { Signete } from '../komponenten/Signete';
 import { eigeneTitel } from '../editor/eigeneKennungen';
 import { GesamtListe } from '../komponenten/GesamtListe';
 import { Hinweis } from '../komponenten/Hinweis';
@@ -17,8 +18,10 @@ import { VerkehrsmittelAbschnitt } from './VerkehrsmittelAbschnitt';
 /** So viele Gesamttabellen zeigt die Suche der Startseite, der Rest steht auf der eigenen Seite. */
 const GESAMT_IN_SUCHE = 6;
 /** So viele eigene Tabellen nennt die Startseite, der Rest steht in deren Liste. */
-const EIGENE_AUF_START = 5;
+const EIGENE_AUF_START = 12;
 const EINGEKLAPPT_SCHLUESSEL = 'kursbuch.eingeklappt';
+/** Der Abschnitt der eigenen Tabellen in der Liste der eingeklappten; daneben stehen dort die Verkehrsmittel. */
+const EIGENE_ABSCHNITT = 'eigene';
 
 function liesEingeklappt(): string[] {
   try {
@@ -85,6 +88,7 @@ export function Start() {
   const mehrereUnternehmen = (uebersicht?.unternehmen.length ?? 0) > 1;
   // Eingeklappte Verkehrsmittel bleiben es beim nächsten Besuch.
   const [eingeklappt, setEingeklappt] = useState<string[]>(liesEingeklappt);
+  const eigeneOffen = !eingeklappt.includes(EIGENE_ABSCHNITT);
   const schalte = (id: string) => {
     const neu = eingeklappt.includes(id) ? eingeklappt.filter((e) => e !== id) : [...eingeklappt, id];
     setEingeklappt(neu);
@@ -139,17 +143,41 @@ export function Start() {
           uebersicht && (
             <>
               {uebersicht.eigeneTabellen && (
-                <p className={stil.zeile}>
-                  <span className={stil.zeilenTitel}>Eigene Tabellen</span>
-                  {eigene.slice(0, EIGENE_AUF_START).map((e) => (
-                    <Link key={e.id} to={`/eigene/${encodeURIComponent(e.id)}`}>
-                      {e.titel}
+                <section className={stil.abschnitt} aria-label="Eigene Tabellen">
+                  <h2 className={stil.abschnittKopf}>
+                    <Link to="/eigene" className={stil.vmLink}>
+                      <span className={`${stil.vmFarbe} ${stil.eigeneFarbe}`} aria-hidden="true" />
+                      <span className={stil.vmName}>Eigene Tabellen</span>
                     </Link>
-                  ))}
-                  <Link to="/eigene">
-                    {eigene.length === 0 ? 'Eigene Tabelle zusammenstellen' : eigene.length > EIGENE_AUF_START ? `Alle ${eigene.length} anzeigen` : 'Verwalten'}
-                  </Link>
-                </p>
+                    <button type="button" aria-expanded={eigeneOffen} aria-label={`Eigene Tabellen ${eigeneOffen ? 'einklappen' : 'ausklappen'}`} onClick={() => schalte(EIGENE_ABSCHNITT)}>
+                      <span className={stil.vmAnzahl}>{eigene.length === 0 ? 'nur auf diesem Gerät' : eigene.length === 1 ? '1 Tabelle' : `${eigene.length} Tabellen`}</span>
+                      <span className={stil.pfeil} aria-hidden="true" />
+                    </button>
+                  </h2>
+                  {eigeneOffen && (
+                  <div className={stil.abschnittInhalt}>
+                    {eigene.length === 0 ? (
+                      <p className={stil.meldung}>Stellen Sie Halte und Linien selbst zu einer Tabelle zusammen; sie liegt nur in diesem Browser.</p>
+                    ) : (
+                      <ul className={stil.eigene}>
+                        {eigene.slice(0, EIGENE_AUF_START).map((e) => (
+                          <li key={e.id}>
+                            <Link to={`/eigene/${encodeURIComponent(e.id)}`}>
+                              {e.linien.length > 0 && <Signete linien={e.linien} max={5} />}
+                              <span className={stil.eigeneTitel}>{e.titel}</span>
+                              {e.ordner && <span className={stil.eigeneOrdner}>{e.ordner}</span>}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p className={stil.eigeneFuss}>
+                      <Link to="/eigene/neu">Neue Tabelle</Link>
+                      {eigene.length > 0 && <Link to="/eigene">{eigene.length > EIGENE_AUF_START ? `Alle ${eigene.length} anzeigen` : 'Verwalten'}</Link>}
+                    </p>
+                  </div>
+                  )}
+                </section>
               )}
               {uebersicht.verkehrsmittel.map((v) => (
                 <VerkehrsmittelAbschnitt key={`${land ?? ''}|${v.id}`} land={land} vm={v} offen={!eingeklappt.includes(v.id)} onUmschalten={() => schalte(v.id)} />

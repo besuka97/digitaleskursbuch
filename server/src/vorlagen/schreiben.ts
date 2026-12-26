@@ -60,7 +60,8 @@ export function bereiteVor(roh: unknown, id: string, k: SchreibKontext): { inhal
   timetable.id = id;
   kursbuch.bearbeitet = true;
 
-  const gegen = geprueft.kursbuch?.gegenrichtungId;
+  // Gilt die Vorlage für beide Richtungen, entsteht die Gegenrichtung aus ihr: Ein Verweis auf eine andere entfällt.
+  const gegen = geprueft.kursbuch?.beideRichtungen ? undefined : geprueft.kursbuch?.gegenrichtungId;
   if (gegen !== undefined && gegen !== '') {
     if (gegen === id) throw new VorlageFehlerhaft('Eine Vorlage kann nicht ihre eigene Gegenrichtung sein.');
     if (!k.gibtEs(gegen)) throw new VorlageFehlerhaft('Die Gegenrichtung gibt es nicht.');

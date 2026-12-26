@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { VERKEHRSMITTEL, type EditorLinie, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
+import { VERKEHRSMITTEL, titelDerGegenrichtung, type EditorLinie, type VerkehrsmittelId, type VorlagenArt } from '@kursbuch/shared';
 import { Kennzeichen } from '../komponenten/Kennzeichen';
 import type { AblageEintrag } from './ablage';
 import { Auswahl, type Option } from './Auswahl';
 import { sucheLinien } from './editorApi';
 import type { EditorKontext } from './kontext';
-import { kopf, setzeFluegel, setzeGanzeRoute, setzeRing, setzeTakt, setzeZugnummern, setzeGattungen, setzeOhneNullen, setzeGegenrichtung, setzeKopf, setzeZuordnung } from './modell';
+import { kopf, setzeBeideRichtungen, setzeGegenKopf, setzeOrdner, setzeFluegel, setzeGanzeRoute, setzeRing, setzeTakt, setzeZugnummern, setzeGattungen, setzeOhneNullen, setzeGegenrichtung, setzeKopf, setzeZuordnung } from './modell';
 import stil from './Editor.module.css';
 
 const ARTEN: { art: VorlagenArt; name: string }[] = [
@@ -54,6 +54,8 @@ export function Kopfdaten({ k, onGegenrichtungErzeugen, darfErzeugen }: { k: Edi
   const [andere, setAndere] = useState<AblageEintrag[]>([]);
   /** Zeigt die gewählte Gegenrichtung zurück? null = unbekannt oder nicht gewählt. */
   const [zeigtZurueck, setZeigtZurueck] = useState<boolean | null>(null);
+  /** Titel der Gegenrichtung, die der Haken „beide Richtungen“ gerade abgelöst hat. */
+  const [abgeloest, setAbgeloest] = useState<string | null>(null);
 
   useEffect(() => {
     let aktuell = true;
@@ -149,6 +151,50 @@ export function Kopfdaten({ k, onGegenrichtungErzeugen, darfErzeugen }: { k: Edi
       </div>
       {k.ablage.art === 'browser' && <p className={stil.leise}>Diese Angaben bestimmen bei eigenen Tabellen nur Kopf und Farbe.</p>}
 
+      {k.ablage.art === 'browser' && (
+        <label className={stil.feld}>
+          <span>Ordner</span>
+          <input
+            type="text"
+            value={d.ordner}
+            list="editor-ordner"
+            placeholder="ohne Ordner"
+            title="Tabellen mit demselben Ordner stehen in der Liste der eigenen Tabellen beisammen."
+            onChange={(e) => k.aendere(setzeOrdner(k.vorlage, e.target.value), 'ordner')}
+          />
+          <datalist id="editor-ordner">
+            {[...new Set(andere.flatMap((e) => (e.ordner ? [e.ordner] : [])))].sort().map((o) => (
+              <option key={o} value={o} />
+            ))}
+          </datalist>
+        </label>
+      )}
+
+      <label className={stil.haken} title="Die Gegenrichtung entsteht bei jedem Aufruf aus dieser Tabelle: Halte in umgekehrter Folge, Ankunft und Abfahrt getauscht, Anschlüsse gespiegelt. Sie wird nicht eigens gepflegt.">
+        <input
+          type="checkbox"
+          checked={d.beideRichtungen}
+          onChange={(e) => {
+            if (e.target.checked && d.gegenrichtungId) setAbgeloest(gegenTitel ?? 'die bisher gewählte Tabelle');
+            k.aendere(setzeBeideRichtungen(k.vorlage, e.target.checked));
+          }}
+        />
+        Gilt für beide Richtungen: Die Gegenrichtung entsteht aus dieser Tabelle
+      </label>
+      {d.beideRichtungen && (
+        <>
+          {abgeloest && <p className={stil.leise}>Hinweis: „{abgeloest}“ war bisher die Gegenrichtung. Die Tabelle bleibt bestehen und lässt sich in der Übersicht löschen.</p>}
+          <label className={stil.feld}>
+            <span>Titel der Gegenrichtung</span>
+            <input type="text" value={d.gegenTitel} placeholder={titelDerGegenrichtung(d.titel) || 'wie der Titel'} onChange={(e) => k.aendere(setzeGegenKopf(k.vorlage, { gegenTitel: e.target.value }), 'gegenTitel')} />
+          </label>
+          <label className={stil.feld}>
+            <span>Richtung der Gegenrichtung</span>
+            <input type="text" value={d.gegenRichtung} placeholder="Zielangabe der Gegenrichtung" onChange={(e) => k.aendere(setzeGegenKopf(k.vorlage, { gegenRichtung: e.target.value }), 'gegenRichtung')} />
+          </label>
+        </>
+      )}
+      {!d.beideRichtungen && (
       <div className={stil.feld}>
         <span>Gegenrichtung</span>
         {d.gegenrichtungId ? (
@@ -180,6 +226,7 @@ export function Kopfdaten({ k, onGegenrichtungErzeugen, darfErzeugen }: { k: Edi
           Gegenrichtung erzeugen
         </button>
       </div>
+      )}
 
       <label className={stil.haken}>
         <input type="checkbox" checked={d.ganzeRoute} onChange={(e) => k.aendere(setzeGanzeRoute(k.vorlage, e.target.checked))} />
