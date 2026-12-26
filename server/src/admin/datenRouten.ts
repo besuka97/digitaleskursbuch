@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { VERKEHRSMITTEL } from '@kursbuch/shared';
 import { BestandBelegt, DatenFehlerhaft, type DatenDienst } from './daten.js';
 
 function lehneAb(antwort: FastifyReply, fehler: unknown) {
@@ -57,6 +58,11 @@ export function datenRouten(admin: FastifyInstance, dienst: DatenDienst, melde: 
     } catch (fehler) {
       return lehneAb(antwort, fehler);
     }
+  });
+
+  admin.get<{ Querystring: { verkehrsmittel?: string; suche?: string } }>('/daten/systeme/vorschlaege', async (anfrage) => {
+    const vm = VERKEHRSMITTEL.find((v) => v.id === anfrage.query.verkehrsmittel)?.id;
+    return dienst.systemVorschlaege({ verkehrsmittel: vm, suche: anfrage.query.suche?.slice(0, 100) || undefined });
   });
 
   admin.put('/daten/verkehrsmittel', async (anfrage, antwort) => {

@@ -957,6 +957,21 @@ export interface SystemVorschau {
   linien: { name: string; verkehrsmittel: VerkehrsmittelId; unternehmen: string }[];
 }
 
+/** Ein Vorschlag der Verwaltung für ein System: Linien, die noch in keinem stehen und zusammengehören dürften. */
+export interface SystemVorschlag {
+  /** Woher er kommt: Kürzel der Linienfarben-Sammlung, getrenntes Netz eines Unternehmens oder Unternehmensname. */
+  quelle: 'kuerzel' | 'zusammenhang' | 'name';
+  /** Das Kürzel, der Bahnhof mit den meisten Linien des Netzes oder der Unternehmensname; nur für die Verwaltung. */
+  hinweis: string;
+  /** Namensvorschlag, nur bei `quelle: 'name'`. */
+  name: string | null;
+  verkehrsmittel: VerkehrsmittelId;
+  unternehmen: string[];
+  linien: string[];
+  /** Fertig zum Übernehmen in ein System. */
+  auswahl: SystemAuswahl[];
+}
+
 /** Was das Speichern der Verkehrsmittel am Bestand geändert hat. */
 export interface VerkehrsmittelErgebnis {
   linien: number;

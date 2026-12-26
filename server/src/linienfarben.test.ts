@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { leseLinienfarben, LINIENFARBEN_ORDNER, mitSignet } from './linienfarben.js';
+import { leseLinienfarben, leseLinienKuerzel, LINIENFARBEN_ORDNER, mitSignet } from './linienfarben.js';
 import { ladeLinienfarben } from './linienfarbenLaden.js';
 import { erstelleTabellenDienst } from './tabelle/tabelleBauen.js';
 import { importiereMinifeed, tmpOrdner } from './testdaten/minifeed.js';
@@ -39,6 +39,16 @@ test('Länderdateien mit anderer Spaltenbezeichnung zählen mit; eine unlesbare 
   // Unbekannte Form: Farbe gilt, Form bleibt die übliche.
   expect(farben('Wiener Linien', 'U3')).toEqual({ farbe: 'ef7c00', textfarbe: 'ffffff', rand: null, form: null });
   expect(meldungen.some((m) => m.includes('kaputt.csv'))).toBe(true);
+});
+
+test('das Kürzel der Sammlung steht je Unternehmen und Linie bereit, ohne Ordner keines', () => {
+  const daten = mkdtempSync(join(tmpdir(), 'farben-'));
+  expect(leseLinienKuerzel(daten)('DB Regio AG Mitte Region Südwest', 'S1')).toBeNull();
+  mkdirSync(join(daten, LINIENFARBEN_ORDNER));
+  writeFileSync(join(daten, LINIENFARBEN_ORDNER, 'line-colors.csv'), `${KOPF}\nvrn-sbahn-rn,S1,,,#ed1c24,#ffffff,,rectangle-rounded-corner,,10449,DB Regio AG Mitte Region Südwest\n`);
+  const kuerzel = leseLinienKuerzel(daten);
+  expect(kuerzel('db regio ag mitte region südwest', 'S 1')).toBe('vrn-sbahn-rn');
+  expect(kuerzel('DB Regio AG Mitte Region Südwest', 'S2')).toBeNull();
 });
 
 test('ohne Ordner gibt es keine Angaben', () => {

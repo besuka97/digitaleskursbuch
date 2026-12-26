@@ -114,6 +114,35 @@ export function leseLinienfarben(daten: string, melde: (t: string) => void): Lin
   return (unternehmen, linie) => angaben.get(schluessel(unternehmen, linie)) ?? null;
 }
 
+/** Kürzel der Sammlung (`shortOperatorName`, etwa `vrn-sbahn-rn`) zu einer Linie eines Unternehmens, null ohne Eintrag. */
+export type LinienKuerzel = (unternehmen: string, linie: string) => string | null;
+
+/** Liest die Kürzel aus allen CSV-Dateien der Sammlung; unlesbare Dateien und Zeilen werden übergangen. */
+export function leseLinienKuerzel(daten: string): LinienKuerzel {
+  const ordner = join(daten, LINIENFARBEN_ORDNER);
+  const kuerzel = new Map<string, string>();
+  for (const datei of !existsSync(ordner) ? [] : readdirSync(ordner).filter((d) => d.toLowerCase().endsWith('.csv')).sort()) {
+    try {
+      const zeilen = readFileSync(join(ordner, datei), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
+      const kopf = felder(zeilen[0] ?? '');
+      const s = { kuerzel: kopf.indexOf('shortOperatorName'), linie: kopf.indexOf('lineName'), firma: kopf.findIndex((k) => /AgencyName$/.test(k)) };
+      if (s.kuerzel < 0 || s.linie < 0 || s.firma < 0) continue;
+      for (const zeile of zeilen.slice(1)) {
+        const w = felder(zeile);
+        const wert = (w[s.kuerzel] ?? '').trim();
+        const firma = (w[s.firma] ?? '').trim();
+        const linie = (w[s.linie] ?? '').trim();
+        if (!wert || !firma || !linie) continue;
+        const k = schluessel(firma, linie);
+        if (!kuerzel.has(k)) kuerzel.set(k, wert);
+      }
+    } catch {
+      // wie bei den Farben: Eine unlesbare Datei hält nichts auf.
+    }
+  }
+  return (unternehmen, linie) => kuerzel.get(schluessel(unternehmen, linie)) ?? null;
+}
+
 /** Prüft den Inhalt von `linienfarben.json` und liefert die Einträge in fester Form. Wirft mit verständlicher Meldung. */
 export function pruefeEigeneFarben(roh: unknown): EigeneLinienfarbe[] {
   const liste = (roh as { linien?: unknown } | null)?.linien;

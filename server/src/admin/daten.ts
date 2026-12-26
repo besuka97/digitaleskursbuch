@@ -1,16 +1,20 @@
 import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { GATTUNGS_VORGABEN, type AdminDaten, type EigeneLinienfarbe, type GattungsRegel, type Quellenangaben, type SystemStand, type SystemVorgabe, type SystemVorschau, type VerkehrsmittelErgebnis } from '@kursbuch/shared';
+import { GATTUNGS_VORGABEN, type AdminDaten, type EigeneLinienfarbe, type GattungsRegel, type Quellenangaben, type SystemStand, type SystemVorgabe, type SystemVorschau, type SystemVorschlag, type VerkehrsmittelId, type VerkehrsmittelErgebnis } from '@kursbuch/shared';
 import { GATTUNGEN_DATEI, leseGattungen, pruefeGattungen } from '../gattungen.js';
 import { feedMeta } from '../gtfs/db.js';
 import type { Db } from '../gtfs/db.js';
 import { korrekturAus, KORREKTUR_DATEI, leseVorgaben, pruefeVorgaben } from '../gtfs/korrekturen.js';
 import { trageKorrekturenNach } from '../gtfs/korrekturNachtragen.js';
-import { EIGENE_FARBEN_DATEI, leseEigeneFarben, pruefeEigeneFarben } from '../linienfarben.js';
+import { EIGENE_FARBEN_DATEI, leseEigeneFarben, leseLinienKuerzel, pruefeEigeneFarben } from '../linienfarben.js';
 import { leseQuellen, ordneQuellen, QUELLEN_DATEI } from '../quellen.js';
 import { leseSysteme, pruefeSysteme, SYSTEME_DATEI, zuordnungAus } from '../systeme.js';
+import { systemVorschlaege, waehleVorschlaege, type VorschlagLinie } from '../systemVorschlaege.js';
 import type { VerzeichnisLinie } from '../vorlagen/verzeichnis.js';
+
+/** So viele Vorschläge für Systeme nennt die Verwaltung auf einmal. */
+const VORSCHLAG_GRENZE = 200;
 
 /** So viele Linien nennt die Vorschau eines Systems höchstens. */
 const VORSCHAU_GRENZE = 200;
@@ -34,6 +38,41 @@ export interface DatenDienst {
   setzeSysteme(roh: unknown): SystemStand[];
   /** Welche Linien träfe ein System mit dieser Auswahl (`{ auswahl: [...] }`)? Schreibt nichts. */
   systemVorschau(roh: unknown): SystemVorschau;
+  /** Gruppen von Linien ohne System, aus den Quellen, die der Bestand hat; höchstens 200. */
+  systemVorschlaege(f: { verkehrsmittel?: VerkehrsmittelId; suche?: string }): SystemVorschlag[];
+}
+
+interface Lage {
+  linieDerRoute: Map<string, number>;
+  jeLinie: Map<number, { id: string; name: string }[]>;
+}
+const lageJeDb = new WeakMap<Db, Lage>();
+
+/**
+ * Die Bahnhöfe jeder Linie, für die Vorschläge aus dem Zusammenhang. Einmal je Datenbank gelesen: `linie_bahnhof`
+ * ist nach Bahnhof geordnet, je Linie einzeln zu fragen hieße jedes Mal die ganze Tabelle lesen.
+ */
+function lageDerLinien(db: Db): Lage {
+  let lage = lageJeDb.get(db);
+  if (lage) return lage;
+  lage = { linieDerRoute: new Map(), jeLinie: new Map() };
+  try {
+    for (const r of db.prepare('SELECT route_id, linie_id FROM routes WHERE linie_id IS NOT NULL').all() as { route_id: string; linie_id: number }[]) {
+      lage.linieDerRoute.set(r.route_id, r.linie_id);
+    }
+    const bahnhof = new Map((db.prepare('SELECT bahnhof_id AS id, name FROM bahnhoefe').all() as { id: string; name: string }[]).map((b) => [b.id, b]));
+    for (const z of db.prepare('SELECT linie_id, bahnhof_id FROM linie_bahnhof').all() as { linie_id: number; bahnhof_id: string }[]) {
+      const b = bahnhof.get(z.bahnhof_id);
+      if (!b) continue;
+      const liste = lage.jeLinie.get(z.linie_id);
+      if (liste) liste.push(b);
+      else lage.jeLinie.set(z.linie_id, [b]);
+    }
+  } catch {
+    // Datenbanken aus älteren Importen kennen die Tabellen nicht: Dann entfallen diese Vorschläge.
+  }
+  lageJeDb.set(db, lage);
+  return lage;
 }
 
 export function erstelleDatenDienst(o: {
@@ -140,6 +179,25 @@ export function erstelleDatenDienst(o: {
         gesamt: treffer.length,
         linien: treffer.slice(0, VORSCHAU_GRENZE).map((l) => ({ name: l.name, verkehrsmittel: l.verkehrsmittel, unternehmen: l.unternehmen })),
       };
+    },
+
+    systemVorschlaege: (f) => {
+      const db = o.db();
+      const kuerzel = leseLinienKuerzel(o.daten);
+      const lage = lageDerLinien(db);
+      const bahnhoefe = (routen: string[]): { id: string; name: string }[] => {
+        const gefunden = new Map<string, { id: string; name: string }>();
+        for (const route of routen) {
+          for (const b of lage.jeLinie.get(lage.linieDerRoute.get(route) ?? -1) ?? []) gefunden.set(b.id, b);
+        }
+        return [...gefunden.values()];
+      };
+      // Vorschläge entstehen je Verkehrsmittel: Mit Filter braucht es die übrigen Linien nicht.
+      const linien: VorschlagLinie[] = o
+        .linien()
+        .filter((l) => !f.verkehrsmittel || l.verkehrsmittel === f.verkehrsmittel)
+        .map((l) => ({ ...l, kuerzel: kuerzel(l.unternehmen, l.name), bahnhoefe: bahnhoefe(l.routen) }));
+      return waehleVorschlaege(systemVorschlaege(linien), f, VORSCHLAG_GRENZE);
     },
 
     setzeVerkehrsmittel: (roh) => {
