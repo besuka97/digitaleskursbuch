@@ -100,6 +100,7 @@ export function seitenAngaben(pfad: string, verzeichnis: Pick<VorlagenVerzeichni
     return vm ? { ...start, titel: `${vm.name} – Linien und Fahrpläne – ${SEITENNAME}`, beschreibung: `Alle Linien im Bereich ${vm.name} mit ihren Fahrplantabellen.` } : unbekannt;
   }
   if (art === 'u' && wert) return { ...start, titel: `${wert} – Linien und Fahrpläne – ${SEITENNAME}`, beschreibung: `Alle Linien von ${wert} mit ihren Fahrplantabellen.` };
+  if (art === 's' && wert) return { ...start, titel: `${wert} – Linien und Fahrpläne – ${SEITENNAME}`, beschreibung: `Alle Linien im System ${wert} mit ihren Fahrplantabellen.` };
   if (art === 'gesamt') return { ...start, titel: `Mehrere Linien in einer Tabelle – ${SEITENNAME}`, beschreibung: 'Gesamtfahrpläne: Linienfamilien und Strecken mit allen Linien in einer Tabelle.' };
   if (art === 'lizenzen') return { ...start, titel: `Datenquellen und Lizenzen – ${SEITENNAME}`, beschreibung: 'Woher die Fahrplandaten stammen und unter welchen Lizenzen sie stehen.' };
   if (art === 'impressum') return { ...start, titel: `Impressum und Datenschutz – ${SEITENNAME}`, beschreibung: 'Betreiber der Seite und Umgang mit Daten: keine Konten, keine Cookies für Besucher, eigene Tabellen nur im Browser.' };

@@ -23,6 +23,8 @@ test('eine Tabelle nennt Linie und Strecke in Titel und Vorschau; Verwaltung, ei
   expect(tabelle).toContain('<meta property="og:image" content="https://beispiel.test/vorschau.png" />');
   expect(tabelle).toContain('content="index, follow"');
   for (const pfad of ['/admin/vorlagen', '/eigene/abc', '/tabelle/gibt-es-nicht']) expect(html(pfad)).toContain('content="noindex, nofollow"');
+  // Die Seite eines Systems gibt es, auch mit Schrägstrich im Namen.
+  expect(seitenAngaben('/s/S-Bahn%20Rheinland%20%2F%20Rhein-Ruhr', verzeichnis)).toMatchObject({ vorhanden: true, index: true, titel: 'S-Bahn Rheinland / Rhein-Ruhr – Linien und Fahrpläne – Digitales Kursbuch' });
   // Die Landwahl davor ändert die Seite nicht.
   expect(html('/l/de/v/sbahn')).toContain('<title>S-Bahn – Linien und Fahrpläne – Digitales Kursbuch</title>');
 });
