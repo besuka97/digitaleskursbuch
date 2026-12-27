@@ -52,6 +52,8 @@ interface Props {
   onWahl?: (wahl: StartZiel) => void;
   /** Tag, an dem die Abfahrtstafel einer Station aus der Haltespalte aufgeht; ohne Angabe heute. */
   tafelDatum?: string | null;
+  /** Gewählte Verkehrstage in Kurzform. Schmale Bildschirme zeigen sie in der Zeile „Tag“, weil dort der Knopf der Kopfleiste fehlt. */
+  tagText?: string;
   /** Überholungen zeigen: Die Fahrten tauschen an der Überholstelle die Spalten, dazwischen kreuzen sich ihre Bahnen. */
   ueberholungen?: boolean;
   /** Taktverkehr nicht zusammenfassen, auch wenn die Vorlage es wünscht. */
@@ -126,7 +128,7 @@ const KEIN_WECHSEL = new Map<number, Platzwechsel[]>();
 /** Ab so vielen Zeilen steht der Takt eines Abschnitts senkrecht ausgeschrieben („alle 10 Min.“). */
 const TAKT_AUSGESCHRIEBEN_AB = 4;
 
-function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl, balken, ueberholungen = false, alleFahrten = false, onAlleFahrten, tafelDatum, anschluesse = true, onZoom }: Props & { balken?: (unten: boolean) => void }) {
+function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl, balken, ueberholungen = false, alleFahrten = false, onAlleFahrten, tafelDatum, tagText, anschluesse = true, onZoom }: Props & { balken?: (unten: boolean) => void }) {
   // Taktverkehr, wenn die Vorlage es wünscht: Statt der Fahrten dazwischen steht „alle 10 Min.“, bis jemand sie
   // sehen will; fortlaufend je Tag. Überholungen gelten für die Fahrten, die stehen bleiben.
   const [aufgeklappt, setAufgeklappt] = useState(false);
@@ -453,7 +455,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                   )}
                 </span>
                 {/* Abbringer: ab an der Umsteigestation, an den Halten danach an; Zubringer umgekehrt. */}
-                <span className={`${stil.anAb} ${stil.anAbRechts}`}>{(l.richtung === 'nach') === (zi === 0) && (l.richtung === 'nach' || zi < l.zeilen.length - 1) ? 'ab' : 'an'}</span>
+                <span className={`${stil.anAb} ${stil.anAbRechts}`}>{(l.richtung === 'nach' ? zi === 0 : zi < l.zeilen.length - 1) ? 'ab' : 'an'}</span>
               </span>
             </th>
             {zellen((_, a) => {
@@ -578,6 +580,33 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
   // Die Zeile „Linie“ erscheint, sobald die Tabelle Fahrten mehrerer Linien enthält.
   // Linien, die nur als Anschluss vorkommen, zählen nicht: Die Tabelle einer Linie bleibt ohne Linienzeile.
   const mitLinie = tabelle.linien.filter((l) => !l.nurAnschluss).length > 1;
+
+  // Die Einzelheiten einer Fahrt öffnet ihr Signet im Spaltenkopf: das der Linie, sonst das der Gattung.
+  // Nur eine Tabelle ohne beide Zeilen behält dafür den Info-Kreis in einer eigenen Zeile.
+  const knopfIn: 'linie' | 'gattung' | 'kopf' = mitLinie ? 'linie' : mitGattung ? 'gattung' : 'kopf';
+  const mitMarken = tabelle.spalten.some((s) => s.hinweis || s.fussnote);
+  const hatFahrt = (s: TabellenSpalte, si: number): boolean => !istLeer(si) && !istTakt(s) && !!s.fahrten?.length;
+  const fahrtName = (s: TabellenSpalte): string => {
+    const zeit = ersteZeit(s);
+    return `Fahrt ${istLaufend ? `am ${tagKurz((s as LaufendeSpalte).folgetag ?? (s as LaufendeSpalte).datum)} ` : ''}um ${zeit !== null ? formatZeit(zeit) : ''}`;
+  };
+  const fahrtKnopf = (s: TabellenSpalte, si: number, inhalt: React.ReactNode, klasse = stil.kopfKnopf) =>
+    hatFahrt(s, si) ? (
+      <button type="button" className={klasse} aria-haspopup="dialog" data-fahrtknopf={si} onClick={(e) => setFahrt({ spalte: s, kopf: e.currentTarget })}>
+        <span className={stil.unsichtbar}>{fahrtName(s)}, Einzelheiten</span>
+        {inhalt}
+      </button>
+    ) : (
+      inhalt
+    );
+  // Die andere Signetzeile der Spalte öffnet dasselbe Fenster; den Fokus bekommt danach der Knopf zurück.
+  const oeffneAusZelle = (s: TabellenSpalte, si: number) =>
+    hatFahrt(s, si)
+      ? (e: React.MouseEvent<HTMLElement>) => {
+          const kopf = e.currentTarget.closest('thead')?.querySelector<HTMLElement>(`[data-fahrtknopf="${si}"]`);
+          if (kopf) setFahrt({ spalte: s, kopf });
+        }
+      : undefined;
 
   const springe = (spalte: number) => {
     const r = rahmen.current;
@@ -889,39 +918,43 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                 ))}
               </tr>
             )}
-            <tr>
+            {!istLaufend && tagText && (
+              <tr className={`${stil.datumZeile} ${stil.nurSchmal}`}>
+                <th scope="row" className={stil.ecke}>
+                  Tag
+                </th>
+                <td colSpan={Math.max(1, tabelle.spalten.length)} className={stil.datum}>
+                  <span>{tagText}</span>
+                </td>
+              </tr>
+            )}
+            <tr className={knopfIn !== 'kopf' && !mitMarken ? stil.kopfLeer : undefined}>
               <th scope="col" className={stil.ecke} data-ecke>
                   {haltGriff}
                 {/* Über den Zeilen „Gattung“ und „Linie“ sagt das Wort nichts: Es bleibt nur für Vorleseprogramme. */}
                 <span className={stil.unsichtbar}>Haltestelle</span>
               </th>
-              {tabelle.spalten.map((s, i) => {
-                const zeit = ersteZeit(s);
-                return (
-                  <th key={sk(i)} scope="col" data-spalte={i} className={`${stil.kopf}${linieVor(i)}`}>
-                    {!istLeer(i) &&
-                      !istTakt(s) &&
-                      (s.fahrten?.length ? (
-                        <button type="button" className={stil.kopfKnopf} aria-haspopup="dialog" onClick={(e) => setFahrt({ spalte: s, kopf: e.currentTarget })}>
-                          <span className={stil.unsichtbar}>
-                            Fahrt {istLaufend && `am ${tagKurz((s as LaufendeSpalte).folgetag ?? (s as LaufendeSpalte).datum)} `}um {zeit !== null ? formatZeit(zeit) : ''}, Einzelheiten
-                          </span>
-                          <span aria-hidden="true" className={stil.kopfKreis}>
-                            i
-                          </span>
-                        </button>
-                      ) : (
-                        <span className={stil.unsichtbar}>
-                          Fahrt {istLaufend && `am ${tagKurz((s as LaufendeSpalte).folgetag ?? (s as LaufendeSpalte).datum)} `}um {zeit !== null ? formatZeit(zeit) : ''}
-                        </span>
-                      ))}
-                    <span className={stil.kopfInfo}>
-                      {s.hinweis && marke(s.hinweis, hinweisText.get(s.hinweis))}
-                      {s.fussnote && marke(s.fussnote, fussnotenText.get(s.fussnote))}
-                    </span>
-                  </th>
-                );
-              })}
+              {tabelle.spalten.map((s, i) => (
+                <th key={sk(i)} scope="col" data-spalte={i} className={`${stil.kopf}${linieVor(i)}`}>
+                  {!istLeer(i) &&
+                    !istTakt(s) &&
+                    (knopfIn === 'kopf' && hatFahrt(s, i) ? (
+                      fahrtKnopf(
+                        s,
+                        i,
+                        <span aria-hidden="true" className={stil.kopfKreis}>
+                          i
+                        </span>,
+                      )
+                    ) : (
+                      <span className={stil.unsichtbar}>{fahrtName(s)}</span>
+                    ))}
+                  <span className={stil.kopfInfo}>
+                    {s.hinweis && marke(s.hinweis, hinweisText.get(s.hinweis))}
+                    {s.fussnote && marke(s.fussnote, fussnotenText.get(s.fussnote))}
+                  </span>
+                </th>
+              ))}
             </tr>
             {/* Die Gattung steht über der Linie und so groß wie sie. */}
             {mitGattung && (
@@ -933,12 +966,15 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                 {tabelle.spalten.map((s, si) => {
                   const g = s.gattungSignet;
                   return (
-                    <td key={sk(si)} className={`${stil.linie}${linieVor(si)}`}>
-                      {!istLeer(si) && !istTakt(s) && s.gattung && (
-                        <span className={g ? (g.form ? `${stil.signet} ${stil[g.form]}` : stil.signet) : stil.gattung} style={g ? linienStil(g.farbe, g.textfarbe ?? null, 'fernverkehr', g.rand) : undefined}>
-                          {s.gattung}
-                        </span>
-                      )}
+                    <td key={sk(si)} className={`${stil.linie}${linieVor(si)}${knopfIn === 'linie' && hatFahrt(s, si) ? ` ${stil.oeffnet}` : ''}`} onClick={knopfIn === 'linie' ? oeffneAusZelle(s, si) : undefined}>
+                      {(() => {
+                        const signet = !istLeer(si) && !istTakt(s) && s.gattung && (
+                          <span className={g ? (g.form ? `${stil.signet} ${stil[g.form]}` : stil.signet) : stil.gattung} style={g ? linienStil(g.farbe, g.textfarbe ?? null, 'fernverkehr', g.rand) : undefined}>
+                            {s.gattung}
+                          </span>
+                        );
+                        return knopfIn === 'gattung' ? fahrtKnopf(s, si, signet, stil.signetKnopf) : signet;
+                      })()}
                     </td>
                   );
                 })}
@@ -955,9 +991,14 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                   if (istLeer(si) || istTakt(s) || !l) return <td key={sk(si)} className={`${stil.linie}${linieVor(si)}`} />;
                   return (
                     <td key={sk(si)} className={`${stil.linie}${linieVor(si)}`}>
-                      <span className={l.form ? `${stil.signet} ${stil[l.form]}` : stil.signet} style={linienStil(l.farbe, l.textfarbe, l.verkehrsmittel, l.rand)} data-tipp={l.name}>
-                        {l.name}
-                      </span>
+                      {fahrtKnopf(
+                        s,
+                        si,
+                        <span className={l.form ? `${stil.signet} ${stil[l.form]}` : stil.signet} style={linienStil(l.farbe, l.textfarbe, l.verkehrsmittel, l.rand)} data-tipp={l.name}>
+                          {l.name}
+                        </span>,
+                        stil.signetKnopf,
+                      )}
                     </td>
                   );
                 })}

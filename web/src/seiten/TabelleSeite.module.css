@@ -389,8 +389,78 @@ a.blatt:hover {
   cursor: pointer;
 }
 
+/* „Mehr“: nur auf schmalen Telefonen. Dort stehen Startseite, Suche, Fernverkehr, Bildfahrplan und Bearbeiten
+   beschriftet in einer Liste statt als Knöpfe in der Leiste. */
+.mehr {
+  display: none;
+  position: relative;
+  flex: none;
+}
+
+.mehrListe {
+  position: absolute;
+  top: calc(100% + var(--raum-1));
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 13rem;
+  padding: var(--raum-1) 0;
+  border: 1px solid var(--linie-fein);
+  border-radius: var(--rund);
+  background: var(--papier);
+  color: var(--tinte);
+  box-shadow: 0 4px 16px rgb(20 35 59 / 0.25);
+}
+
+.mehrListe > * {
+  display: block;
+  min-height: 2.75rem;
+  padding: 0 var(--raum-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 2.75rem;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mehrListe > *:hover,
+.mehrListe > *:focus-visible {
+  background: rgb(20 35 59 / 0.08);
+}
+
+.signetband {
+  display: contents;
+}
+
 /* Schmale Telefone: Die Titelleiste trägt alle Knöpfe in einer Zeile, deshalb rücken sie zusammen. */
 @media (max-width: 30rem) {
+  .nurBreit {
+    display: none;
+  }
+
+  .mehr {
+    display: block;
+  }
+
+  /* Viele Signets bleiben in einer Zeile und lassen sich seitlich schieben, statt die Leiste hoch zu machen. */
+  .signetband {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 2.5rem;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .signetband > * {
+    flex-wrap: nowrap;
+  }
+
   .leiste {
     gap: 2px;
     padding-inline: 2px;

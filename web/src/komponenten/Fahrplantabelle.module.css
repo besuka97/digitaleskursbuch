@@ -106,6 +106,39 @@
   color: var(--papier);
 }
 
+/* Der Knopf um ein Signet: ohne eigenes Aussehen, so breit wie die Spalte. */
+.signetKnopf {
+  display: block;
+  width: 100%;
+  min-height: 1.35em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.signetKnopf:focus-visible {
+  outline: 2px solid var(--fokus);
+  outline-offset: 1px;
+}
+
+.oeffnet {
+  cursor: pointer;
+}
+
+/* Kopfzeile ohne Info-Kreis und ohne Marken: Sie trägt nur die Spaltenköpfe für Vorleseprogramme und nimmt keine Höhe. */
+.kopfLeer > th {
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 0;
+}
+
+.kopfLeer .kopfInfo {
+  min-height: 0;
+}
+
 .kopfInfo {
   display: flex;
   justify-content: center;
@@ -705,5 +738,12 @@ tbody tr.anschlussUnten > * {
 
   .haltGriff:active::after {
     background: var(--fokus);
+  }
+}
+
+/* Zeile „Tag“ mit den gewählten Verkehrstagen: nur, wo die Kopfleiste sie nicht nennt (schmale Telefone). */
+@media (min-width: 30.0625rem) {
+  .nurSchmal {
+    display: none;
   }
 }

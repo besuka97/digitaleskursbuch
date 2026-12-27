@@ -9,6 +9,7 @@ import { ausgenommenText, Linienfilter } from './Linienfilter';
 import { abschnitte, anschluesse, anschluesseOhneBezug, fuegeAnschlussEin, loescheAnschluss, setzeAnschluss, verschiebeAnschluss } from './modell';
 import { haltOptionen, type HaltWahl } from './Zeilenliste';
 import stil from './Editor.module.css';
+import { HandbuchLink } from '../handbuch/HandbuchLink';
 
 /** So viele Stationen fasst ein Halt der Leiste höchstens zusammen (wie eine Zeile der Tabelle). */
 const STATIONEN_JE_HALT = 12;
@@ -41,7 +42,10 @@ export function Anschlusswahl({ k }: { k: EditorKontext }) {
 
   return (
     <fieldset className={stil.gruppe}>
-      <legend>Anschlüsse</legend>
+      <legend>
+        Anschlüsse
+        <HandbuchLink kapitel="anschluesse" />
+      </legend>
       <p className={stil.leise}>
         Zubringer und Abbringer anderer Linien an einer Station der Tabelle. In der Tabelle stehen sie kursiv und hinterlegt unmittelbar über (Zubringer) oder
         unter (Abbringer) dieser Station; je Fahrt die letzte Ankunft davor bzw. die nächste Abfahrt danach.

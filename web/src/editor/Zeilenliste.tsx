@@ -12,6 +12,7 @@ import {
 import { Teilstueck, type Haltfolge } from './Teilstueck';
 import { zielStelle, type AbschnittLage } from './ziehen';
 import stil from './Editor.module.css';
+import { HandbuchLink } from '../handbuch/HandbuchLink';
 
 const MODI: { modus: HaltModus; name: string }[] = [
   { modus: 'beide', name: 'eine Zeile' },
@@ -295,7 +296,10 @@ export function Zeilenliste({ k }: { k: EditorKontext }) {
       )}
       {alle.map((a, ai) => (
         <fieldset key={a.id} className={stil.gruppe} data-abschnitt data-zielabschnitt={zug?.ziel?.abschnitt === ai || undefined}>
-          <legend>Abschnitt {alle.length > 1 ? ai + 1 : ''}</legend>
+          <legend>
+            Abschnitt {alle.length > 1 ? ai + 1 : ''}
+            {ai === 0 && <HandbuchLink kapitel="zeilen" />}
+          </legend>
           <div className={stil.abschnittKopf}>
             <label className={stil.feld}>
               <span>Name</span>

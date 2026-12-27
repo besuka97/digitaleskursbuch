@@ -19,6 +19,8 @@ const AdminBereich = lazy(() => import('./admin/AdminBereich'));
 const Karte = lazy(() => import('./seiten/Karte'));
 // Eigener Chunk: Wer nur Fahrpläne liest, lädt den Editor nicht mit.
 const EigeneBereich = lazy(() => import('./eigene/EigeneBereich'));
+// Eigener Chunk: Das Handbuch liest nur, wer Tabellen bearbeitet.
+const Handbuch = lazy(() => import('./handbuch/Handbuch'));
 
 export function App() {
   useScrollMerker();
@@ -63,6 +65,14 @@ export function App() {
         element={
           <Suspense fallback={null}>
             <EigeneBereich />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/handbuch"
+        element={
+          <Suspense fallback={null}>
+            <Handbuch />
           </Suspense>
         }
       />

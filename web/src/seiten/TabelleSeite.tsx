@@ -285,6 +285,21 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
   const [uebersicht, setUebersicht] = useState<Uebersicht | null>(null);
   // Auf großen Bildschirmen ist die Steuerung anfangs offen, auf kleinen gehört der Platz der Tabelle.
   const [leiste, setLeiste] = useState<HTMLElement | null>(null);
+  // Schmale Bildschirme: Was nicht ständig gebraucht wird, steht hinter „Mehr“ statt als Knopf in der Leiste.
+  const [mehrOffen, setMehrOffen] = useState(false);
+  const mehrRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!mehrOffen) return;
+    const zu = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !mehrRef.current?.contains(e.target as Node)) setMehrOffen(false);
+    };
+    document.addEventListener('pointerdown', zu);
+    document.addEventListener('keydown', zu);
+    return () => {
+      document.removeEventListener('pointerdown', zu);
+      document.removeEventListener('keydown', zu);
+    };
+  }, [mehrOffen]);
   useFlacheTabelle(leiste);
   const [steuerungOffen, setSteuerungOffen] = useGemerkt('kursbuch.steuerung', () => window.innerWidth >= 900 && window.innerHeight >= 700);
   const [schrift, setSchriftStufe] = useSchrift();
@@ -581,22 +596,26 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
         <button type="button" className={stil.heim} aria-label="Zurück" title="Zurück" onClick={zurueck}>
           <span aria-hidden="true">‹</span>
         </button>
-        <Link to="/" className={stil.heim} aria-label="Digitales Kursbuch, zur Startseite" title="Startseite">
+        <Link to="/" className={`${stil.heim} ${stil.nurBreit}`} aria-label="Digitales Kursbuch, zur Startseite" title="Startseite">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 11.5 12 4l9 7.5" strokeLinecap="round" />
             <path d="M5.5 10v9.5h13V10" />
           </svg>
         </Link>
-        <Link to="/" state={{ suchen: true }} className={stil.heim} aria-label="Linie suchen" title="Linie suchen">
+        <Link to="/" state={{ suchen: true }} className={`${stil.heim} ${stil.nurBreit}`} aria-label="Linie suchen" title="Linie suchen">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <circle cx="10.5" cy="10.5" r="6" />
             <path d="m15 15 5.5 5.5" />
           </svg>
         </Link>
         {tabelle.signete ? (
-          <Signete linien={tabelle.signete} max={Infinity} />
+          <span className={stil.signetband}>
+            <Signete linien={tabelle.signete} max={Infinity} />
+          </span>
         ) : istGesamt ? (
-          <Signete linien={tabelle.linien.filter((l) => !l.nurAnschluss).sort((a, b) => NACH_NAME.compare(a.name, b.name))} max={Infinity} />
+          <span className={stil.signetband}>
+            <Signete linien={tabelle.linien.filter((l) => !l.nurAnschluss).sort((a, b) => NACH_NAME.compare(a.name, b.name))} max={Infinity} />
+          </span>
         ) : (
           <Kennzeichen name={tabelle.linie.name} farbe={tabelle.linie.farbe} textfarbe={tabelle.linie.textfarbe} form={tabelle.linie.form} rand={tabelle.linie.rand} verkehrsmittel={tabelle.linie.verkehrsmittel} />
         )}
@@ -609,7 +628,7 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
         {(tabelle.fernverkehr || ohneFern) && (
           <button
             type="button"
-            className={ohneFern ? `${stil.gegen} ${stil.fern} ${stil.fernAus}` : `${stil.gegen} ${stil.fern}`}
+            className={ohneFern ? `${stil.gegen} ${stil.nurBreit} ${stil.fern} ${stil.fernAus}` : `${stil.gegen} ${stil.nurBreit} ${stil.fern}`}
             aria-pressed={!ohneFern}
             aria-label="Fernverkehr"
             title={ohneFern ? 'Nur Nahverkehr (etwa fürs Deutschlandticket). Fernverkehr wieder einblenden' : 'Fernverkehr ausblenden: nur Nahverkehr, etwa fürs Deutschlandticket'}
@@ -620,7 +639,7 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
         )}
         <button
           type="button"
-          className={bild ? `${stil.gegen} ${stil.gedrueckt}` : stil.gegen}
+          className={bild ? `${stil.gegen} ${stil.nurBreit} ${stil.gedrueckt}` : `${stil.gegen} ${stil.nurBreit}`}
           aria-pressed={bild}
           aria-label="Bildfahrplan"
           title={bild ? 'Zur Tabelle' : 'Bildfahrplan: beide Richtungen als Linien über Zeit und Strecke'}
@@ -637,7 +656,7 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
           </button>
         )}
         {bearbeiten.map((w) => (
-          <Link key={w.ziel} to={w.ziel} className={w.admin ? `${stil.gegen} ${stil.stiftAdmin}` : stil.gegen} aria-label={w.text} title={`${w.text}. ${w.erklaerung}`}>
+          <Link key={w.ziel} to={w.ziel} className={w.admin ? `${stil.gegen} ${stil.nurBreit} ${stil.stiftAdmin}` : `${stil.gegen} ${stil.nurBreit}`} aria-label={w.text} title={`${w.text}. ${w.erklaerung}`}>
             {/* Der Weg der Verwaltung trägt ein A vor dem Stift, damit Angemeldete die beiden auseinanderhalten. */}
             {w.admin && <span aria-hidden="true">A</span>}
             <svg viewBox="0 0 24 24" width={w.admin ? 14 : 18} height={w.admin ? 14 : 18} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -648,7 +667,7 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
         ))}
         <button
           type="button"
-          className={stil.schalter}
+          className={`${stil.schalter} ${stil.nurBreit}`}
           aria-expanded={steuerungOffen}
           aria-controls="steuerung"
           onClick={() => setSteuerungOffen(!steuerungOffen)}
@@ -657,6 +676,35 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
           {laufend ? (tagLinks ? tagKurz(tagLinks) : 'Fortlaufend') : tageKurz(gezeigt)}
           <span className={steuerungOffen ? `${stil.pfeil} ${stil.pfeilOffen}` : stil.pfeil} aria-hidden="true" />
         </button>
+        <div className={stil.mehr} ref={mehrRef}>
+          <button type="button" className={stil.gegen} aria-expanded={mehrOffen} aria-controls="mehr" aria-label="Mehr" title="Mehr" onClick={() => setMehrOffen(!mehrOffen)}>
+            <span aria-hidden="true">⋯</span>
+          </button>
+          {mehrOffen && (
+            <nav id="mehr" className={stil.mehrListe} aria-label="Weitere Funktionen" onClick={() => setMehrOffen(false)}>
+              <button type="button" aria-expanded={steuerungOffen} aria-controls="steuerung" onClick={() => setSteuerungOffen(!steuerungOffen)}>
+                Verkehrstage: {laufend ? (tagLinks ? tagKurz(tagLinks) : 'Fortlaufend') : tageKurz(gezeigt)}
+              </button>
+              <Link to="/">Startseite</Link>
+              <Link to="/" state={{ suchen: true }}>
+                Linie suchen
+              </Link>
+              {(tabelle.fernverkehr || ohneFern) && (
+                <button type="button" onClick={() => setOhneFern(!ohneFern)}>
+                  {ohneFern ? 'Fernverkehr einblenden' : 'Fernverkehr ausblenden'}
+                </button>
+              )}
+              <button type="button" onClick={() => setzeBild(!bild)}>
+                {bild ? 'Zur Tabelle' : 'Bildfahrplan'}
+              </button>
+              {bearbeiten.map((w) => (
+                <Link key={w.ziel} to={w.ziel}>
+                  {w.text}
+                </Link>
+              ))}
+            </nav>
+          )}
+        </div>
         {blatt(tabelle.nachbarn.nach, 'Nächste Tabelle', '▶')}
       </header>
 
@@ -881,6 +929,7 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
             alleFahrten={alleFahrten}
             onAlleFahrten={() => setAlleFahrten(true)}
             anschluesse={!ohneAnschluesse}
+            tagText={istFortlaufend ? undefined : tageKurz(gezeigt)}
             tafelDatum={istFortlaufend ? tagLinks : /^\d{4}-\d{2}-\d{2}$/.test(gezeigt) ? gezeigt : null}
           />
         )}

@@ -200,3 +200,31 @@ test('Die Linie eines Anschlusses macht aus der Tabelle einer Linie keine mit Li
   render(<Fahrplantabelle tabelle={tabelleMitLeiste()} startZeit={null} schrift={1} />);
   expect(within(document.querySelector('thead')!).getAllByRole('row')).toHaveLength(1);
 });
+
+test('Mit mehreren Linien öffnet das Liniensignet im Spaltenkopf die Einzelheiten der Fahrt', async () => {
+  Element.prototype.scrollTo = () => {};
+  vi.stubGlobal('fetch', async () =>
+    new Response(JSON.stringify({ id: 'a', linie: 'S2', zugnummer: null, unternehmen: 'AVG', halte: [{ name: 'Mainz', an: 29400, ab: 29400, steig: null, verbot: 0 }] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  );
+  const linie = (name: string) => ({ name, farbe: null, textfarbe: null, verkehrsmittel: 'sbahn', vorlageId: null, unternehmen: 'AVG' });
+  const spalte = (linieNr: number, id: string, zeit: number) => ({
+    linie: linieNr ? 'S2' : 'S1', linieNr, zugnummer: null, von: null, nach: null, durchVon: null, durchNach: null, fussnote: null, hinweis: null, zellen: [zeit], fahrten: [{ id, tage: '' }],
+  });
+  const tabelle = {
+    linien: [linie('S1'), linie('S2')],
+    zeilen: [{ name: 'Mainz', art: 'beide', einrueckung: 0, trennlinie: false }],
+    spalten: [spalte(0, 'b', 28800), spalte(1, 'a', 29400)],
+    fussnoten: [],
+    hinweise: [],
+  } as unknown as Tabelle;
+  render(<Fahrplantabelle tabelle={tabelle} startZeit={null} schrift={1} />);
+
+  const knopf = screen.getByRole('button', { name: /Fahrt um 8:10/ });
+  expect(knopf.textContent).toContain('S2');
+  fireEvent.click(knopf);
+  expect((await screen.findByRole('dialog')).textContent).toContain('AVG');
+  vi.unstubAllGlobals();
+});

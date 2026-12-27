@@ -210,7 +210,8 @@ function Liste() {
         <h1>Eigene Tabellen</h1>
         <p className={stil.leise}>
           Hier stellen Sie Fahrplantabellen selbst zusammen: welche Halte, welche Linien. Die Tabellen liegen nur im Speicher dieses Browsers; als ZIP-Datei
-          lassen sich alle zusammen sichern und auf ein anderes Gerät übertragen. Dateien (ZIP oder JSON) können Sie auch auf diese Seite ziehen.
+          lassen sich alle zusammen sichern und auf ein anderes Gerät übertragen. Dateien (ZIP oder JSON) können Sie auch auf diese Seite ziehen. Was der
+          Editor kann, steht im <Link to="/handbuch">Handbuch</Link>.
         </p>
         {!ablage.benutzbar() && (
           <p className={stil.warnung} role="alert">

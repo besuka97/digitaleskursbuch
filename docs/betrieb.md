@@ -56,8 +56,8 @@ Lizenzen“. Alles wirkt beim Speichern, ohne Import
 das Formular, rechts die Tabelle mit dem aktuellen Stand, auch vor dem
 Speichern.
 
-Was jede Funktion des Editors bewirkt, steht im
-[Handbuch](vorlageneditor.md).
+Was jede Funktion des Editors bewirkt, steht im Handbuch der App unter
+`/handbuch`; der Editor verlinkt es in seiner Kopfleiste und an jedem Abschnitt.
 
 - Gespeicherte Vorlagen tragen `kursbuch.bearbeitet: true`; der Generator
   überschreibt sie nicht.

@@ -7,6 +7,7 @@ import { sucheLinien } from './editorApi';
 import type { EditorKontext } from './kontext';
 import { kopf, setzeBeideRichtungen, setzeGegenKopf, setzeOrdner, setzeFluegel, setzeGanzeRoute, setzeRing, setzeTakt, setzeZugnummern, setzeGattungen, setzeOhneNullen, setzeGegenrichtung, setzeKopf, setzeZuordnung } from './modell';
 import stil from './Editor.module.css';
+import { HandbuchLink } from '../handbuch/HandbuchLink';
 
 const ARTEN: { art: VorlagenArt; name: string }[] = [
   { art: 'linie', name: 'Tabelle einer Linie' },
@@ -85,7 +86,10 @@ export function Kopfdaten({ k, onGegenrichtungErzeugen, darfErzeugen }: { k: Edi
 
   return (
     <fieldset className={stil.gruppe}>
-      <legend>Kopf</legend>
+      <legend>
+        Kopf
+        <HandbuchLink kapitel="kopf" />
+      </legend>
       <label className={stil.feld}>
         <span>Titel</span>
         <input type="text" value={d.titel} placeholder="z. B. Hochstetten – Bad Herrenalb" onChange={(e) => k.aendere(setzeKopf(k.vorlage, { title: e.target.value }), 'titel')} />

@@ -17,6 +17,7 @@ import { useVerlauf } from './verlauf';
 import { Vorschau } from './Vorschau';
 import { Zeilenliste } from './Zeilenliste';
 import stil from './Editor.module.css';
+import { HandbuchLink } from '../handbuch/HandbuchLink';
 
 interface Props {
   ablage: Ablage;
@@ -325,6 +326,7 @@ export default function Editor({ ablage, id, von = null }: Props) {
               Löschen
             </button>
           )}
+          <HandbuchLink className={`${stil.knopf} ${stil.knopfLink}`} />
         </span>
       </div>
 

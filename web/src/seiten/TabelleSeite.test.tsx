@@ -239,7 +239,7 @@ test('Bildfahrplan: Der Umschalter setzt die Ansicht in die Adresse, behält die
   await waitFor(() => expect(linienImBild('gegen')).toBeGreaterThan(0), lang);
 
   // Jede Richtung lässt sich ausblenden; die letzte sichtbare auszublenden bringt die andere zurück.
-  if (!screen.queryByRole('group', { name: 'Richtungen im Bildfahrplan' })) await nutzer.click(within(screen.getByRole('banner')).getByRole('button', { expanded: false }));
+  if (!screen.queryByRole('group', { name: 'Richtungen im Bildfahrplan' })) await nutzer.click(within(screen.getByRole('banner')).getByRole('button', { name: /^Verkehrstage und Richtung/, expanded: false }));
   const [knopfHin, knopfGegen] = within(screen.getByRole('group', { name: 'Richtungen im Bildfahrplan' })).getAllByRole('button');
   await nutzer.click(knopfGegen!);
   expect([linienImBild('hin') > 0, linienImBild('gegen')]).toEqual([true, 0]);
@@ -332,4 +332,35 @@ test('Bildfahrplan fortlaufend: Beide Richtungen laden ihre Tage, die Ansicht bl
   await userEvent.setup().click(umschalter());
   await screen.findByRole('table', {}, lang);
   expect(new URLSearchParams(adresse.split('?')[1]).get('tage')).toMatch(/^laufend:/);
+});
+
+test('„Mehr“ in der Kopfleiste: Der Eintrag „Bildfahrplan“ schaltet die Ansicht um und schließt die Liste', async () => {
+  render(
+    <MemoryRouter initialEntries={[`/tabelle/${folge[0]}`]}>
+      <App />
+      <Ort />
+    </MemoryRouter>,
+  );
+  const nutzer = userEvent.setup();
+  await screen.findByRole('table', {}, lang);
+  expect(screen.queryByRole('navigation', { name: 'Weitere Funktionen' })).toBeNull();
+
+  await nutzer.click(screen.getByRole('button', { name: 'Mehr' }));
+  const liste = screen.getByRole('navigation', { name: 'Weitere Funktionen' });
+  await nutzer.click(within(liste).getByRole('button', { name: 'Bildfahrplan' }));
+
+  await waitFor(() => expect(new URLSearchParams(adresse.split('?')[1]).get('ansicht')).toBe('bild'), lang);
+  expect(screen.queryByRole('navigation', { name: 'Weitere Funktionen' })).toBeNull();
+
+  // Die Verkehrstage klappen von hier aus auf und zu.
+  const steuerung = () => screen.queryByRole('region', { name: 'Verkehrstage und Richtung' }) !== null;
+  const vorher = steuerung();
+  await nutzer.click(screen.getByRole('button', { name: 'Mehr' }));
+  await nutzer.click(within(screen.getByRole('navigation', { name: 'Weitere Funktionen' })).getByRole('button', { name: /^Verkehrstage:/ }));
+  expect(steuerung()).toBe(!vorher);
+
+  // Ein Klick neben die Liste schließt sie ebenfalls.
+  await nutzer.click(screen.getByRole('button', { name: 'Mehr' }));
+  await nutzer.click(document.body);
+  expect(screen.queryByRole('navigation', { name: 'Weitere Funktionen' })).toBeNull();
 });

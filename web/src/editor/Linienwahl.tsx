@@ -8,6 +8,7 @@ import { linienOption, linienOptionen, mehrdeutig, verkehrsmittelName } from './
 import { ausText, Linienfilter } from './Linienfilter';
 import { istNurSchneller, linienwahl, nurSchnellerRouten, schnellerToleranz, setzeFilter, setzeLinien, setzeNurSchneller, setzeSchnellerToleranz } from './modell';
 import stil from './Editor.module.css';
+import { HandbuchLink } from '../handbuch/HandbuchLink';
 
 const gleicheLinie = (a: EditorLinie, b: EditorLinie) => a.name === b.name && a.verkehrsmittel === b.verkehrsmittel && a.unternehmen === b.unternehmen;
 
@@ -48,7 +49,10 @@ export function Linienwahl({ k }: { k: EditorKontext }) {
 
   return (
     <fieldset className={stil.gruppe}>
-      <legend>Linien</legend>
+      <legend>
+        Linien
+        <HandbuchLink kapitel="linien" />
+      </legend>
       <div className={stil.wahlzeile} role="radiogroup" aria-label="Art der Linienwahl">
         <label>
           <input type="radio" name="linienmodus" checked={alle} onChange={() => filter({ mode: 'negative', primary: [], exclude: ausgenommen })} /> alle Linien

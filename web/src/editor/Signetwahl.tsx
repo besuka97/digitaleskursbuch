@@ -5,6 +5,7 @@ import { mehrdeutig, verkehrsmittelName } from './Kopfdaten';
 import { gleicheLinie, setzeSignete, signetwahl } from './modell';
 import { linienDer, signetVon, waehlbareLinien } from './signete';
 import stil from './Editor.module.css';
+import { HandbuchLink } from '../handbuch/HandbuchLink';
 
 /** So viele Linien stehen höchstens zum Hinzufügen bereit. */
 const VORSCHLAEGE_HOECHSTENS = 40;
@@ -29,7 +30,10 @@ export function Signetwahl({ k }: { k: EditorKontext }) {
 
   return (
     <fieldset className={stil.gruppe}>
-      <legend>Signets</legend>
+      <legend>
+        Signets
+        <HandbuchLink kapitel="signets" />
+      </legend>
       <div className={stil.wahlzeile} role="radiogroup" aria-label="Wahl der Signets">
         <label>
           <input type="radio" name="signetmodus" checked={!wahl} onChange={() => setze(null)} /> wie die Linien der Tabelle

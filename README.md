@@ -126,8 +126,9 @@ einer falschen Tabelle hilft die Adresse der Seite. Vor einem Pull Request
   Sicherung, HTTPS und Proxy
 - [Dateien im Datenordner](docs/datenordner.md): Feed-Liste, Korrekturen der
   Verkehrsmittel, Lizenzangaben, Liniensignets, Schulferien, Kalenderregeln
-- [Handbuch: Vorlagen bearbeiten](docs/vorlageneditor.md): jede Funktion des
-  Editors und ihre Wirkung
+- Handbuch für den Tabelleneditor: in der laufenden App unter `/handbuch`
+  (Quelle: `web/src/handbuch/Handbuch.tsx`), jede Funktion des Editors und
+  ihre Wirkung
 - [Format der Vorlagen](docs/vorlagen.md)
 - [Funktionsweise](docs/funktionsweise.md): mehrere Feeds, Aufbau einer Tabelle
 
