@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Tabelle } from '@kursbuch/shared';
-import { abstaende, fahrtlinien, gegenJeFahrt, haltLagen, halteAus, tageZwischen, zeilenZuHalt, type FesteAbstaende, type Fahrtlinie } from '../bild';
+import { abstaende, fahrtlinien, gegenJeFahrt, haltLagen, laufAusserhalb, halteAus, tageZwischen, zeilenZuHalt, type FesteAbstaende, type Fahrtlinie } from '../bild';
 import { linienStil } from '../farben';
 import type { LaufendeSpalte } from '../laufend';
 import { formatZeit, tagKurz, tagPlus } from '../zeit';
@@ -63,11 +63,17 @@ const farbe = (l: Fahrtlinie): string => farbeDer(l.linie);
 const abschnitteVon = (l: Fahrtlinie): { farbe: string; punkte: Fahrtlinie['punkte'] }[] =>
   l.teile ? l.teile.map((t) => ({ farbe: farbeDer(t.linie), punkte: t.punkte })) : [{ farbe: farbe(l), punkte: l.punkte }];
 
-function beschreibung(l: Fahrtlinie, namen: string[]): string {
+function beschreibung(l: Fahrtlinie, namen: string[]): React.ReactNode {
   const a = l.punkte[0]!;
   const b = l.punkte[l.punkte.length - 1]!;
   const fahrt = `${l.spalte.linie}${l.spalte.zugnummer ? ` ${l.spalte.zugnummer}` : ''}`.trim() || 'Fahrt';
-  return `${fahrt}: ${namen[a.halt]} ${formatZeit(a.zeit)} → ${namen[b.halt]} ${formatZeit(b.zeit)}`;
+  const aussen = laufAusserhalb(l.spalte);
+  return (
+    <>
+      {`${fahrt}: ${namen[a.halt]} ${formatZeit(a.zeit)} → ${namen[b.halt]} ${formatZeit(b.zeit)}`}
+      {aussen && <span className={stil.tippAussen}>{aussen}</span>}
+    </>
+  );
 }
 
 /**
@@ -119,7 +125,11 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, datum, s
     beobachter.observe(r);
     return () => beobachter.disconnect();
   }, []);
-  const quer = Math.max(120, (senkrecht ? groesse.breite - leiste.stunden : groesse.hoehe - leiste.stunden) - 2 * SAUM - 2) * streckenMassstab;
+  // Zeit senkrecht: Der schräge Name des letzten Halts ragt über seinen Halt hinaus und braucht dort Platz, sonst
+  // schneidet ihn der Rand ab. Geschätzt aus der Länge des Namens, höchstens bis zu seiner größten Breite (8,5rem).
+  const letzter = halte[halte.length - 1]?.name ?? '';
+  const saumEnde = senkrecht ? Math.max(SAUM, Math.ceil(Math.min(136, letzter.length * 6.5) * 0.53) + 18) : SAUM;
+  const quer = Math.max(120, (senkrecht ? groesse.breite - leiste.stunden : groesse.hoehe - leiste.stunden) - SAUM - saumEnde - 2) * streckenMassstab;
   // Verkleinert rücken auch die Halte unter ihren Mindestabstand zusammen; sonst ließe sich ein langes Bild nicht überblicken.
   const mindest = MINDEST * Math.min(1, streckenMassstab);
 
@@ -148,7 +158,7 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, datum, s
     return lege(a.werte, quer * (summe / (fest.current?.summe ?? summe)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [halte, linien, quer, laufend?.sprung, gegenOffen]);
-  const breit = (lagen[lagen.length - 1] ?? 0) + 2 * SAUM;
+  const breit = (lagen[lagen.length - 1] ?? 0) + SAUM + saumEnde;
 
   /** Punkt im Bild: `s` längs der Halteachse, `t` längs der Zeit. */
   const xy = (s: number, t: number) => (senkrecht ? `${s.toFixed(1)} ${t.toFixed(1)}` : `${t.toFixed(1)} ${s.toFixed(1)}`);
@@ -425,7 +435,8 @@ export function Bildfahrplan({ hin, gegen, gegenOffen = false, laufend, datum, s
         >
           {gewaehlt !== null ? (
             <button type="button" onClick={() => setFahrt(linien[tipp.nr] ?? null)}>
-              {beschreibung(linien[tipp.nr]!, namen)} – Fahrt anzeigen
+              {beschreibung(linien[tipp.nr]!, namen)}
+              <span className={stil.tippAussen}>Fahrt anzeigen</span>
             </button>
           ) : (
             beschreibung(linien[tipp.nr]!, namen)

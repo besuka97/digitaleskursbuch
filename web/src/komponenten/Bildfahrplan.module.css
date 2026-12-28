@@ -178,6 +178,10 @@
   pointer-events: none;
 }
 
+.tippAussen {
+  display: block;
+}
+
 .tippWahl {
   pointer-events: auto;
   padding: 0;

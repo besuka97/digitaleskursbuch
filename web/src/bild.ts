@@ -96,6 +96,17 @@ export interface Fahrtlinie {
   teile?: { linie: TabellenLinie; punkte: Punkt[] }[];
 }
 
+/**
+ * Start und Ziel einer Fahrt außerhalb der Tabelle, für den Tipp im Bild: „von A · weiter nach B“; null, wenn die
+ * Fahrt ganz in der Tabelle liegt. Bei einer Durchbindung als andere Linie steht diese dabei.
+ */
+export function laufAusserhalb(s: TabellenSpalte): string | null {
+  const als = (linie: string) => (linie !== '' && linie !== s.linie ? ` als ${linie}` : '');
+  const von = s.durchVon ? (s.durchVon.ort !== null ? `von ${s.durchVon.ort}${als(s.durchVon.linie)}` : null) : s.von ? `von ${s.von}` : null;
+  const nach = s.durchNach ? (s.durchNach.ort !== null ? `weiter${als(s.durchNach.linie)} nach ${s.durchNach.ort}` : null) : s.nach ? `weiter nach ${s.nach}` : null;
+  return [von, nach].filter((t) => t !== null).join(' · ') || null;
+}
+
 const TAG = 86_400;
 
 function tagNr(iso: string): number {

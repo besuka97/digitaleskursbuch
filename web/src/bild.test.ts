@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Tabelle, TabellenSpalte, TabellenZeile, Zelle } from '@kursbuch/shared';
-import { abstaende, fahrtlinien, gegenJeFahrt, halteAus, ordneGegen, zeilenZuHalt } from './bild';
+import { abstaende, fahrtlinien, gegenJeFahrt, halteAus, laufAusserhalb, ordneGegen, zeilenZuHalt } from './bild';
 import type { LaufendeSpalte } from './laufend';
 
 const zeile = (name: string, art: TabellenZeile['art'] = 'beide'): TabellenZeile => ({ name, art, einrueckung: 0, trennlinie: false });
@@ -124,4 +124,13 @@ test('Fahrtlinien: Eine Durchbindung über zwei Linien hat je Linie einen Abschn
   ]);
   // Ohne Linienwechsel bleibt es bei einem Linienzug.
   expect(einfach!.teile).toBeUndefined();
+});
+
+test('Start und Ziel außerhalb der Tabelle: nur die zutreffende Seite, Durchbindung mit ihrer Linie', () => {
+  expect(laufAusserhalb(spalte([]))).toBeNull();
+  expect(laufAusserhalb(spalte([], { von: 'A' }))).toBe('von A');
+  expect(laufAusserhalb(spalte([], { von: 'A', nach: 'Z' }))).toBe('von A · weiter nach Z');
+  // Die Durchbindung geht vor; ohne Ort steht ihr Ende schon als Zeile in der Tabelle.
+  expect(laufAusserhalb(spalte([], { nach: 'Z', durchNach: { linie: 'S 5', ort: 'Y', wechsel: 'W' } }))).toBe('weiter als S 5 nach Y');
+  expect(laufAusserhalb(spalte([], { durchVon: { linie: 'L', ort: 'A', wechsel: 'W' }, durchNach: { linie: 'S 5', ort: null, wechsel: 'W' } }))).toBe('von A');
 });
