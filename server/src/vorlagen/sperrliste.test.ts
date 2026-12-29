@@ -39,7 +39,7 @@ const ausgeblendeteZeilen = (verzeichnis: VorlagenVerzeichnis) =>
   linienImBaum(verzeichnis.baum()).flatMap((l) => l.vorlagen).filter((z) => z.ausgeblendet);
 
 /** Legt von Hand eine Familie aus Tram 1 und dem Bus 21 derselben Verkehrsbetriebe in beiden Richtungen an. */
-function legeGesamtAn(ordner: string, linien: string[], routeIds?: string[]) {
+function legeGesamtAn(ordner: string, linien: string[], routeIds?: string[], mehr: Record<string, unknown> = {}) {
   for (const [id, gegenrichtungId, halte] of [
     ['gesamt-h', 'gesamt-r', ['A', 'B', 'C', 'F', 'G']],
     ['gesamt-r', 'gesamt-h', ['G', 'F', 'C', 'B', 'A']],
@@ -54,7 +54,7 @@ function legeGesamtAn(ordner: string, linien: string[], routeIds?: string[]) {
           id, identifier: '1 · 21', title: id, direction: halte[halte.length - 1], includedRouteTypes: ['0'],
           routeSections: [{ id: 's', name: 'Hauptstrecke', indentationLevel: 0, rows }],
         },
-        kursbuch: { art: 'familie', linien, linie: linien[0], verkehrsmittel: 'tram', gegenrichtungId, ...(routeIds ? { routeIds } : {}) },
+        kursbuch: { art: 'familie', linien, linie: linien[0], verkehrsmittel: 'tram', gegenrichtungId, ...(routeIds ? { routeIds } : {}), ...mehr },
       }),
     );
   }
@@ -248,4 +248,18 @@ test('Linienfamilie zeigt auch das Signet einer gewählten Linie, die keine eige
 
   const familie = verzeichnis.linien(firma).linien.find((l) => l.familie)!;
   expect(familie.familie!.map((l) => `${l.verkehrsmittel} ${l.name}`)).toEqual(['tram 1', `bus ${bus.name}`]);
+});
+
+test('die Signets einer Gesamttabelle in den Listen: nur Linien, die der Verkehrsmittelfilter zulässt, die mit den meisten Fahrten zuerst', () => {
+  const { ordner, verzeichnis, v } = bereiteVor();
+  const bus = verzeichnis.linien({ unternehmen: 'Verkehrsbetriebe A', verkehrsmittel: 'bus', ...seite }).linien[0].vorlagen[0].id;
+  const linien = [verzeichnis.eintrag(bus)!.linie, verzeichnis.eintrag(v)!.linie];
+  const signets = () => verzeichnis.gesamt(seite).eintraege[0].linien.map((l) => l.verkehrsmittel);
+  legeGesamtAn(ordner, linien);
+  verzeichnis.neuEinlesen();
+  // Die Vorlage nennt den Bus zuerst; die Tram hat auf dieser Strecke mehr Fahrten.
+  expect(signets()).toEqual(['tram', 'bus']);
+  legeGesamtAn(ordner, linien, undefined, { filterVerkehrsmittel: ['tram'] });
+  verzeichnis.neuEinlesen();
+  expect(signets()).toEqual(['tram']);
 });

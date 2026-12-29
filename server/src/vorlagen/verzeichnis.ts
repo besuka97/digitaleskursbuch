@@ -66,6 +66,11 @@ export interface VorlagenEintrag {
   suchtext: string;
   /** `kursbuch.routeIds` der Vorlage. */
   routen: string[];
+  /**
+   * Nur Gesamttabellen: was über die Linienliste hinaus entscheidet, welche Fahrten in die Tabelle kommen – die
+   * Verkehrsmittel des Filters (leer = alle) und je Haltzeile ihre Halte mit Bedienungs- und Ausschlussgruppen.
+   */
+  auswahl?: { arten: VerkehrsmittelId[]; zeilen: { halte: string[]; noetig: number[]; ausschluss: number[] }[] };
   /** In der Verwaltung bearbeitet (`kursbuch.bearbeitet`). */
   bearbeitet: boolean;
   /** Im Editor selbst gewählte Signets (`kursbuch.signete`); null = aus den Linien der Tabelle. */
@@ -570,6 +575,70 @@ export function oeffneVerzeichnis(
       zugnummernMitNullen: k.zugnummernMitNullen === true,
       suchtext: [t.identifier, t.title, unternehmen, ...halte].join(' ').toLowerCase(),
       routen: k.routeIds ?? [],
+      ...(k.art === 'familie' || k.art === 'strecke'
+        ? {
+            auswahl: {
+              arten: k.filterVerkehrsmittel ?? [],
+              zeilen: t.routeSections.flatMap((a) =>
+                a.rows.flatMap((z) => (z.kind === 'station' ? [{ halte: z.stops && z.stops.length > 0 ? z.stops : [z.stopRef], noetig: z.requiredInGroups ?? [], ausschluss: z.excludedInGroups ?? [] }] : [])),
+              ),
+            },
+          }
+        : {}),
+    };
+  };
+
+  const hatLaufwege = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='laufwege'").get() !== undefined;
+  const sqlLaufwege = hatLaufwege ? db.prepare('SELECT bahnhoefe, fahrten FROM laufwege WHERE linie_id = ?') : null;
+  const sqlBahnhofDesHalts = db.prepare('SELECT bahnhof_id FROM stops WHERE stop_id = ?').pluck();
+  /**
+   * Schätzt aus den Laufwegen, wie viele Fahrten der Linien in die Gesamttabelle kämen: Der Laufweg muss zwei
+   * Bahnhöfe der Tabelle in ihrer Richtung berühren, eine Bedienungsgruppe ganz bedienen (wenn es welche gibt) und
+   * darf nicht nur innerhalb einer Ausschlussgruppe halten. Liefert eine Funktion je Tabelle; null: nicht bekannt.
+   */
+  const fahrtenZaehler = (e: VorlagenEintrag): ((linieIds: Iterable<number>) => number | null) => {
+    const auswahl = e.auswahl;
+    if (!sqlLaufwege || !auswahl) return () => null;
+    /** Je Bahnhof die Zeilen, an denen er steht. */
+    const zeilenJeBahnhof = new Map<string, number[]>();
+    auswahl.zeilen.forEach((z, i) => {
+      for (const ref of z.halte) {
+        const bahnhof = (sqlBahnhofDesHalts.get(ref) as string | null | undefined) ?? ref;
+        const liste = zeilenJeBahnhof.get(bahnhof);
+        if (!liste) zeilenJeBahnhof.set(bahnhof, [i]);
+        else if (!liste.includes(i)) liste.push(i);
+      }
+    });
+    const bereiche = (feld: 'noetig' | 'ausschluss') => {
+      const jeNummer = new Map<number, number[]>();
+      auswahl.zeilen.forEach((z, i) => z[feld].forEach((nr) => jeNummer.set(nr, [...(jeNummer.get(nr) ?? []), i])));
+      return [...jeNummer.values()];
+    };
+    const noetig = bereiche('noetig');
+    const ausschluss = bereiche('ausschluss').map((zeilen) => ({ von: Math.min(...zeilen), bis: Math.max(...zeilen) }));
+    return (linieIds) => {
+      let summe = 0;
+      for (const id of linieIds) {
+        for (const w of sqlLaufwege.all(id) as { bahnhoefe: string; fahrten: number }[]) {
+          const getroffen = new Set<number>();
+          const bahnhoefe = new Set<string>();
+          let erste = -1;
+          let letzte = -1;
+          for (const b of JSON.parse(w.bahnhoefe) as string[]) {
+            const zeilen = zeilenJeBahnhof.get(b);
+            if (!zeilen) continue;
+            bahnhoefe.add(b);
+            for (const z of zeilen) getroffen.add(z);
+            if (erste < 0) erste = Math.min(...zeilen);
+            letzte = Math.max(...zeilen);
+          }
+          if (bahnhoefe.size < 2 || letzte <= erste) continue;
+          if (noetig.length > 0 && !noetig.some((g) => g.every((z) => getroffen.has(z)))) continue;
+          if (ausschluss.some((b) => [...getroffen].every((z) => z >= b.von && z <= b.bis))) continue;
+          summe += w.fahrten;
+        }
+      }
+      return summe;
     };
   };
   /** Namen der Linien je Linienschlüssel vom letzten Einlesen. */
@@ -743,6 +812,9 @@ export function oeffneVerzeichnis(
         letzterTag: e.letzterTag,
         land: landDer(e),
       };
+      const zaehle = fahrtenZaehler(e);
+      /** Je Eintrag von `g.linien` die Fahrten, die in die Tabelle kämen (geschätzt); null: nicht bekannt. */
+      const fahrten: (number | null)[] = [];
       // Bei Gesamttabellen heißt die Regel-Linie wie die Trägerlinie, nicht wie die Tabelle („S5 · S51“).
       e.regelLinie.name = nameJeSchluessel.get(e.regelLinie.schluessel) ?? '';
       for (const schluessel of new Set(e.linien)) {
@@ -757,6 +829,12 @@ export function oeffneVerzeichnis(
           name: l.name, verkehrsmittel: l.verkehrsmittel, farbe: l.farbe, textfarbe: l.textfarbe, form: l.form, rand: l.rand, unternehmen: l.unternehmen,
           vorlageId: beste?.id ?? null,
         });
+        const linieIds = new Set<number>();
+        for (const r of l.routen) {
+          const id = (sqlLinieDerRoute?.get(r) as number | null | undefined) ?? null;
+          if (id !== null) linieIds.add(id);
+        }
+        fahrten.push(linieIds.size > 0 ? zaehle(linieIds) : null);
         g.verkehrsmittel.add(l.verkehrsmittel);
         g.suchtext += ` ${l.nameKlein}`;
         const gruppen = gruppenVon.get(g) ?? [];
@@ -782,11 +860,17 @@ export function oeffneVerzeichnis(
         const unternehmen = l.unternehmen ?? '';
         if (g.linien.some((x) => x.name === l.name && x.verkehrsmittel === l.verkehrsmittel && x.unternehmen === unternehmen)) continue;
         g.linien.push({ name: l.name, verkehrsmittel: l.verkehrsmittel, ...mitSignet(linienfarben, unternehmen, l.name, l.farbe, l.textfarbe), unternehmen, vorlageId: null });
+        fahrten.push(zaehle([linieId]));
         gruppenVon.set(g, [...(gruppenVon.get(g) ?? []), { unternehmen, name: l.name }]);
         g.verkehrsmittel.add(l.verkehrsmittel);
         g.suchtext += ` ${l.name.toLowerCase()}`;
       }
-      g.kurz.linien = signeteVon(e, g.linien) ?? g.linien.map((l) => ({ name: l.name, verkehrsmittel: l.verkehrsmittel, farbe: l.farbe, textfarbe: l.textfarbe, form: l.form, rand: l.rand }));
+      // Die Signets der Listen: nur Linien, die der Verkehrsmittelfilter zulässt und von denen Fahrten in die Tabelle
+      // kommen, die mit den meisten Fahrten zuerst. Ist keine Fahrtenzahl bekannt, bleibt die Folge der Vorlage.
+      const arten = new Set(e.auswahl?.arten ?? []);
+      let gezeigt = g.linien.map((l, i) => ({ l, n: fahrten[i] ?? null })).filter((x) => arten.size === 0 || arten.has(x.l.verkehrsmittel));
+      if (gezeigt.some((x) => (x.n ?? 0) > 0)) gezeigt = gezeigt.filter((x) => x.n !== 0).sort((a, b) => (b.n ?? 0) - (a.n ?? 0));
+      g.kurz.linien = signeteVon(e, g.linien) ?? gezeigt.map(({ l }) => ({ name: l.name, verkehrsmittel: l.verkehrsmittel, farbe: l.farbe, textfarbe: l.textfarbe, form: l.form, rand: l.rand }));
       alleGesamt.push(g);
     }
     const artRang = (g: Gesamt) => (g.kurz.art === 'familie' ? 0 : 1);
