@@ -205,7 +205,7 @@ export default function Handbuch() {
             ],
             [
               'Taktverkehr zusammenfassen',
-              'Wiederholen sich Fahrten mit gleichem Laufweg in gleichem Abstand, stehen nur die erste und die letzte in der Tabelle, dazwischen „alle 10 Min.“. Ein Klick darauf zeigt alle Fahrten. Wer die Tabelle liest, kann das unter „Erweitert“ abschalten.',
+              'Wiederholen sich Fahrten mit gleichem Laufweg in gleichem Abstand, stehen nur die erste und die letzte in der Tabelle, dazwischen „alle 10 Min.“. Wechseln sich Fahrten in ungleichen Abständen ab (etwa nach 2, 5 und 3 Minuten), sind die Spalten, die sich wiederholen, eingerahmt, dazwischen steht „weiter alle 10 Min. bis“. Ein Klick darauf zeigt alle Fahrten. Wer die Tabelle liest, kann das unter „Erweitert“ abschalten.',
             ],
             [
               'Flügelungen vermuten',

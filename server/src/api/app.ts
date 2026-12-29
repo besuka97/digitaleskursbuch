@@ -171,6 +171,16 @@ export function baueApp(o: AppOptionen): FastifyInstance {
     return ergebnis;
   });
 
+  // Die Tabellendefinition zu einer Seitenadresse: `/json` vor den Pfad der Tabellenseite gesetzt, liefert die Vorlage,
+  // wie sie abgelegt ist. Der Umschlag passt zu `POST /admin/vorlagen`: So lässt sich eine Tabelle auf einem anderen
+  // Server nachstellen. Angaben zu den Tagen in der Adresse spielen keine Rolle.
+  app.get<{ Params: { vorlageId: string } }>('/json/tabelle/:vorlageId', async (anfrage, antwort) => {
+    const gelesen = o.verzeichnis.ladeVerwaltet(anfrage.params.vorlageId);
+    if (!gelesen) return antwort.code(404).send({ meldung: 'Diese Fahrplantabelle gibt es nicht.' });
+    antwort.header('X-Robots-Tag', 'noindex');
+    return { vorlage: gelesen.roh };
+  });
+
   // Abfahrtstafel einer Station: `halte` sind Bahnhofskennungen, durch Komma getrennt (dieselbe Station in mehreren Feeds).
   // Je Datenbank: Nach einem Import ist sie eine andere, und der Speicher beginnt leer.
   const tafelJeDb = new WeakMap<Db, { rechne: ReturnType<typeof erstelleTafel>; fertig: Map<string, string>; zeichen: number }>();

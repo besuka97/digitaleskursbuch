@@ -127,6 +127,8 @@ const HALTBREITE_GRENZEN = [2.5, 30] as const;
 const KEIN_WECHSEL = new Map<number, Platzwechsel[]>();
 /** Ab so vielen Zeilen steht der Takt eines Abschnitts senkrecht ausgeschrieben („alle 10 Min.“). */
 const TAKT_AUSGESCHRIEBEN_AB = 4;
+/** Dasselbe für die längere Angabe an einer eingerahmten Gruppe („weiter alle 10 Min. bis“). */
+const TAKT_WEITER_AUSGESCHRIEBEN_AB = 8;
 
 function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, onWahl, balken, ueberholungen = false, alleFahrten = false, onAlleFahrten, tafelDatum, tagText, anschluesse = true, onZoom }: Props & { balken?: (unten: boolean) => void }) {
   // Taktverkehr, wenn die Vorlage es wünscht: Statt der Fahrten dazwischen steht „alle 10 Min.“, bis jemand sie
@@ -163,8 +165,20 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
   // fügt React dessen Zellen ein, statt alle Spalten neu zu beschriften.
   const schluessel = useMemo(() => tage.flatMap((t) => Array.from({ length: t.anzahl }, (_, i) => `${t.datum}#${i}`)), [tage]);
   const sk = (si: number): string | number => schluessel[si] ?? si;
-  /** Linie links der Spalte: Datumsgrenze vor Stundenlinie. */
-  const linieVor = (si: number) => (tagVonSpalte.has(si) ? ` ${stil.neuerTag}` : stundeVonSpalte.has(si) ? ` ${stil.neueStunde}` : '');
+  // Taktverkehr mit ungleichen Abständen: Die Gruppe, die sich wiederholt, ist vor und nach dem Platzhalter eingerahmt.
+  const gruppenRahmen = useMemo(() => {
+    const klassen = new Map<number, string>();
+    tabelle.spalten.forEach((s, i) => {
+      if (!istTakt(s) || s.takt.wiederkehr === undefined) return;
+      for (const erste of [i - s.takt.gruppe, i + 1]) {
+        const letzte = erste + s.takt.gruppe - 1;
+        for (let k = erste; k <= letzte; k++) klassen.set(k, ` ${stil.gruppe}${k === erste ? ` ${stil.gruppeAnfang}` : ''}${k === letzte ? ` ${stil.gruppeEnde}` : ''}`);
+      }
+    });
+    return klassen;
+  }, [tabelle]);
+  /** Linie links der Spalte: Datumsgrenze vor Stundenlinie; dazu der Rahmen einer Gruppe im Takt. */
+  const linieVor = (si: number) => (tagVonSpalte.has(si) ? ` ${stil.neuerTag}` : stundeVonSpalte.has(si) ? ` ${stil.neueStunde}` : '') + (gruppenRahmen.get(si) ?? '');
   // Fortlaufend: Jede Zelle gehört zu einem Tag (als Nummer) – dem ihrer Spalte oder, bei einer Fahrt über
   // Mitternacht, dem danach. Wo Nachbarzellen zu verschiedenen Tagen gehören, verläuft die Datumsgrenze: Sie
   // wechselt so von Spalte zu Spalte und schlängelt sich nach unten.
@@ -178,7 +192,7 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
     const hier = zellenTag[si]?.[zi];
     if (hier === undefined) return linieVor(si);
     const links = si === 0 ? (tagVonSpalte.has(0) ? -1 : hier) : zellenTag[si - 1]![zi];
-    const senkrecht = links !== hier ? ` ${stil.neuerTag}` : stundeVonSpalte.has(si) ? ` ${stil.neueStunde}` : '';
+    const senkrecht = (links !== hier ? ` ${stil.neuerTag}` : stundeVonSpalte.has(si) ? ` ${stil.neueStunde}` : '') + (gruppenRahmen.get(si) ?? '');
     return zi > 0 && zellenTag[si]![zi - 1] !== hier ? `${senkrecht} ${stil.tagesgrenze}` : senkrecht;
   };
   const istLeer = (si: number) => (tabelle.spalten[si] as LaufendeSpalte).leer === true;
@@ -1054,15 +1068,17 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                     for (let z = a.von + 1; z <= a.bis + 1; z++) if (wechsel.has(z)) hoehe++;
                     hoehe += leistenZwischen(a.von, a.bis);
                     if (a.minuten === null) return <td key={sk(si)} rowSpan={hoehe} className={stil.takt} />;
-                    const text = taktText(a);
+                    const weiter = s.takt.wiederkehr !== undefined;
+                    const text = taktText(a, false, weiter);
+                    const ansage = weiter ? `Die eingerahmten Fahrten wiederholen sich alle ${a.minuten} Min.` : text;
                     // Senkrecht ausgeschrieben braucht die Angabe einige Zeilen; darunter steht sie kurz („10′“).
-                    const kurz = a.bis - a.von + 1 < TAKT_AUSGESCHRIEBEN_AB;
+                    const kurz = a.bis - a.von + 1 < (weiter ? TAKT_WEITER_AUSGESCHRIEBEN_AB : TAKT_AUSGESCHRIEBEN_AB);
                     return (
                       <td key={sk(si)} rowSpan={hoehe} className={kurz ? `${stil.takt} ${stil.taktKurz}` : stil.takt}>
-                        <button type="button" data-tipp={`${text}: ${s.takt.fahrten} weitere Fahrten – alle zeigen`} onClick={() => (onAlleFahrten ? onAlleFahrten() : setAufgeklappt(true))}>
+                        <button type="button" data-tipp={`${ansage}: ${s.takt.fahrten} weitere Fahrten – alle zeigen`} onClick={() => (onAlleFahrten ? onAlleFahrten() : setAufgeklappt(true))}>
                           <span aria-hidden="true">{kurz ? taktText(a, true) : text}</span>
                           <span className={stil.unsichtbar}>
-                            {text}, {s.takt.fahrten} weitere Fahrten. Alle Fahrten zeigen
+                            {ansage}, {s.takt.fahrten} weitere Fahrten. Alle Fahrten zeigen
                           </span>
                         </button>
                       </td>

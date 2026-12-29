@@ -201,21 +201,6 @@ export function Start() {
               {uebersicht.verkehrsmittel.map((v) => (
                 <VerkehrsmittelAbschnitt key={`${land ?? ''}|${v.id}|${gruppe}`} land={land} vm={v} gruppe={gruppe} offen={!eingeklappt.includes(v.id)} onUmschalten={() => schalte(v.id)} />
               ))}
-              {uebersicht.gesamt.familien + uebersicht.gesamt.strecken > 0 && (
-                <p className={stil.zeile}>
-                  <span className={stil.zeilenTitel}>Mehrere Linien in einer Tabelle</span>
-                  {uebersicht.gesamt.familien > 0 && (
-                    <Link to={`${wurzel}/gesamt?art=familie`} title="Linien mit fast gleichem Weg, etwa S1 und S11">
-                      Linienfamilien ({uebersicht.gesamt.familien.toLocaleString('de')})
-                    </Link>
-                  )}
-                  {uebersicht.gesamt.strecken > 0 && (
-                    <Link to={`${wurzel}/gesamt?art=strecke`} title="Alle Linien entlang eines Weges">
-                      Strecken ({uebersicht.gesamt.strecken.toLocaleString('de')})
-                    </Link>
-                  )}
-                </p>
-              )}
               {uebersicht.verkehrsmittel.length === 0 && (
                 <Hinweis titel="Es sind noch keine Fahrplantabellen eingerichtet." />
               )}

@@ -22,10 +22,19 @@ test('Fahrten im gleichen Abstand: erste und letzte bleiben, dazwischen steht de
 test('zwei Linien im Wechsel werden als Gruppe zusammengefasst', () => {
   const spalten = [0, 20, 40, 60].flatMap((m) => [spalte([min(300 + m), min(310 + m)]), spalte([min(305 + m), null], { linie: '2', linieNr: 1 })]);
   const t = mitTakt(tabelle(spalten));
-  expect(bild(t)).toEqual([300, 305, 'alle 5 (4)', 360, 365]);
-  // Der Takt nennt die Abstände von Fahrt zu Fahrt, nicht die Wiederkehr jeder Linie alle 20 Minuten – gestuft: An der
-  // zweiten Zeile hält nur die eine Linie.
-  expect(takte(t)).toEqual([['0-0: alle 5–15 Min.', '1-1: alle 20 Min.']]);
+  expect(bild(t)).toEqual([300, 305, 'alle 20 (4)', 360, 365]);
+  // Abstände von 5 und 15 Minuten sind kein Takt, den eine Spanne beschreibt: Die Tabelle rahmt die Gruppe ein und
+  // nennt ihre Wiederkehr, an allen Zeilen dieselbe.
+  const takt = t.spalten.find(istTakt)!.takt;
+  expect(takt).toMatchObject({ gruppe: 2, wiederkehr: 20, abschnitte: [{ von: 0, bis: 1, minuten: 20 }] });
+  expect(taktText(takt.abschnitte[0]!, false, true)).toBe('weiter alle 20 Min. bis');
+});
+
+test('zwei Linien im gleichmäßigen Wechsel: der Takt von Fahrt zu Fahrt, gestuft, wo nur eine Linie hält', () => {
+  const spalten = [0, 20, 40, 60].flatMap((m) => [spalte([min(300 + m), min(310 + m)]), spalte([min(310 + m), null], { linie: '2', linieNr: 1 })]);
+  const t = mitTakt(tabelle(spalten));
+  expect(t.spalten.find(istTakt)!.takt.wiederkehr).toBeUndefined();
+  expect(takte(t)).toEqual([['0-0: alle 10 Min.', '1-1: alle 20 Min.']]);
 });
 
 test('ungleiche Abstände derselben Fahrt (7, 7 und 6 Minuten) heißen nicht nach der Wiederkehr alle 20 Minuten', () => {

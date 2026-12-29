@@ -27,6 +27,13 @@ test('Tabelle über die API, Standard ist Mo–Fr', async () => {
   expect(r.json().spalten).toHaveLength(5);
 });
 
+test('Tabellendefinition zu einer Seitenadresse: die abgelegte Vorlage, gleich mit welchen Tagen die Adresse kommt', async () => {
+  const r = await app.inject(`/json/tabelle/${id1h}?tage=laufend:2026-12-23T07:30`);
+  expect(r.statusCode).toBe(200);
+  expect(r.json().vorlage.timetable).toMatchObject({ id: id1h, routeSections: expect.any(Array) });
+  expect((await app.inject('/json/tabelle/nix')).statusCode).toBe(404);
+});
+
 test('Fehlerfälle', async () => {
   expect((await app.inject(`/api/tabelle/${id1h}?tage=montag`)).statusCode).toBe(400);
   expect((await app.inject('/api/tabelle/nix')).statusCode).toBe(404);
