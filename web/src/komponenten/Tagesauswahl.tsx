@@ -76,9 +76,6 @@ interface Props {
   /** Ankunft beim Einscheren, Abfahrt beim Ausscheren zeigen; ohne `onRandzeiten` entfällt der Schalter (keine solche Fahrt). */
   randzeiten?: boolean;
   onRandzeiten?: (wert: boolean) => void;
-  /** Taktverkehr nicht zusammenfassen; ohne `onAlleFahrten` entfällt der Schalter (die Tabelle fasst nichts zusammen). */
-  alleFahrten?: boolean;
-  onAlleFahrten?: (wert: boolean) => void;
   /** Anschlussleisten zeigen; ohne `onAnschluesse` entfällt der Schalter (die Tabelle hat keine). */
   anschluesse?: boolean;
   onAnschluesse?: (wert: boolean) => void;
@@ -106,8 +103,6 @@ export function Tagesauswahl({
   onUeberholungen,
   randzeiten = false,
   onRandzeiten,
-  alleFahrten = false,
-  onAlleFahrten,
   anschluesse = true,
   onAnschluesse,
   children,
@@ -373,18 +368,6 @@ export function Tagesauswahl({
               </span>
             </span>
           </label>
-          {onAlleFahrten && (
-            <label className={`${stil.gruppe} ${stil.schalter}`}>
-              <input type="checkbox" checked={alleFahrten} onChange={(e) => onAlleFahrten(e.target.checked)} />
-              <span>
-                <span className={stil.gruppenText}>Alle Fahrten einzeln zeigen</span>
-                <span className={stil.gruppenInfo}>
-                  Diese Tabelle fasst Fahrten in gleichem Abstand zu „alle 10 Min.“ zusammen; so steht wieder jede in
-                  ihrer Spalte
-                </span>
-              </span>
-            </label>
-          )}
           {onAnschluesse && (
             <label className={`${stil.gruppe} ${stil.schalter}`}>
               <input type="checkbox" checked={anschluesse} onChange={(e) => onAnschluesse(e.target.checked)} />

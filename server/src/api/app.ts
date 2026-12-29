@@ -2,7 +2,7 @@ import { erstelleTafel, stationsAuskunft } from '../tafel/tafel.js';
 import { existsSync } from 'node:fs';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { fuelleSeite, indexLeser, robotsTxt, seitenAngaben, sitemapXml } from '../seite.js';
+import { fuelleSeite, indexLeser, robotsTxt, seitenAngaben, sitemapXml, umgezogeneTabelle } from '../seite.js';
 import { parseTagesauswahl, VERKEHRSMITTEL, type GesamtKurz, type KartenAusschnitt, type KartenWeg, type Quellenangaben, type Uebersicht, type VerkehrsmittelId } from '@kursbuch/shared';
 import { adminRouten, istAdmin, type AdminOptionen } from '../admin/routen.js';
 import { freieRouten, type EigeneTabellen } from './freieRouten.js';
@@ -325,6 +325,9 @@ export function baueApp(o: AppOptionen): FastifyInstance {
     // Die Oberfläche übernimmt jeden Pfad; Titel, Beschreibung und Vorschau setzt der Server schon ins HTML.
     // Was es nicht gibt, sagt sie selbst – der Status dazu ist 404, damit es keine Suchmaschine für eine Seite hält.
     const [pfad, abfrage = ''] = anfrage.url.split('?') as [string, string?];
+    // Eine Rückrichtung, die inzwischen aus der Vorlage der Hinrichtung entsteht, hat eine neue Adresse.
+    const umgezogen = umgezogeneTabelle(pfad, o.verzeichnis);
+    if (umgezogen) return antwort.redirect(abfrage ? `${umgezogen}?${abfrage}` : umgezogen, 301);
     const angaben = seitenAngaben(pfad, o.verzeichnis, { abfrage: new URLSearchParams(abfrage), station });
     const html = fuelleSeite(index(), angaben, adresseVon(anfrage, angaben.abfrage ? `${pfad}?${angaben.abfrage}` : pfad));
     return antwort

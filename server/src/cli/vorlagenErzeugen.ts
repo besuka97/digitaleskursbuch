@@ -16,6 +16,8 @@ const linien = nur === undefined ? undefined : new Set(db.prepare('SELECT linie_
 const ergebnis = erzeugeVorlagen(db, join(daten, 'vorlagen'), {
   linien,
   force: process.argv.includes('--force'),
+  // --getrennt: je Richtung eine eigene Vorlage, auch wo die Rückrichtung das Spiegelbild der Hinrichtung ist.
+  getrennt: process.argv.includes('--getrennt'),
   // Vorgabe: nur Tabellen je Linie. Linienfamilien und Strecken dauern bei großen Feeds lange und entstehen nur auf Wunsch.
   nurLinien: !process.argv.includes('--gesamt'),
   fortschritt: (t) => console.log(t),

@@ -16,6 +16,7 @@
     "linienfarben": "tsx server/src/cli/linienfarben.ts",
     "verkehrsmittel": "tsx server/src/cli/verkehrsmittel.ts",
     "vorlagen:erzeugen": "tsx server/src/cli/vorlagenErzeugen.ts",
+    "vorlagen:gegenrichtungen": "tsx server/src/cli/gegenrichtungen.ts",
     "pruefen": "tsx server/src/cli/pruefen.ts",
     "feedvergleich": "tsx server/src/cli/feedvergleich.ts",
     "regeln": "tsx server/src/cli/regeln.ts",

@@ -6,10 +6,56 @@ import { importiereMinifeed, tmpOrdner } from '../testdaten/minifeed.js';
 import { aeste, erzeugeVorlagen, gliedereZeilen, titelAus, vereinigeLaufwege, zeilenAus, vorlagenStamm } from './generator.js';
 import { oeffneVerzeichnis } from './verzeichnis.js';
 import { pruefeVorlage } from './datei.js';
+import { fasseRichtungenZusammen } from './beideRichtungen.js';
 
 let db: Db;
 beforeAll(async () => {
   db = await importiereMinifeed();
+});
+
+const dateien = (ordner: string) => readdirSync(ordner, { recursive: true }).map(String).filter((d) => d.endsWith('.json')).map((d) => basename(d, '.json')).sort();
+
+test('Spiegelbildliche Rückrichtung: Der Generator schreibt eine Vorlage für beide Richtungen und legt die Rückrichtung später nicht nach', () => {
+  const ordner = tmpOrdner();
+  erzeugeVorlagen(db, ordner, { force: false, nurLinien: true });
+  const tram = vorlagenStamm('1', 'r1');
+  expect(dateien(ordner)).toContain(`${tram}-h`);
+  expect(dateien(ordner)).not.toContain(`${tram}-r`);
+  // Für Fahrgäste gibt es beide Richtungen, gegenseitig verknüpft; die Rückrichtung beginnt, wo die Hinrichtung endet.
+  const v = oeffneVerzeichnis(ordner, db, () => {});
+  const [hin, rueck] = [v.eintrag(`${tram}-h`)!, v.eintrag(`${tram}-h-gegen`)!];
+  expect([hin.gegenrichtungId, rueck.gegenrichtungId]).toEqual([`${tram}-h-gegen`, `${tram}-h`]);
+  expect(rueck.halte[0]).toBe(hin.halte[hin.halte.length - 1]);
+  v.schliessen();
+  // Ein weiterer Lauf (etwa nach einem Import) ergänzt nur Fehlendes: Die Rückrichtung fehlt nicht.
+  expect(erzeugeVorlagen(db, ordner, { force: false, nurLinien: true }).geschrieben).toBe(0);
+  expect(dateien(ordner)).not.toContain(`${tram}-r`);
+});
+
+test('Bestehende Vorlagen zusammenfassen: nur spiegelbildliche, unbearbeitete Paare; die Rückrichtung entfällt und entsteht nicht neu', () => {
+  const ordner = tmpOrdner();
+  erzeugeVorlagen(db, ordner, { force: false, nurLinien: true, getrennt: true });
+  const vorher = dateien(ordner);
+  const tram = vorlagenStamm('1', 'r1');
+  // Ohne `schreiben` wird nur gezählt.
+  const gezaehlt = fasseRichtungenZusammen(ordner, { schreiben: false });
+  expect(gezaehlt.zusammengefasst).toBeGreaterThan(0);
+  expect(dateien(ordner)).toEqual(vorher);
+  // Eine bearbeitete Vorlage schützt ihr Paar.
+  const pfadVon = (id: string) => join(ordner, readdirSync(ordner, { recursive: true }).map(String).find((d) => basename(d) === `${id}.json`)!);
+  const andere = vorher.find((id) => id.endsWith('-h') && id !== `${tram}-h` && vorher.includes(`${id.slice(0, -2)}-r`));
+  if (andere) {
+    const roh = JSON.parse(readFileSync(pfadVon(andere), 'utf8'));
+    writeFileSync(pfadVon(andere), JSON.stringify({ ...roh, kursbuch: { ...roh.kursbuch, bearbeitet: true } }));
+  }
+  const e = fasseRichtungenZusammen(ordner, { schreiben: true });
+  expect(e.zusammengefasst + e.bearbeitet + e.verschieden + e.abweichend).toBe(e.paare);
+  expect(dateien(ordner)).not.toContain(`${tram}-r`);
+  if (andere) expect(dateien(ordner)).toContain(`${andere.slice(0, -2)}-r`);
+  const hin = JSON.parse(readFileSync(pfadVon(`${tram}-h`), 'utf8'));
+  expect(hin.kursbuch).toMatchObject({ beideRichtungen: true, linie: tram });
+  expect(hin.kursbuch.gegenrichtungId).toBeUndefined();
+  expect(erzeugeVorlagen(db, ordner, { force: false, nurLinien: true }).geschrieben).toBe(0);
 });
 
 test('vereinigeLaufwege sortiert Halte anderer Laufwege hinter ihrem Vorgänger ein', () => {
@@ -24,7 +70,7 @@ test('vereinigeLaufwege sortiert Halte anderer Laufwege hinter ihrem Vorgänger 
 
 test('Generator schreibt je Linie und Richtung eine Vorlage und überschreibt nichts ohne force', () => {
   const ordner = tmpOrdner();
-  expect(erzeugeVorlagen(db, ordner, { force: false }).geschrieben).toBeGreaterThan(0);
+  expect(erzeugeVorlagen(db, ordner, { force: false, getrennt: true }).geschrieben).toBeGreaterThan(0);
   const v = oeffneVerzeichnis(ordner, db, () => {});
   const tram = v.linien({ verkehrsmittel: 'tram', seite: 1, seitenGroesse: 50 }).linien[0];
   expect(tram.vorlagen).toHaveLength(2);

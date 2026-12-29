@@ -8,7 +8,8 @@ import type { VorlagenEintrag } from './vorlagen/verzeichnis.js';
 
 const INDEX = '<!doctype html><html><head><meta charset="UTF-8" /><title>Digitales Kursbuch</title>\n<meta name="description" content="alt" /></head><body></body></html>';
 const verzeichnis = {
-  eintrag: (id: string) => (id === 's1-h' ? ({ art: 'linie', linienName: 'S1', titel: 'A <b> → "B"', unternehmen: 'AVG' } as VorlagenEintrag) : undefined),
+  // „s2-h“ gilt für beide Richtungen: Die Rückrichtung entsteht aus ihr.
+  eintrag: (id: string) => (id === 's1-h' || id === 's2-h' || id === 's2-h-gegen' ? ({ art: 'linie', linienName: 'S1', titel: 'A <b> → "B"', unternehmen: 'AVG' } as VorlagenEintrag) : undefined),
   uebersicht: () => ({ verkehrsmittel: [{ id: 'sbahn', name: 'S-Bahn', linien: 1 }], unternehmen: [], laender: [], gesamt: { familien: 0, strecken: 0 } }),
 };
 
@@ -48,6 +49,10 @@ test('der Server liefert jede Seite der Oberfläche mit ihren Angaben aus, auch 
   const kopf = { host: 'beispiel.test' };
   expect((await app.inject({ url: '/', headers: kopf })).body).toContain('<meta property="og:url" content="http://beispiel.test/" />');
   expect((await app.inject({ url: '/tabelle/s1-h?tage=sa', headers: kopf })).body).toContain('<link rel="canonical" href="http://beispiel.test/tabelle/s1-h" />');
+  // Die frühere Adresse einer Rückrichtung führt zur Tabelle, die jetzt aus der Hinrichtung entsteht; die Tage bleiben.
+  const alt = await app.inject({ url: '/tabelle/s2-r?tage=sa', headers: kopf });
+  expect([alt.statusCode, alt.headers.location]).toEqual([301, '/tabelle/s2-h-gegen?tage=sa']);
+  expect((await app.inject({ url: '/tabelle/s1-r', headers: kopf })).statusCode).toBe(404);
   // Was es nicht gibt, zeigt die Oberfläche selbst – mit Status 404; HEAD antwortet wie GET.
   expect((await app.inject({ url: '/gibt-es-nicht', headers: kopf })).statusCode).toBe(404);
   expect((await app.inject({ url: '/favicon.ico', headers: kopf })).statusCode).toBe(404);

@@ -84,7 +84,19 @@ npm run import -- <URL, ZIP-Datei oder Ordner> [weitere Feeds]
 npm run import -- stadt=/pfad/stadt.zip land=/pfad/land.zip   # Kennungen selbst vergeben
 npm run vorlagen:erzeugen -- --force                          # überschreibt vorhandene Vorlagen
 npm run vorlagen:erzeugen -- --force --verkehrsmittel=fernverkehr   # nur die Linien eines Verkehrsmittels
+npm run vorlagen:gegenrichtungen                              # zählt, was sich zusammenfassen ließe
+npm run vorlagen:gegenrichtungen -- --schreiben               # fasst zusammen
 ```
+
+Ist die Rückrichtung einer Linie das Spiegelbild der Hinrichtung (dieselben
+Halte in umgekehrter Folge, dieselbe Teilung in Ankunft und Abfahrt, dieselben
+Steige), entsteht nur eine Vorlage `<stamm>-h`, die für beide Richtungen gilt;
+`--getrennt` schreibt weiter je Richtung eine. `vorlagen:gegenrichtungen` holt
+das für schon erzeugte Vorlagen nach: Es setzt den Haken an der Hinrichtung und
+löscht die Datei der Rückrichtung. In der Verwaltung bearbeitete und
+ausgeblendete Vorlagen bleiben. Die frühere Adresse `/tabelle/<stamm>-r` leitet
+der Server auf `/tabelle/<stamm>-h-gegen` weiter. Vorher die Vorlagen sichern
+(`skripte/vorlagen-sichern.sh`).
 
 Der Import schreibt in eine neue Datei und tauscht sie am Ende aus; danach den
 Server neu starten. Linienfamilien und Strecken entstehen nur mit `--gesamt`.

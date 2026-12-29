@@ -41,7 +41,8 @@ export type AdminAppFabrik = ((o?: AdminAppOptionen) => FastifyInstance) & {
 export async function bereiteAdminAppVor(): Promise<AdminAppFabrik> {
   const db = await importiereMinifeed();
   const ordner = tmpOrdner();
-  erzeugeVorlagen(db, ordner, { force: false });
+  // Je Richtung eine Datei: Hier geht es um Paare aus Hin- und Rückrichtung.
+  erzeugeVorlagen(db, ordner, { force: false, getrennt: true });
   const sperrlistePfad = join(tmpOrdner(), 'vorlagen-gesperrt.json');
   const verzeichnis = oeffneVerzeichnis(ordner, db, () => {}, undefined, sperrlistePfad);
   const erzeuge = (auftrag?: ErzeugeAuftrag) => {

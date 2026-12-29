@@ -21,7 +21,8 @@ const seite = { seite: 1, seitenGroesse: 50 };
 /** Vorlagen aus dem Minifeed samt Sperrliste in eigenen Ordnern; `v` und `g` sind die beiden Richtungen der Tram 1. */
 function bereiteVor() {
   const ordner = tmpOrdner();
-  erzeugeVorlagen(db, ordner, { force: false });
+  // Je Richtung eine Datei: Hier geht es um Paare aus Hin- und Rückrichtung.
+  erzeugeVorlagen(db, ordner, { force: false, getrennt: true });
   const pfad = join(tmpOrdner(), 'vorlagen-gesperrt.json');
   const meldungen: string[] = [];
   const oeffne = () => {

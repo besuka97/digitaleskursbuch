@@ -547,6 +547,8 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
   // „Mo–Fr“ in der Adresse kann für Schule oder Ferien stehen; gezeigt wird, was die Tabelle daraus gemacht hat.
   const gezeigt = tage.startsWith('mo-fr') && tabelle.tage.auswahl.startsWith('mo-fr') ? tabelle.tage.auswahl : tage;
   // Eine Ebene zurück: dorthin, woher man kam; bei direktem Aufruf zur Liste, in der die Tabelle steht.
+  // Nur wo die Vorlage Taktverkehr zusammenfasst, gibt es etwas zu schalten; der Bildfahrplan zeigt ohnehin jede Fahrt.
+  const mitTaktSchalter = tabelle.takt === true && !bild;
   const eltern = quelle.eltern ?? (istGesamtArt(tabelle) ? `/gesamt?art=${tabelle.art}` : vm ? `/v/${vm.id}` : '/');
   const zurueck = () => {
     if ((window.history.state as { idx?: number } | null)?.idx) navigate(-1);
@@ -650,6 +652,20 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
             <path d="M7 7l10 10M7 17 17 7" />
           </svg>
         </button>
+        {mitTaktSchalter && (
+          <button
+            type="button"
+            className={alleFahrten ? `${stil.gegen} ${stil.nurBreit} ${stil.gedrueckt}` : `${stil.gegen} ${stil.nurBreit}`}
+            aria-pressed={alleFahrten}
+            aria-label="Alle Fahrten einzeln"
+            title={alleFahrten ? 'Jede Fahrt steht in ihrer Spalte. Taktverkehr wieder zusammenfassen („alle 10 Min.“)' : 'Alle Fahrten einzeln zeigen, statt Taktverkehr zusammenzufassen („alle 10 Min.“)'}
+            onClick={() => setAlleFahrten(!alleFahrten)}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M5 5v14M9.670 5v14M14.330 5v14M19 5v14" />
+            </svg>
+          </button>
+        )}
         {quelle.speichern && (
           <button type="button" className={`${stil.gegen} ${stil.speichern}`} title="Als eigene Tabelle auf diesem Gerät speichern. Bis dahin gibt es sie nur in diesem Tab." onClick={quelle.speichern}>
             Speichern
@@ -697,6 +713,11 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
               <button type="button" onClick={() => setzeBild(!bild)}>
                 {bild ? 'Zur Tabelle' : 'Bildfahrplan'}
               </button>
+              {mitTaktSchalter && (
+                <button type="button" aria-pressed={alleFahrten} onClick={() => setAlleFahrten(!alleFahrten)}>
+                  {alleFahrten ? 'Taktverkehr zusammenfassen' : 'Alle Fahrten einzeln'}
+                </button>
+              )}
               {bearbeiten.map((w) => (
                 <Link key={w.ziel} to={w.ziel}>
                   {w.text}
@@ -724,8 +745,6 @@ export function TabellenAnsicht({ quelle: quelleRoh, kopierbar }: AnsichtProps) 
             onVergangen={setzeVergangen}
             ueberholungen={ueberholungen}
             onUeberholungen={bild ? undefined : setUeberholungen}
-            alleFahrten={alleFahrten}
-            onAlleFahrten={tabelle.takt && !bild ? setAlleFahrten : undefined}
             randzeiten={randzeiten}
             onRandzeiten={hatRandzeiten && !bild ? setRandzeiten : undefined}
             anschluesse={!ohneAnschluesse}

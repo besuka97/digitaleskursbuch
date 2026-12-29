@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { VERKEHRSMITTEL } from '@kursbuch/shared';
+import { gegenKennung, VERKEHRSMITTEL } from '@kursbuch/shared';
 import type { VorlagenVerzeichnis } from './vorlagen/verzeichnis.js';
 
 /**
@@ -57,6 +57,19 @@ function teil(text: string): string {
   } catch {
     return text;
   }
+}
+
+/**
+ * Frühere Adresse einer Rückrichtung: Gilt die Vorlage der Hinrichtung inzwischen für beide Richtungen, gibt es
+ * `<stamm>-r` nicht mehr; die Tabelle steht unter der abgeleiteten Kennung. Liefert deren Pfad, sonst null.
+ */
+export function umgezogeneTabelle(pfad: string, verzeichnis: Pick<VorlagenVerzeichnis, 'eintrag'>): string | null {
+  const treffer = /^((?:\/l\/[a-z]{2,4})?\/tabelle\/)([^/]+)-r\/?$/.exec(pfad);
+  if (!treffer) return null;
+  const stamm = teil(treffer[2]!);
+  if (verzeichnis.eintrag(`${stamm}-r`)) return null;
+  const neu = gegenKennung(`${stamm}-h`);
+  return verzeichnis.eintrag(neu) ? `${treffer[1]}${encodeURIComponent(neu)}` : null;
 }
 
 /** Titel und Beschreibung zu einem Pfad der Oberfläche (ohne Abfrageteil). */

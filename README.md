@@ -105,6 +105,7 @@ Vorlagen bearbeiten, Farben und Quellenangaben pflegen
 | `npm run import:starten` | Import am laufenden Server anstoßen, für cron ([Betrieb](docs/betrieb.md#automatisieren)) |
 | `skripte/vorlagen-sichern.sh` | Vorlagen und Einstellungen des Datenordners in eine ZIP-Datei sichern ([Betrieb](docs/betrieb.md#automatisieren)) |
 | `npm run vorlagen:erzeugen` | Vorlagen aus den Linien erzeugen |
+| `npm run vorlagen:gegenrichtungen` | erzeugte Vorlagen mit spiegelbildlicher Rückrichtung zu einer für beide Richtungen zusammenfassen ([Betrieb](docs/betrieb.md#feeds)) |
 | `npm run ableitungen` | Linien und Laufwege neu berechnen |
 | `npm run ortsnamen` | fehlende Orte in Haltnamen ergänzen |
 | `npm run linienfarben` | Farben und Formen der Liniensignets neu laden (der erste Start holt sie selbst) |

@@ -20,7 +20,7 @@ const meldungen: string[] = [];
 beforeAll(async () => {
   const db = await importiereMinifeed();
   const ordner = tmpOrdner();
-  erzeugeVorlagen(db, ordner, { force: false });
+  erzeugeVorlagen(db, ordner, { force: false, getrennt: true });
   const zeile = (ref: string) => ({ kind: 'station', rowId: ref, stationId: ref, stopRef: ref, stationRowMode: 'BOTH', inSortingArea: true });
   writeFileSync(
     join(ordner, 'hand.json'),

@@ -1,8 +1,8 @@
 import type { ErzeugeAuftrag, ErzeugeErgebnis } from '@kursbuch/shared';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import type { ExportRowStation, VerkehrsmittelId, VorlagenDatei } from '@kursbuch/shared';
+import { abgeleiteteGegenrichtung, type ExportRowStation, type VerkehrsmittelId, type VorlagenDatei } from '@kursbuch/shared';
 import type { Db } from '../gtfs/db.js';
 import { ordneZu, type HaltDerFahrt } from '../tabelle/zuordnung.js';
 import { erzeugeGesamtvorlagen } from './gesamt.js';
@@ -220,6 +220,46 @@ export function zeilenAus(folge: string[], wege: LaufwegDaten[]): ExportRowStati
   });
 }
 
+/**
+ * Ist die Rückrichtung das Spiegelbild der Hinrichtung? Dann hat die aus `hin` abgeleitete Gegenrichtung genau die
+ * Zeilen von `rueck`: dieselben Halte in umgekehrter Folge, dieselbe Teilung in Ankunft und Abfahrt, dieselben
+ * Steige. Trennlinien und die Kennungen der Zeilen zählen nicht.
+ */
+export function istSpiegelbild(hin: VorlagenDatei, rueck: VorlagenDatei): boolean {
+  const zeilen = (d: VorlagenDatei) =>
+    d.timetable.routeSections.flatMap((a) => a.rows).map((z) => (z.kind === 'station' ? `${z.stopRef}|${z.stationRowMode}|${z.basePlatform ?? ''}` : z.kind));
+  const a = zeilen(abgeleiteteGegenrichtung(hin, hin.timetable.id));
+  const b = zeilen(rueck);
+  return a.length === b.length && a.every((z, i) => z === b[i]);
+}
+
+/**
+ * Macht aus der Vorlage der Hinrichtung eine für beide Richtungen (`kursbuch.beideRichtungen`); die der Rückrichtung
+ * entfällt. Titel und Ziel der Rückrichtung bleiben erhalten, wo sie sich nicht schon aus dem Titel ergeben.
+ */
+export function fuerBeideRichtungen(hin: VorlagenDatei, rueck: VorlagenDatei): VorlagenDatei {
+  const abgeleitet = abgeleiteteGegenrichtung(hin, hin.timetable.id).timetable;
+  const { gegenrichtungId: _, ...kursbuch } = hin.kursbuch ?? { routeIds: [] };
+  return {
+    ...hin,
+    kursbuch: {
+      ...kursbuch,
+      beideRichtungen: true,
+      ...(rueck.timetable.title !== abgeleitet.title ? { gegenTitel: rueck.timetable.title } : {}),
+      ...(rueck.timetable.direction !== abgeleitet.direction ? { gegenRichtung: rueck.timetable.direction } : {}),
+    },
+  };
+}
+
+/** Gilt die Vorlage in dieser Datei für beide Richtungen? Fehlend oder unlesbar gilt als nein. */
+function giltFuerBeide(pfad: string): boolean {
+  try {
+    return (JSON.parse(readFileSync(pfad, 'utf8')) as { kursbuch?: { beideRichtungen?: unknown } } | null)?.kursbuch?.beideRichtungen === true;
+  } catch {
+    return false;
+  }
+}
+
 interface LinieZeile {
   linie_id: number;
   verkehrsmittel: VerkehrsmittelId;
@@ -300,7 +340,11 @@ export function erzeugbareKennungen(db: Db): Set<string> {
   return kennungen;
 }
 
-/** Erzeugt je Linie und Richtung eine Vorlage, dazu die Gesamtvorlagen (Linienfamilien und Strecken). Bestehende Dateien bleiben ohne `force` unangetastet. */
+/**
+ * Erzeugt je Linie und Richtung eine Vorlage, dazu die Gesamtvorlagen (Linienfamilien und Strecken). Ist die
+ * Rückrichtung das Spiegelbild der Hinrichtung, entsteht nur eine Vorlage, die für beide Richtungen gilt.
+ * Bestehende Dateien bleiben ohne `force` unangetastet.
+ */
 export function erzeugeVorlagen(
   db: Db,
   ordner: string,
@@ -312,6 +356,8 @@ export function erzeugeVorlagen(
     kennungen?: ReadonlySet<string>;
     /** Mit `force` auch Vorlagen überschreiben, die in der Verwaltung bearbeitet wurden. */
     auchBearbeitete?: boolean;
+    /** Je Richtung eine eigene Vorlage, auch wo die Rückrichtung das Spiegelbild der Hinrichtung ist. */
+    getrennt?: boolean;
   },
 ): ErzeugeErgebnis {
   const linien = db
@@ -356,6 +402,9 @@ export function erzeugeVorlagen(
     const routen = routenVon.all(linie.linie_id) as { route_id: string; route_type: number }[];
     const laenger = linie.verkehrsmittel === 'fernverkehr' && mitAufenthalt ? zaehleLangeHalte(db, linie.linie_id, REGELHALT_FERNVERKEHR) : null;
 
+    const unterordner = join(ordner, unternehmenSlug);
+    const name = (b: string) => (bahnhofName.get(b) as string | undefined) || 'Halt ohne Namen';
+    const neu: { richtung: number; pfad: string; datei: VorlagenDatei }[] = [];
     for (const richtung of richtungen) {
       const wegeDerRichtung: LaufwegDaten[] = wege
         .filter((w) => w.direction_id === richtung)
@@ -371,7 +420,6 @@ export function erzeugeVorlagen(
       const id = idVon(richtung);
       if (o.kennungen && !o.kennungen.has(id)) continue;
       gesehen.add(id);
-      const unterordner = join(ordner, unternehmenSlug);
       const pfad = join(unterordner, `${id}.json`);
       // Bearbeitete Vorlagen bleiben auch mit force stehen, wenn nicht ausdrücklich anders verlangt.
       if (existsSync(pfad) && (!o.force || (!o.auchBearbeitete && istBearbeitet(pfad)))) {
@@ -379,7 +427,12 @@ export function erzeugeVorlagen(
         if (o.force) bearbeitet++;
         continue;
       }
-      const name = (b: string) => (bahnhofName.get(b) as string | undefined) || 'Halt ohne Namen';
+      // Bleibt die Vorlage der Hinrichtung stehen und gilt sie für beide Richtungen, gibt es die Rückrichtung schon:
+      // Sie entsteht aus ihr.
+      if (richtung !== 0 && !neu.some((n) => n.richtung === 0) && giltFuerBeide(join(unterordner, `${idVon(0)}.json`))) {
+        uebersprungen++;
+        continue;
+      }
       const zeilen = zeilenAus(folge, wegeDerRichtung);
       const gegen = richtungen.find((r) => r !== richtung);
       const titel = titelAus(folge, wegeDerRichtung, name);
@@ -410,8 +463,20 @@ export function erzeugeVorlagen(
           linie: stamm,
         },
       };
+      neu.push({ richtung, pfad, datei });
+    }
+    // Ist die Rückrichtung das Spiegelbild der Hinrichtung, genügt eine Vorlage für beide: Die Rückrichtung entsteht
+    // bei jedem Aufruf aus ihr und muss nicht eigens gepflegt werden.
+    const hin = neu.find((n) => n.richtung === 0);
+    const rueck = neu.find((n) => n.richtung !== 0);
+    if (!o.getrennt && hin && rueck && neu.length === 2 && istSpiegelbild(hin.datei, rueck.datei)) {
+      hin.datei = fuerBeideRichtungen(hin.datei, rueck.datei);
+      rmSync(rueck.pfad, { force: true });
+      neu.splice(neu.indexOf(rueck), 1);
+    }
+    for (const n of neu) {
       mkdirSync(unterordner, { recursive: true });
-      writeFileSync(pfad, JSON.stringify(datei, null, 1));
+      writeFileSync(n.pfad, JSON.stringify(n.datei, null, 1));
       geschrieben++;
       if (geschrieben % 5000 === 0) o.fortschritt?.(`  ${geschrieben} Vorlagen geschrieben`);
     }
