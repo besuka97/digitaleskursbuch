@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import type { GesamtSeite, LinienSeite, Uebersicht } from '@kursbuch/shared';
-import { ApiFehler, ladeGesamt, ladeLinien, ladeUebersicht } from '../api';
+import type { GesamtSeite, Uebersicht } from '@kursbuch/shared';
+import { ApiFehler, ladeGesamt, ladeUebersicht } from '../api';
 import { Signete } from '../komponenten/Signete';
 import { eigeneTitel } from '../editor/eigeneKennungen';
 import { liesGruppierung, merkeGruppierung, type Gruppierung } from '../gruppierung';
@@ -46,9 +46,7 @@ export function Start() {
   const suche = parameter.get('suche') ?? '';
   const [uebersicht, setUebersicht] = useState<Uebersicht | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
-  const [treffer, setTreffer] = useState<LinienSeite | null>(null);
   const [gesamtTreffer, setGesamtTreffer] = useState<GesamtSeite | null>(null);
-  const [sucheLaeuft, setSucheLaeuft] = useState(false);
   // Eigene Tabellen dieses Geräts; gelesen wird nur der Speicher, der Editor bleibt ungeladen.
   const [eigene] = useState(() => eigeneTitel());
 
@@ -61,36 +59,27 @@ export function Start() {
   // Gegliedert wird nach System, auf Wunsch nach Unternehmen; die Wahl bleibt beim nächsten Besuch.
   const [gruppe, setGruppe] = useState<Gruppierung>(liesGruppierung);
 
+  // Gesucht wird, sobald das Tippen kurz ruht: Jeder Abschnitt fragt für sich.
+  const [gesucht, setGesucht] = useState(suche.trim());
+  /** Je Verkehrsmittel die Zahl der Treffer zur laufenden Suche; fehlt, solange der Abschnitt lädt. */
+  const [trefferJeVm, setTrefferJeVm] = useState<Record<string, number>>({});
   useEffect(() => {
     const text = suche.trim();
-    if (text === '' || !bereit) {
-      setTreffer(null);
-      setGesamtTreffer(null);
-      setSucheLaeuft(false);
-      return;
-    }
-    setSucheLaeuft(true);
+    const wecker = setTimeout(() => setGesucht(text), text === '' ? 0 : 250);
+    return () => clearTimeout(wecker);
+  }, [suche]);
+  useEffect(() => {
+    setTrefferJeVm({});
+    setGesamtTreffer(null);
+    if (gesucht === '' || !bereit) return;
     const abbruch = new AbortController();
-    const wecker = setTimeout(() => {
-      Promise.all([ladeLinien({ land, suche: text, gruppe }, abbruch.signal), ladeGesamt({ land, art: 'strecke', suche: text }, abbruch.signal)]).then(
-        ([s, g]) => {
-          setTreffer(s);
-          setGesamtTreffer(g);
-          setSucheLaeuft(false);
-        },
-        (f) => {
-          if (f instanceof ApiFehler) {
-            setFehler(f.meldung);
-            setSucheLaeuft(false);
-          }
-        },
-      );
-    }, 250);
-    return () => {
-      clearTimeout(wecker);
-      abbruch.abort();
-    };
-  }, [suche, land, bereit, gruppe]);
+    ladeGesamt({ land, art: 'strecke', suche: gesucht }, abbruch.signal).then(setGesamtTreffer, (f) => {
+      if (f instanceof ApiFehler) setFehler(f.meldung);
+    });
+    return () => abbruch.abort();
+  }, [gesucht, land, bereit, gruppe]);
+  const alleVm = uebersicht?.verkehrsmittel ?? [];
+  const nichtsGefunden = gesucht !== '' && gesucht === suche.trim() && uebersicht !== null && gesamtTreffer?.eintraege.length === 0 && alleVm.every((v) => trefferJeVm[v.id] === 0);
 
   // Eingeklappte Verkehrsmittel bleiben es beim nächsten Besuch.
   const [eingeklappt, setEingeklappt] = useState<string[]>(liesEingeklappt);
@@ -151,18 +140,22 @@ export function Start() {
                 )}
               </>
             )}
-            {treffer && treffer.linien.length > 0 && (
-              <>
-                <p className={stil.anzahl}>
-                  {treffer.verschieden === 1 ? '1 Linie' : `${treffer.verschieden} Linien`}
-                  {treffer.gesamt > treffer.linien.length && `, die ersten ${treffer.linien.length} Einträge werden angezeigt`}
-                </p>
-                {gliederung}
-                <LinienListe linien={treffer.linien} mitUnternehmen={false} gruppiert firmaLink={(u) => `${wurzel}/u/${encodeURIComponent(u)}`} systemLink={(s) => `${wurzel}/s/${encodeURIComponent(s)}`} />
-              </>
-            )}
-            {treffer && treffer.linien.length === 0 && (gesamtTreffer?.eintraege.length ?? 0) === 0 && !sucheLaeuft && (
-              <Hinweis titel={`Keine Linie zu „${suche.trim()}“ gefunden.`}>
+            {gesucht !== '' && !nichtsGefunden && gliederung}
+            {gesucht !== '' &&
+              alleVm.map((v) => (
+                <VerkehrsmittelAbschnitt
+                  key={`${land ?? ''}|${v.id}|${gruppe}|${gesucht}`}
+                  land={land}
+                  vm={v}
+                  gruppe={gruppe}
+                  suche={gesucht}
+                  offen
+                  onUmschalten={() => {}}
+                  onTreffer={(n) => setTrefferJeVm((bisher) => (bisher[v.id] === n ? bisher : { ...bisher, [v.id]: n }))}
+                />
+              ))}
+            {nichtsGefunden && (
+              <Hinweis titel={`Keine Linie zu „${gesucht}“ gefunden.`}>
                 <p>Prüfen Sie die Schreibweise oder suchen Sie nach einer Haltestelle an der Strecke.</p>
               </Hinweis>
             )}

@@ -142,6 +142,10 @@ export default function Handbuch() {
               'Speichern unter …',
               'Legt den jetzigen Stand unter neuem Titel als neue Tabelle an und öffnet sie. Die geöffnete Tabelle bleibt, wie sie zuletzt gespeichert war. So entsteht auch eine Kopie.',
             ],
+            [
+              'Adresse …',
+              'Nur in der Verwaltung: ändert den Link der Tabelle (den Teil nach /tabelle/). Ein leeres Feld bildet ihn neu aus dem Titel. Erlaubt sind Kleinbuchstaben, Ziffern, Bindestriche und Punkte. Die bisherige Adresse leitet auf die neue weiter. Gesperrt, solange es ungespeicherte Änderungen gibt.',
+            ],
             ['Löschen', 'Löscht die geöffnete Tabelle nach Rückfrage. Ungespeicherte Änderungen gehen mit.'],
             ['Fertige Tabelle ansehen', 'Öffnet die gespeicherte Tabelle. Erscheint nur, wenn es keine ungespeicherten Änderungen gibt.'],
             ['Handbuch', 'Öffnet dieses Handbuch in einem neuen Tab; der Editor bleibt stehen.'],

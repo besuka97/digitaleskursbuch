@@ -160,6 +160,8 @@ export interface KursbuchZusatz {
   /** Dazu: So viele Minuten früher darf eine andere Fahrt abfahren und später ankommen und gilt doch als gleich schnell. Vorgabe 5. */
   schnellerToleranz?: number;
   gegenrichtungId?: string;
+  /** Kennungen, unter denen die Vorlage früher erreichbar war (umbenannt): Ihre Adressen leiten auf die heutige weiter. */
+  fruehereKennungen?: string[];
   /**
    * Die Vorlage gilt für beide Richtungen: Die Gegenrichtung entsteht bei jedem Abruf aus ihr
    * (`abgeleiteteGegenrichtung`) und hat die Kennung `gegenKennung(id)`. `gegenrichtungId` bleibt dann leer.

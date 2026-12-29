@@ -24,15 +24,23 @@ interface Props {
   gruppe: Gruppierung;
   offen: boolean;
   onUmschalten: () => void;
+  /**
+   * Suchtext: Der Abschnitt zeigt nur die Treffer dieses Verkehrsmittels, nennt ihre Zahl und entfällt ohne Treffer.
+   * Wechselt er, braucht der Abschnitt einen neuen `key`.
+   */
+  suche?: string;
+  /** Meldet bei einer Suche die Zahl der Treffer, sobald sie feststeht. */
+  onTreffer?: (anzahl: number) => void;
 }
 
 /**
  * Ein Verkehrsmittel auf der Startseite: Überschrift mit Link zur eigenen Seite und Knopf zum Ein- und Ausklappen, darunter die Linien nach
  * System oder Verkehrsunternehmen. Geladen wird seitenweise und nur auf Wunsch weiter, damit die folgenden Abschnitte erreichbar bleiben.
  */
-export function VerkehrsmittelAbschnitt({ land, vm, gruppe, offen, onUmschalten }: Props) {
+export function VerkehrsmittelAbschnitt({ land, vm, gruppe, offen, onUmschalten, suche, onTreffer }: Props) {
   const merkName = `${land ?? ''}|${vm.id}|${gruppe}`;
-  const stand = gemerkt.get(merkName);
+  // Suchtreffer werden nicht gemerkt: Sie gelten nur für diesen Text.
+  const stand = suche ? undefined : gemerkt.get(merkName);
   const [linien, setLinien] = useState<LinieKurz[]>(stand?.linien ?? []);
   const [gesamt, setGesamt] = useState<number | null>(stand?.gesamt ?? null);
   const [gewuenscht, setGewuenscht] = useState(Math.max(1, stand?.seiten ?? 1));
@@ -49,17 +57,18 @@ export function VerkehrsmittelAbschnitt({ land, vm, gruppe, offen, onUmschalten 
     let gilt = true;
     setLaedt(true);
     setFehler(null);
-    ladeLinien({ land, verkehrsmittel: vm.id, gruppe, seite }, abbruch.signal).then(
+    ladeLinien({ land, verkehrsmittel: vm.id, gruppe, seite, ...(suche ? { suche } : {}) }, abbruch.signal).then(
       (s) => {
         if (!gilt) return;
         geladen.current = seite;
         setLinien((bisher) => {
           const alle = [...bisher, ...s.linien];
-          gemerkt.set(merkName, { linien: alle, gesamt: s.gesamt, seiten: seite });
+          if (!suche) gemerkt.set(merkName, { linien: alle, gesamt: s.gesamt, seiten: seite });
           return alle;
         });
         setGesamt(s.gesamt);
         setLaedt(false);
+        if (suche) onTreffer?.(s.gesamt);
       },
       (f) => {
         if (!gilt) return;
@@ -74,6 +83,8 @@ export function VerkehrsmittelAbschnitt({ land, vm, gruppe, offen, onUmschalten 
   }, [offen, gewuenscht, versuch, land, vm.id, gruppe]);
 
   const mehr = gesamt !== null && linien.length < gesamt;
+  if (suche && gesamt === 0) return null;
+  const anzahl = suche ? gesamt : vm.linien;
   return (
     <section className={stil.abschnitt} aria-label={vm.name}>
       <h2 className={stil.abschnittKopf}>
@@ -83,7 +94,7 @@ export function VerkehrsmittelAbschnitt({ land, vm, gruppe, offen, onUmschalten 
           <span className={stil.vmName}>{vm.name}</span>
         </Link>
         <button type="button" aria-expanded={offen} aria-label={`${vm.name}: Linien ${offen ? 'einklappen' : 'ausklappen'}`} onClick={onUmschalten}>
-          <span className={stil.vmAnzahl}>{vm.linien === 1 ? '1 Linie' : `${vm.linien.toLocaleString('de')} Linien`}</span>
+          <span className={stil.vmAnzahl}>{anzahl === null ? '' : suche ? (anzahl === 1 ? '1 Treffer' : `${anzahl.toLocaleString('de')} Treffer`) : anzahl === 1 ? '1 Linie' : `${anzahl.toLocaleString('de')} Linien`}</span>
           <span className={stil.pfeil} aria-hidden="true" />
         </button>
       </h2>

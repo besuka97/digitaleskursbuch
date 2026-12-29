@@ -1,6 +1,6 @@
 import { ApiFehler } from '../api';
 import { linienImBaum } from '@kursbuch/shared';
-import { ladeBaum, ladeAdminVorlage, legeAdminVorlageAn, loescheVorlagen, speichereAdminVorlage } from '../admin/adminApi';
+import { benenneAdminVorlageUm, ladeBaum, ladeAdminVorlage, legeAdminVorlageAn, loescheVorlagen, speichereAdminVorlage } from '../admin/adminApi';
 import { StandVeraltet, type Ablage } from './ablage';
 import { inUmschlag } from './modell';
 
@@ -39,4 +39,5 @@ export const adminAblage: Ablage = {
   async loesche(id) {
     await loescheVorlagen([id]);
   },
+  benenneUm: (id, adresse) => benenneAdminVorlageUm(id, adresse),
 };

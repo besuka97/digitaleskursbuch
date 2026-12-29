@@ -24,6 +24,8 @@ export interface Ablage {
   speichere(id: string, vorlage: Roh, stand: string, linien?: LinienSignet[]): Promise<{ stand: string }>;
   legeAn(vorlage: Roh, linien?: LinienSignet[]): Promise<{ id: string; stand: string }>;
   loesche?(id: string): Promise<void>;
+  /** Gibt der gespeicherten Tabelle eine neue Adresse (`adresse`, ohne Angabe neu aus dem Titel); liefert die neue Kennung. */
+  benenneUm?(id: string, adresse: string | null): Promise<{ id: string }>;
   /** Adresse der fertigen Tabelle. */
   pfadTabelle(id: string): string;
   pfadEditor(id: string): string;

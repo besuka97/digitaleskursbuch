@@ -8,7 +8,7 @@ import { baueApp } from '../api/app.js';
 import { oeffneRegeln } from '../kalender/regeln.js';
 import { erstelleTabellenDienst } from '../tabelle/tabelleBauen.js';
 import { erzeugbareKennungen, erzeugeNachAuftrag, erzeugeVorlagen } from '../vorlagen/generator.js';
-import { oeffneVerzeichnis } from '../vorlagen/verzeichnis.js';
+import { oeffneVerzeichnis, type VorlagenVerzeichnis } from '../vorlagen/verzeichnis.js';
 import { importiereMinifeed, tmpOrdner } from './minifeed.js';
 
 export const ADMIN_TEST_PASSWORT = 'sehr-geheim-123';
@@ -32,6 +32,7 @@ export type AdminAppFabrik = ((o?: AdminAppOptionen) => FastifyInstance) & {
   /** Temporäre Ablage der Vorlagen und der Sperrliste, von allen Apps der Fabrik geteilt. */
   vorlagenOrdner: string;
   sperrlistePfad: string;
+  verzeichnis: Pick<VorlagenVerzeichnis, 'umgezogen'>;
 };
 
 /**
@@ -76,5 +77,5 @@ export async function bereiteAdminAppVor(): Promise<AdminAppFabrik> {
         erzeugbar: () => (erzeugbar ??= erzeugbareKennungen(db)),
       },
     });
-  return Object.assign(neueApp, { vorlagenOrdner: ordner, sperrlistePfad });
+  return Object.assign(neueApp, { vorlagenOrdner: ordner, sperrlistePfad, verzeichnis });
 }

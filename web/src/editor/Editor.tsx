@@ -258,6 +258,20 @@ export default function Editor({ ablage, id, von = null }: Props) {
     }
   }
 
+  /** Neue Adresse für die gespeicherte Tabelle; die alte leitet weiter. */
+  async function aendereAdresse() {
+    if (id === null || !ablage.benenneUm) return;
+    const wunsch = window.prompt('Adresse der Tabelle (der Teil nach /tabelle/). Leer lassen, um sie neu aus dem Titel zu bilden. Die bisherige Adresse leitet weiter.', id);
+    if (wunsch === null || wunsch.trim() === id) return;
+    setFehler(null);
+    try {
+      const neu = await ablage.benenneUm(id, wunsch.trim() === '' ? null : wunsch.trim());
+      if (neu.id !== id) navigiere(ablage.pfadEditor(neu.id), { replace: true });
+    } catch (f) {
+      setFehler(meldungVon(f));
+    }
+  }
+
   if (ladeFehler) {
     return (
       <>
@@ -319,6 +333,17 @@ export default function Editor({ ablage, id, von = null }: Props) {
               title="Den jetzigen Stand als neue Tabelle ablegen; diese hier bleibt unverändert."
             >
               Speichern unter …
+            </button>
+          )}
+          {id !== null && ablage.benenneUm && (
+            <button
+              type="button"
+              className={stil.knopf}
+              disabled={speichert || verlauf.ungespeichert}
+              onClick={aendereAdresse}
+              title={verlauf.ungespeichert ? 'Erst speichern: Die Adresse gilt für die gespeicherte Tabelle.' : 'Die Adresse (den Link) der Tabelle ändern oder neu aus dem Titel bilden; die bisherige leitet weiter.'}
+            >
+              Adresse …
             </button>
           )}
           {id !== null && ablage.loesche && (

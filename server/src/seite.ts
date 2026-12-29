@@ -63,7 +63,13 @@ function teil(text: string): string {
  * Frühere Adresse einer Rückrichtung: Gilt die Vorlage der Hinrichtung inzwischen für beide Richtungen, gibt es
  * `<stamm>-r` nicht mehr; die Tabelle steht unter der abgeleiteten Kennung. Liefert deren Pfad, sonst null.
  */
-export function umgezogeneTabelle(pfad: string, verzeichnis: Pick<VorlagenVerzeichnis, 'eintrag'>): string | null {
+export function umgezogeneTabelle(pfad: string, verzeichnis: Pick<VorlagenVerzeichnis, 'eintrag' | 'umgezogen'>): string | null {
+  // Umbenannte Vorlage: Die frühere Kennung leitet auf die heutige weiter.
+  const tabelle = /^((?:\/l\/[a-z]{2,4})?\/tabelle\/)([^/]+)\/?$/.exec(pfad);
+  if (tabelle && !verzeichnis.eintrag(teil(tabelle[2]!))) {
+    const heute = verzeichnis.umgezogen(teil(tabelle[2]!));
+    if (heute) return `${tabelle[1]}${encodeURIComponent(heute)}`;
+  }
   const treffer = /^((?:\/l\/[a-z]{2,4})?\/tabelle\/)([^/]+)-r\/?$/.exec(pfad);
   if (!treffer) return null;
   const stamm = teil(treffer[2]!);

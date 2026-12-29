@@ -78,6 +78,11 @@ export function speichereAdminVorlage(id: string, vorlage: unknown, stand: strin
   return geschuetzt(hole<{ stand: string }>(`/api/admin/vorlagen/${encodeURIComponent(id)}`, { ...senden({ vorlage, stand }), method: 'PUT' }));
 }
 
+/** Gibt der Vorlage eine neue Adresse: wie gewünscht, ohne Wunsch neu aus dem Titel. Die alte leitet weiter. */
+export function benenneAdminVorlageUm(id: string, adresse: string | null): Promise<{ id: string }> {
+  return geschuetzt(hole<{ id: string }>(`/api/admin/vorlagen/${encodeURIComponent(id)}/adresse`, senden({ adresse })));
+}
+
 export function legeAdminVorlageAn(vorlage: unknown): Promise<{ id: string; stand: string }> {
   return geschuetzt(hole<{ id: string; stand: string }>('/api/admin/vorlagen', senden({ vorlage })));
 }

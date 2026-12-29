@@ -120,6 +120,20 @@ export function vorlagenRouten(admin: FastifyInstance, o: Pick<AdminOptionen, 'v
     }
   });
 
+  // Neue Adresse: `adresse` wie gewünscht, ohne Angabe neu aus dem Titel. Die alte Adresse leitet weiter.
+  admin.post<{ Params: { id: string } }>('/vorlagen/:id/adresse', async (anfrage, antwort) => {
+    const wunsch = (anfrage.body as { adresse?: unknown } | null)?.adresse;
+    if (wunsch !== undefined && wunsch !== null && typeof wunsch !== 'string') return antwort.code(400).send({ meldung: 'Die Adresse muss ein Text sein.' });
+    try {
+      const ergebnis = o.verzeichnis.benenneUm(anfrage.params.id, typeof wunsch === 'string' && wunsch.trim() !== '' ? wunsch : null);
+      if (ergebnis.id !== anfrage.params.id) o.melde(`Vorlage umbenannt: ${anfrage.params.id} → ${ergebnis.id}`);
+      return ergebnis;
+    } catch (fehler) {
+      if (fehler instanceof UnbekannteVorlage) return antwort.code(404).send({ meldung: 'Diese Vorlage gibt es nicht.' });
+      return lehneAb(antwort, fehler);
+    }
+  });
+
   admin.post('/vorlagen', koerper, async (anfrage, antwort) => {
     try {
       const ergebnis = o.verzeichnis.legeAn((anfrage.body as { vorlage?: unknown } | null)?.vorlage);

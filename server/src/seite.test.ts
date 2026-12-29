@@ -10,6 +10,8 @@ const INDEX = '<!doctype html><html><head><meta charset="UTF-8" /><title>Digital
 const verzeichnis = {
   // „s2-h“ gilt für beide Richtungen: Die Rückrichtung entsteht aus ihr.
   eintrag: (id: string) => (id === 's1-h' || id === 's2-h' || id === 's2-h-gegen' ? ({ art: 'linie', linienName: 'S1', titel: 'A <b> → "B"', unternehmen: 'AVG' } as VorlagenEintrag) : undefined),
+  // „alt“ hieß eine Tabelle, die heute „s1-h“ heißt.
+  umgezogen: (id: string) => (id === 'alt' ? 's1-h' : null),
   uebersicht: () => ({ verkehrsmittel: [{ id: 'sbahn', name: 'S-Bahn', linien: 1 }], unternehmen: [], laender: [], gesamt: { familien: 0, strecken: 0 } }),
 };
 
@@ -53,6 +55,8 @@ test('der Server liefert jede Seite der Oberfläche mit ihren Angaben aus, auch 
   const alt = await app.inject({ url: '/tabelle/s2-r?tage=sa', headers: kopf });
   expect([alt.statusCode, alt.headers.location]).toEqual([301, '/tabelle/s2-h-gegen?tage=sa']);
   expect((await app.inject({ url: '/tabelle/s1-r', headers: kopf })).statusCode).toBe(404);
+  // Ebenso die frühere Adresse einer umbenannten Tabelle.
+  expect((await app.inject({ url: '/tabelle/alt?tage=sa', headers: kopf })).headers.location).toBe('/tabelle/s1-h?tage=sa');
   // Was es nicht gibt, zeigt die Oberfläche selbst – mit Status 404; HEAD antwortet wie GET.
   expect((await app.inject({ url: '/gibt-es-nicht', headers: kopf })).statusCode).toBe(404);
   expect((await app.inject({ url: '/favicon.ico', headers: kopf })).statusCode).toBe(404);

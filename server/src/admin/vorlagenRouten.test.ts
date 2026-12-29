@@ -405,3 +405,29 @@ test('der Baum kommt auf Wunsch gepackt und ist nach einer Änderung auch gepack
   expect((await gepackt()).zahlen.ausgeblendet).toBeGreaterThan(0);
   expect(await gepackt()).toEqual(await baum());
 });
+
+test('eine neue Adresse: Die Tabelle ist darunter erreichbar, die alte leitet weiter, die Gegenrichtung verweist auf die neue', async () => {
+  const { app, baum, tabelle } = await verwaltung();
+  const cookie = String((await app.inject({ method: 'POST', url: '/api/admin/anmeldung', payload: { passwort: ADMIN_TEST_PASSWORT } })).headers['set-cookie']).split(';')[0]!;
+  const zeile = alleLinien(await baum()).find((l) => l.vorlagen[0]!.ids.length === 2)!.vorlagen[0]!;
+  const [alt, gegen] = zeile.ids as [string, string];
+  const benenne = (id: string, adresse?: string) => app.inject({ method: 'POST', url: `/api/admin/vorlagen/${id}/adresse`, headers: { cookie }, payload: { adresse } });
+
+  // Unzulässige und vergebene Adressen ändern nichts.
+  expect((await benenne(alt, 'Mit Leerzeichen')).statusCode).toBe(400);
+  expect((await benenne(alt, gegen)).statusCode).toBe(400);
+  expect(await tabelle(alt)).toBe(200);
+
+  expect((await benenne(alt, 'meine-strecke')).json()).toEqual({ id: 'meine-strecke' });
+  expect(await tabelle('meine-strecke')).toBe(200);
+  expect(await tabelle(alt)).toBe(404);
+  expect(fabrik.verzeichnis.umgezogen(alt)).toBe('meine-strecke');
+  const gegenDatei = (await app.inject({ url: `/api/admin/vorlagen/${gegen}`, headers: { cookie } })).json() as { vorlage: { kursbuch: { gegenrichtungId: string } } };
+  expect(gegenDatei.vorlage.kursbuch.gegenrichtungId).toBe('meine-strecke');
+
+  // Ohne Wunsch entsteht die Adresse neu aus dem Titel; auch die erste frühere Adresse leitet dorthin.
+  const neu = ((await benenne('meine-strecke')).json() as { id: string }).id;
+  expect(neu).not.toBe('meine-strecke');
+  expect(await tabelle(neu)).toBe(200);
+  expect(fabrik.verzeichnis.umgezogen(alt)).toBe(neu);
+});

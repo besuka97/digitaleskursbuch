@@ -29,7 +29,7 @@ import { verkehrsmittelVon } from '../gtfs/verkehrsmittel.js';
 import { KEINE_SYSTEME, type SystemLinie, type SystemZuordnung } from '../systeme.js';
 import { leseVorlagenDatei } from './datei.js';
 import { lageInFolge, slug } from './generator.js';
-import { bereiteVor, schreibeDatei, standVon, StandVeraltet } from './schreiben.js';
+import { bereiteVor, schreibeDatei, standVon, StandVeraltet, VorlageFehlerhaft } from './schreiben.js';
 import { leereSperrliste, leseSperrliste, schreibeSperrliste, type Sperrliste } from './sperrliste.js';
 
 export interface VorlagenEintrag {
@@ -66,6 +66,8 @@ export interface VorlagenEintrag {
   suchtext: string;
   /** `kursbuch.routeIds` der Vorlage. */
   routen: string[];
+  /** Frühere Kennungen der Vorlage (`kursbuch.fruehereKennungen`). */
+  frueher: string[];
   /**
    * Nur Gesamttabellen: was über die Linienliste hinaus entscheidet, welche Fahrten in die Tabelle kommen – die
    * Verkehrsmittel des Filters (leer = alle) und je Haltzeile ihre Halte mit Bedienungs- und Ausschlussgruppen.
@@ -161,6 +163,14 @@ export interface VorlagenVerzeichnis {
    * oder, wenn `stand` nicht mehr der der Datei ist, StandVeraltet; in allen Fällen bleibt die Datei, wie sie war.
    */
   speichere(id: string, roh: unknown, stand: string): { stand: string; titel: string };
+  /**
+   * Gibt der Vorlage eine neue Kennung und damit eine neue Adresse: `wunsch`, oder ohne Wunsch neu aus dem Titel
+   * gebildet. Verweise anderer Vorlagen und der Sperrliste ziehen mit; die alte Adresse leitet weiter (`umgezogen`).
+   * Wirft UnbekannteVorlage oder VorlageFehlerhaft (unzulässige oder vergebene Kennung).
+   */
+  benenneUm(id: string, wunsch: string | null): { id: string };
+  /** Die heutige Kennung einer Vorlage, die früher `id` hieß; null, wenn es keine gibt. */
+  umgezogen(id: string): string | null;
   /** Legt eine neue Vorlage an; die Kennung entsteht aus Unternehmen, Verkehrsmittel und Titel. */
   legeAn(roh: unknown): { id: string; stand: string; titel: string };
   /** Alle Vorlagen derselben Linie (gleiches Verkehrsmittel, Name, Unternehmen). */
@@ -575,6 +585,7 @@ export function oeffneVerzeichnis(
       zugnummernMitNullen: k.zugnummernMitNullen === true,
       suchtext: [t.identifier, t.title, unternehmen, ...halte].join(' ').toLowerCase(),
       routen: k.routeIds ?? [],
+      frueher: k.fruehereKennungen ?? [],
       ...(k.art === 'familie' || k.art === 'strecke'
         ? {
             auswahl: {
@@ -592,7 +603,7 @@ export function oeffneVerzeichnis(
   const sqlLaufwege = hatLaufwege ? db.prepare('SELECT bahnhoefe, fahrten FROM laufwege WHERE linie_id = ?') : null;
   const sqlBahnhofDesHalts = db.prepare('SELECT bahnhof_id FROM stops WHERE stop_id = ?').pluck();
   /**
-   * Schätzt aus den Laufwegen, wie viele Fahrten der Linien in die Gesamttabelle kämen: Der Laufweg muss zwei
+   * Schätzt aus den Laufwegen das Gewicht der Linien in der Gesamttabelle (Fahrten mal bediente Zeilen): Der Laufweg muss zwei
    * Bahnhöfe der Tabelle in ihrer Richtung berühren, eine Bedienungsgruppe ganz bedienen (wenn es welche gibt) und
    * darf nicht nur innerhalb einer Ausschlussgruppe halten. Liefert eine Funktion je Tabelle; null: nicht bekannt.
    */
@@ -635,7 +646,8 @@ export function oeffneVerzeichnis(
           if (bahnhoefe.size < 2 || letzte <= erste) continue;
           if (noetig.length > 0 && !noetig.some((g) => g.every((z) => getroffen.has(z)))) continue;
           if (ausschluss.some((b) => [...getroffen].every((z) => z >= b.von && z <= b.bis))) continue;
-          summe += w.fahrten;
+          // Fahrten mal bediente Zeilen: Eine Linie, die nur ein kurzes Stück mitfährt, wiegt weniger.
+          summe += w.fahrten * getroffen.size;
         }
       }
       return summe;
@@ -689,6 +701,7 @@ export function oeffneVerzeichnis(
    * Je Datei das zuletzt Gelesene mit seiner Marke: Beim Neueinlesen werden nur neue und geänderte Dateien gelesen.
    * Bei Zehntausenden Vorlagen dauert sonst jede Änderung an einer einzigen Sekunden.
    */
+  let umzuege = new Map<string, string>();
   let gelesenJeDatei = new Map<string, { marke: string; eintrag: VorlagenEintrag; gegen?: VorlagenEintrag } | { marke: string; fehler: string }>();
 
   const liesEin = () => {
@@ -949,6 +962,15 @@ export function oeffneVerzeichnis(
     schluesselJeRoute = jeRoute;
     angewandt = sperre;
     verwaltet = neuVerwaltet;
+    // Frühere Kennungen leiten weiter, solange sie niemand neu belegt hat; die abgeleitete Gegenrichtung zieht mit.
+    umzuege = new Map();
+    for (const e of neu.values()) {
+      if (e.abgeleitetVon !== null) continue;
+      for (const alt of e.frueher) {
+        if (!neu.has(alt)) umzuege.set(alt, e.id);
+        if (e.beideRichtungen && !neu.has(gegenKennung(alt))) umzuege.set(gegenKennung(alt), gegenKennung(e.id));
+      }
+    }
     stand++;
   };
 
@@ -1066,6 +1088,54 @@ export function oeffneVerzeichnis(
       schreibeDatei(pfadVon(id), inhalt);
       liesEin();
       return { id, stand: standVon(inhalt), titel: datei.timetable.title || id };
+    },
+    umgezogen: (id) => umzuege.get(id) ?? null,
+    benenneUm: (id, wunsch) => {
+      const v = verwaltet.get(id);
+      if (!v) throw new UnbekannteVorlage(id);
+      if (v.eintrag.abgeleitetVon !== null) throw new VorlageFehlerhaft('Die Gegenrichtung trägt die Adresse ihrer Vorlage; bitte diese umbenennen.');
+      const pfadVon = (kennung: string) => join(dirname(v.eintrag.pfad), `${kennung}.json`);
+      const frei = (k: string) => k === id || !(verwaltet.has(k) || eintraege.has(k) || verwaltet.has(gegenKennung(k)) || existsSync(pfadVon(k)));
+      let neu: string;
+      if (wunsch === null) {
+        const basis = slug(v.eintrag.titel) || 'vorlage';
+        neu = basis;
+        for (let nr = 2; !frei(neu); nr++) neu = `${basis}.${nr}`;
+      } else {
+        neu = wunsch.trim();
+        if (neu.length > 80 || !/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(neu)) {
+          throw new VorlageFehlerhaft('Die Adresse darf nur Kleinbuchstaben, Ziffern, Bindestriche und Punkte enthalten (höchstens 80 Zeichen).');
+        }
+        if (!frei(neu)) throw new VorlageFehlerhaft('Diese Adresse ist schon vergeben.');
+      }
+      if (neu === id) return { id };
+      const roh = JSON.parse(readFileSync(v.eintrag.pfad, 'utf8')) as { kursbuch?: { fruehereKennungen?: string[] } };
+      roh.kursbuch = { ...roh.kursbuch, fruehereKennungen: [...new Set([...(roh.kursbuch?.fruehereKennungen ?? []), id])].filter((k) => k !== neu) };
+      const { inhalt } = bereiteVor(roh, neu, schreibKontext);
+      schreibeDatei(pfadVon(neu), inhalt);
+      rmSync(v.eintrag.pfad, { force: true });
+      // Wer die Vorlage als Gegenrichtung nennt, nennt sie künftig unter der neuen Kennung.
+      for (const andere of verwaltet.values()) {
+        if (andere.gegenrichtungId !== id || andere.eintrag.id === id || andere.eintrag.abgeleitetVon !== null) continue;
+        const datei = JSON.parse(readFileSync(andere.eintrag.pfad, 'utf8')) as { kursbuch?: { gegenrichtungId?: string } };
+        if (datei.kursbuch?.gegenrichtungId !== id) continue;
+        datei.kursbuch.gegenrichtungId = neu;
+        schreibeDatei(andere.eintrag.pfad, `${JSON.stringify(datei, null, 2)}\n`);
+      }
+      if (sperrlistePfad && existsSync(sperrlistePfad)) {
+        const liste = liesZumSchreiben(sperrlistePfad);
+        let geaendert = false;
+        for (const menge of [liste.gesperrt, liste.freigegeben]) {
+          for (const [alt, jetzt] of [[id, neu], [gegenKennung(id), gegenKennung(neu)]] as const) {
+            if (!menge.delete(alt)) continue;
+            menge.add(jetzt);
+            geaendert = true;
+          }
+        }
+        if (geaendert) schreibeSperrliste(sperrlistePfad, liste);
+      }
+      liesEin();
+      return { id: neu };
     },
     ladeRoh: (id) => {
       const e = eintraege.get(id);

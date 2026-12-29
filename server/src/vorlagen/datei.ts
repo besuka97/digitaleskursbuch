@@ -130,6 +130,7 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
     nurSchneller: liste('nurSchneller'),
     schnellerToleranz: minuten('schnellerToleranz'),
     gegenrichtungId: text('gegenrichtungId'),
+    fruehereKennungen: liste('fruehereKennungen'),
     beideRichtungen: wahr('beideRichtungen'),
     gegenTitel: text('gegenTitel'),
     gegenRichtung: text('gegenRichtung'),
