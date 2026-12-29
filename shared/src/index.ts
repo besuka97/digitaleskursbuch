@@ -192,6 +192,7 @@ export interface KursbuchZusatz {
   /**
    * Flügelungen vermuten: Zwei Fahrten derselben Linie, die auf gemeinsamen Halten dieselben Zeiten haben oder von
    * denen eine am Trennbahnhof zur selben Minute beginnt oder endet, sind in der Tabelle als Flügelzug markiert.
+   * Ein Zugteil, der in der Tabelle nur auf dem gemeinsamen Lauf steht, bekommt keine Spalte: Die andere Fahrt nennt ihn im Hinweis.
    */
   fluegel?: boolean;
   /** Anschlussleisten der Tabelle, in der Reihenfolge, in der sie an derselben Stelle stehen. */

@@ -209,7 +209,7 @@ export default function Handbuch() {
             ],
             [
               'Flügelungen vermuten',
-              'Zwei Fahrten derselben Linie, die an gemeinsamen Halten dieselben Zeiten haben oder von denen eine an einem Halt der anderen zur selben Minute beginnt oder endet, sind als Flügelzug markiert. Jede behält ihre Spalte.',
+              'Zwei Fahrten derselben Linie, die an gemeinsamen Halten dieselben Zeiten haben oder von denen eine an einem Halt der anderen zur selben Minute beginnt oder endet, sind als Flügelzug markiert. Jede behält ihre Spalte – außer ein Zugteil steht in der Tabelle nur auf dem gemeinsamen Abschnitt: Dann entfällt seine Spalte, und die andere Fahrt nennt ihn im Hinweis („Ab Neumünster vereint mit dem Zugteil aus Kiel Hbf“).',
             ],
             [
               'Zugnummern',

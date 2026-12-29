@@ -75,3 +75,24 @@ test('Bus, Fähre und Seilbahn flügeln nicht: Ausgenommene Spalten bleiben ohne
   const bus = spalte('bus', zeiten, [1, 1, 1], { linie: '21', linieSchluessel: 'bus' });
   expect(markiereFluegel([bahn, bus, spalte('bus2', zeiten, [1, 1, 1], { linie: '22', linieSchluessel: 'bus' })], zeilen, (s) => s.linieSchluessel === 'bus').map((s) => s.fluegel)).toEqual([undefined, undefined, undefined]);
 });
+
+test('ein Zugteil, der in der Tabelle nur auf dem gemeinsamen Lauf steht, bekommt keine Spalte: Die andere Fahrt nennt ihn im Hinweis, tagesscharf', () => {
+  const namen = ['A', 'B', 'T', 'X', 'Y'];
+  const fahrt = (id: string, tage: number[]) => [{ id, gleich: id, tage: Uint8Array.from(tage) }];
+  // Zeilen A, B, T, X, Y: Der Stamm fährt durch, der Zugteil kommt von außerhalb der Tabelle und fährt ab T mit.
+  const stamm = spalte('stamm', [halt(100), halt(200), halt(290, 300), halt(400), halt(500)], [1, 1, 1], { fahrten: fahrt('stamm', [1, 1, 1]) });
+  const teil = spalte('teil', [null, null, halt(280, 300), halt(400), halt(500)], [1, 1, 0], { von: 'Kiel', fahrten: fahrt('teil', [1, 1, 0]) });
+  const bild = (spalten: RohSpalte[]) =>
+    markiereFluegel(spalten, zeilen, undefined, namen).map((s) => `${s.zugnummer} an ${[...s.tage].join('')}: ${s.hinweis ?? '-'} [${(s.fahrten ?? []).map((f) => f.id).join(',')}]${s.fluegel ? ' Rahmen' : ''}`);
+  // Am dritten Tag fährt der Stamm allein: eigene Spalte ohne Hinweis.
+  expect(bild([stamm, teil])).toEqual(['stamm an 001: - [stamm]', 'stamm an 110: Ab T vereint mit dem Zugteil aus Kiel [stamm,teil]']);
+  // Gegenrichtung (Zeilen als Y, X, T, B, A gelesen): Der Zugteil fährt bis T mit und dann aus der Tabelle hinaus.
+  const zurueck = spalte('stamm', [halt(100), halt(200), halt(300, 310), halt(400), halt(500)]);
+  const bisT = spalte('teil', [halt(100), halt(200), halt(300, 320), null, null], [1, 1, 1], { nach: 'Kiel' });
+  expect(bild([zurueck, bisT])).toEqual(['stamm an 111: Bis T vereint mit dem Zugteil nach Kiel []']);
+  // Fährt der Zugteil auch allein (an Tagen ohne den Stamm), bleibt ihm dafür seine Spalte.
+  expect(bild([{ ...stamm, tage: Uint8Array.from([1, 0, 0]), fahrten: fahrt('stamm', [1, 0, 0]) }, teil])).toEqual(['stamm an 100: Ab T vereint mit dem Zugteil aus Kiel [stamm,teil]', 'teil an 010: - [teil]']);
+  // Hat der Zugteil eigene Halte in der Tabelle, bleiben beide Spalten und werden eingerahmt.
+  const eigenerAst = spalte('teil', [null, halt(250), halt(280, 300), halt(400), halt(500)], [1, 1, 1], { von: 'Kiel' });
+  expect(bild([{ ...stamm, zeiten: stamm.zeiten.map((z, i) => (i === 1 ? null : z)) }, eigenerAst])).toEqual(['stamm an 111: - [stamm] Rahmen', 'teil an 111: - [] Rahmen']);
+});

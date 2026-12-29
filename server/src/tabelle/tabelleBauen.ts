@@ -1071,7 +1071,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
       }
       return OHNE_FLUEGEL.has(art);
     };
-    return { leisten, eintrag, zeilen, sortierZeilen, platzAnzahl: plaetze.length, spalten: fasseZusammen(datei.kursbuch?.fluegel ? markiereFluegel(spalten.map(aufKalendertag), sortierZeilen, fluegeltNicht) : spalten.map(aufKalendertag), sortierZeilen), gueltig, schnellerToleranz: (datei.kursbuch?.schnellerToleranz ?? SCHNELLER_TOLERANZ_VORGABE) * 60 };
+    return { leisten, eintrag, zeilen, sortierZeilen, platzAnzahl: plaetze.length, spalten: fasseZusammen(datei.kursbuch?.fluegel ? markiereFluegel(spalten.map(aufKalendertag), sortierZeilen, fluegeltNicht, zeilen.map((z) => z.name)) : spalten.map(aufKalendertag), sortierZeilen), gueltig, schnellerToleranz: (datei.kursbuch?.schnellerToleranz ?? SCHNELLER_TOLERANZ_VORGABE) * 60 };
   }
 
   /** Woher eine Tabelle ihre Vorlage bezieht: aus dem Verzeichnis oder aus der Anfrage. */

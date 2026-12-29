@@ -246,7 +246,7 @@ export function Kopfdaten({ k, onGegenrichtungErzeugen, darfErzeugen }: { k: Edi
       </label>
       <label
         className={stil.haken}
-        title="Als Flügelzug gelten zwei Fahrten derselben Linie, die an gemeinsamen Halten dieselben Zeiten haben oder von denen eine an einem Halt der anderen zur selben Minute beginnt oder endet. Jede behält ihre Spalte."
+        title="Als Flügelzug gelten zwei Fahrten derselben Linie, die an gemeinsamen Halten dieselben Zeiten haben oder von denen eine an einem Halt der anderen zur selben Minute beginnt oder endet. Jede behält ihre Spalte – außer ein Zugteil steht in der Tabelle nur auf dem gemeinsamen Abschnitt: Dann entfällt seine Spalte, und die andere Fahrt nennt ihn im Hinweis („Ab Neumünster vereint mit dem Zugteil aus Kiel Hbf“)."
       >
         <input type="checkbox" checked={d.fluegel} onChange={(e) => k.aendere(setzeFluegel(k.vorlage, e.target.checked))} />
         Flügelungen vermuten: Züge, die ein Stück vereint fahren, sind als Flügelzug markiert

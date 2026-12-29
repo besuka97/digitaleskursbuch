@@ -214,7 +214,8 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
       if (suche.trim().length < 2) return [];
       // Jedes Wort der Suche muss im Namen vorkommen, in beliebiger Schreibung der Trennzeichen („Speyer Hbf“ findet
       // „Speyer, Hbf/ZOB“) und mit den üblichen Abkürzungen („Hbf“ findet auch „Hauptbahnhof“ und umgekehrt).
-      const getippt = new Set(suchform(suche).split(' ').filter((w) => w !== ''));
+      const gesucht = suchform(suche);
+      const getippt = new Set(gesucht.split(' ').filter((w) => w !== ''));
       const worte = [...getippt].map((w) => SUCH_VARIANTEN.get(w) ?? [w]);
       if (worte.length === 0) return [];
       const bezug = nahe ? lage(nahe) : null;
@@ -250,7 +251,8 @@ export function erstelleAuskunft(db: Db, verzeichnis: VorlagenVerzeichnis): Ausk
           stufe = i === 0 ? art : Math.max(stufe, art === 2 ? 2 : 0);
         }
         if (stufe < 0) continue;
-        treffer.push({ e, stufe, abstand: abstand(e), gewicht: gewichtVon(e.id) });
+        // Der Name ist genau das Getippte: ganz nach oben, sonst wäre „Husum“ unter „Husum, ZOB“ und „Husum Nord“ nicht zu finden.
+        treffer.push({ e, stufe: e.klein === gesucht ? -1 : stufe, abstand: abstand(e), gewicht: gewichtVon(e.id) });
       }
       // Erst die Nähe in groben Ringen (ein Dorf weiter zählt wie nebenan), darin die Bedeutung des Halts in groben
       // Stufen (Bahnhof vor Bushaltestelle), dann die genaue Entfernung und der Name.
