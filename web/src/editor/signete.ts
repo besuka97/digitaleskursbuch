@@ -43,5 +43,7 @@ export function signeteDer(vorlage: Roh, auskunft: VorlagenAuskunft | null): Lin
   const wahl = signetwahl(vorlage);
   if (!wahl) return linienDer(vorlage, auskunft).map(alsSignet);
   const bekannt = waehlbareLinien(vorlage, auskunft);
-  return wahl.map((w) => signetVon(w, bekannt));
+  // Wie der Server: Nennt die Wahl Hauptlinien, stehen die übrigen Signets kleiner.
+  const mitHaupt = wahl.some((w) => w.haupt);
+  return wahl.map((w) => ({ ...signetVon(w, bekannt), ...(mitHaupt && !w.haupt ? { neben: true as const } : {}) }));
 }

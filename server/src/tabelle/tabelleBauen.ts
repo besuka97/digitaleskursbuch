@@ -1521,7 +1521,10 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         geschwister: q.gespeichert ? verzeichnis.geschwister(e.id) : [],
         nachbarn: q.gespeichert ? verzeichnis.nachbarn(e.id) : { vor: null, nach: null },
         art: e.art,
-        linien,
+        // Hauptlinien aus der Signetwahl der Vorlage: Die Linienzeile im Tabellenkopf richtet sich danach.
+        linien: e.signete?.some((w) => w.haupt)
+          ? linien.map((l) => (e.signete!.some((w) => w.haupt && w.name === l.name && w.verkehrsmittel === l.verkehrsmittel && w.unternehmen === l.unternehmen) ? { ...l, haupt: true as const } : l))
+          : linien,
         ...(e.signete ? { signete: verzeichnis.signeteVon(e, linien)! } : {}),
         ...(e.takt ? { takt: true } : {}),
         zugnummern: e.zugnummern,

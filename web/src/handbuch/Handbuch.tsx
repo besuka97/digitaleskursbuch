@@ -278,6 +278,10 @@ export default function Handbuch() {
               'eigene Auswahl',
               'Nur die gewählten Signets, in der gewählten Reihenfolge. ← → ordnet, × entfernt, „Weitere Linien“ nimmt dazu.',
             ],
+            [
+              'Hauptlinie',
+              'Markiert ein gewähltes Signet als Hauptlinie der Tabelle. Sobald es Hauptlinien gibt, stehen die Signets der übrigen Linien kleiner. Bei genau einer Hauptlinie nennt die Zeile „Linie“ im Tabellenkopf nur die abweichenden Linien; die Fahrten der Hauptlinie tragen dort den Info-Kreis statt des Signets.',
+            ],
           ]}
         />
         <p>

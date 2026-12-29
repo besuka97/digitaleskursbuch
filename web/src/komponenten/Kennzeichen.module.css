@@ -26,6 +26,12 @@
   border-radius: 0.2rem;
 }
 
+/* Linie neben einer Hauptlinie. */
+.winzig {
+  padding: 0 0.2rem;
+  font-size: 0.6875rem;
+}
+
 /* Formen aus der Linienfarben-Sammlung; ohne Angabe bleibt das abgerundete Feld. Der Rand liegt innen, damit alle Signets gleich groß bleiben. */
 .kennzeichen {
   box-shadow: inset 0 0 0 var(--kennzeichen-randbreite, 0.125rem) var(--kennzeichen-rand, transparent);

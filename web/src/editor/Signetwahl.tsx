@@ -52,6 +52,16 @@ export function Signetwahl({ k }: { k: EditorKontext }) {
                 <li key={`${s.verkehrsmittel}|${s.name}|${s.unternehmen}`} className={stil.marke}>
                   <Kennzeichen name={g.name} farbe={g.farbe} textfarbe={g.textfarbe} form={g.form} rand={g.rand} verkehrsmittel={g.verkehrsmittel} klein />
                   {zusatz(s) && <span className={stil.leise}>{zusatz(s)}</span>}
+                  <button
+                    type="button"
+                    className={stil.schalter}
+                    aria-pressed={s.haupt === true}
+                    aria-label={`Signet ${name} als Hauptlinie`}
+                    title="Hauptlinie der Tabelle: Die Signets der übrigen Linien stehen kleiner. Bei genau einer Hauptlinie nennt die Zeile „Linie“ im Tabellenkopf nur die abweichenden Linien."
+                    onClick={() => setze(wahl.map((w, j) => (j !== i ? w : s.haupt ? { name: w.name, verkehrsmittel: w.verkehrsmittel, unternehmen: w.unternehmen } : { ...w, haupt: true as const })))}
+                  >
+                    Hauptlinie
+                  </button>
                   <button type="button" aria-label={`Signet ${name} nach vorn`} title="Nach vorn" disabled={i === 0} onClick={() => tausche(i, i - 1)}>
                     ◀
                   </button>
@@ -85,7 +95,7 @@ export function Signetwahl({ k }: { k: EditorKontext }) {
               </p>
             </div>
           )}
-          <p className={stil.leise}>Diese Signets stehen in der Titelleiste der Tabelle und in den Listen, in dieser Reihenfolge. Die Legende nennt weiterhin alle Linien, die fahren.</p>
+          <p className={stil.leise}>Diese Signets stehen in der Titelleiste der Tabelle und in den Listen, in dieser Reihenfolge. Die Legende nennt weiterhin alle Linien, die fahren. Mit „Hauptlinie“ markierte Signets stehen groß, die übrigen kleiner; bei genau einer Hauptlinie nennt die Zeile „Linie“ im Tabellenkopf nur die abweichenden Linien.</p>
         </>
       ) : (
         <p className={stil.leise}>Die Tabelle einer Linie zeigt deren Signet, eine Familie oder Strecke die Signets aller ihrer Linien.</p>

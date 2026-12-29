@@ -661,13 +661,13 @@ export function signetwahl(v: Roh): SignetWahl[] | null {
   if (!Array.isArray(s)) return null;
   return s
     .filter((x): x is Record<string, unknown> => istObjekt(x) && typeof x.name === 'string' && typeof x.verkehrsmittel === 'string')
-    .map((x) => ({ name: x.name as string, verkehrsmittel: x.verkehrsmittel as VerkehrsmittelId, unternehmen: text(x.unternehmen) }));
+    .map((x) => ({ name: x.name as string, verkehrsmittel: x.verkehrsmittel as VerkehrsmittelId, unternehmen: text(x.unternehmen), ...(x.haupt === true ? { haupt: true as const } : {}) }));
 }
 
 /** `null` gibt die Wahl an die Tabelle zurück. */
 export function setzeSignete(v: Roh, signete: SignetWahl[] | null): Roh {
   const k: Record<string, unknown> = { ...kursbuch(v) };
-  if (signete) k.signete = signete.map((s) => ({ name: s.name, verkehrsmittel: s.verkehrsmittel, unternehmen: s.unternehmen }));
+  if (signete) k.signete = signete.map((s) => ({ name: s.name, verkehrsmittel: s.verkehrsmittel, unternehmen: s.unternehmen, ...(s.haupt ? { haupt: true as const } : {}) }));
   else delete k.signete;
   return { ...v, kursbuch: k };
 }

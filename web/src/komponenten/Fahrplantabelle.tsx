@@ -594,6 +594,9 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
   // Die Zeile „Linie“ erscheint, sobald die Tabelle Fahrten mehrerer Linien enthält.
   // Linien, die nur als Anschluss vorkommen, zählen nicht: Die Tabelle einer Linie bleibt ohne Linienzeile.
   const mitLinie = tabelle.linien.filter((l) => !l.nurAnschluss).length > 1;
+  // Genau eine Hauptlinie: Ihre Fahrten sind die Regel und tragen kein Signet; die Zeile nennt nur die abweichenden Linien.
+  const hauptlinien = tabelle.linien.filter((l) => l.haupt && !l.nurAnschluss);
+  const einzigeHaupt = hauptlinien.length === 1 ? hauptlinien[0]! : null;
 
   // Die Einzelheiten einer Fahrt öffnet ihr Signet im Spaltenkopf: das der Linie, sonst das der Gattung.
   // Nur eine Tabelle ohne beide Zeilen behält dafür den Info-Kreis in einer eigenen Zeile.
@@ -1003,6 +1006,14 @@ function Tafel({ tabelle: ganz, laufend, startZeit, schrift, wahl = KEINE_WAHL, 
                 {tabelle.spalten.map((s, si) => {
                   const l = tabelle.linien[s.linieNr];
                   if (istLeer(si) || istTakt(s) || !l) return <td key={sk(si)} className={`${stil.linie}${linieVor(si)}`} />;
+                  if (l === einzigeHaupt) {
+                    // Die Einzelheiten der Fahrt bleiben erreichbar: Statt des Signets steht der Info-Kreis.
+                    return (
+                      <td key={sk(si)} className={`${stil.linie}${linieVor(si)}`}>
+                        {fahrtKnopf(s, si, <span aria-hidden="true" className={stil.kopfKreis}>i</span>)}
+                      </td>
+                    );
+                  }
                   return (
                     <td key={sk(si)} className={`${stil.linie}${linieVor(si)}`}>
                       {fahrtKnopf(

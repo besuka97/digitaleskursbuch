@@ -251,6 +251,11 @@ export interface SignetWahl {
   name: string;
   verkehrsmittel: VerkehrsmittelId;
   unternehmen: string;
+  /**
+   * Hauptlinie der Tabelle. Sind welche gewählt, stehen die Signets der übrigen kleiner; ist es genau eine, nennt
+   * die Zeile „Linie“ im Tabellenkopf nur die abweichenden Linien.
+   */
+  haupt?: true;
 }
 
 /** So viele Signets nimmt `KursbuchZusatz.signete` höchstens auf. */
@@ -417,12 +422,16 @@ export interface LinienSignet extends SignetGestalt {
   verkehrsmittel: VerkehrsmittelId;
   farbe: string | null;
   textfarbe: string | null;
+  /** Die Tabelle nennt Hauptlinien (`SignetWahl.haupt`) und diese ist keine: Ihr Signet steht kleiner. */
+  neben?: true;
 }
 
 /** Linie in den Spalten einer Tabelle; `vorlageId` führt zur Tabelle nur dieser Linie. */
 export interface TabellenLinie extends LinienSignet {
   /** Die Linie fährt nur als Anschluss einer Leiste oder als Abschnitt einer Durchbindung: Sie steht in der Legende, nicht in Titel und Linienzeile. */
   nurAnschluss?: true;
+  /** Hauptlinie der Tabelle (`SignetWahl.haupt`). */
+  haupt?: true;
   unternehmen: string;
   vorlageId: string | null;
 }

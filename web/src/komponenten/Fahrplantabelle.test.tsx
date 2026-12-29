@@ -201,6 +201,23 @@ test('Die Linie eines Anschlusses macht aus der Tabelle einer Linie keine mit Li
   expect(within(document.querySelector('thead')!).getAllByRole('row')).toHaveLength(1);
 });
 
+test('Genau eine Hauptlinie: Die Linienzeile nennt nur die abweichende Linie; die Einzelheiten jeder Fahrt bleiben erreichbar', () => {
+  const linie = (name: string, haupt?: true) => ({ name, farbe: null, textfarbe: null, verkehrsmittel: 'sbahn', vorlageId: null, unternehmen: 'AVG', ...(haupt ? { haupt } : {}) });
+  const spalte = (linieNr: number, id: string, zeit: number) => ({
+    linie: linieNr ? 'S2' : 'S1', linieNr, zugnummer: null, von: null, nach: null, durchVon: null, durchNach: null, fussnote: null, hinweis: null, zellen: [zeit], fahrten: [{ id, tage: '' }],
+  });
+  const tabelle = (linien: unknown[]) =>
+    ({ linien, zeilen: [{ name: 'Mainz', art: 'beide', einrueckung: 0, trennlinie: false }], spalten: [spalte(0, 'b', 28800), spalte(1, 'a', 29400)], fussnoten: [], hinweise: [] }) as unknown as Tabelle;
+  const knopf = (zeit: string) => screen.getByRole('button', { name: new RegExp(`Fahrt um ${zeit}`) });
+
+  const { rerender } = render(<Fahrplantabelle tabelle={tabelle([linie('S1', true), linie('S2')])} startZeit={null} schrift={1} />);
+  expect(knopf('8:00').textContent).not.toContain('S1');
+  expect(knopf('8:10').textContent).toContain('S2');
+  // Mit zwei Hauptlinien gibt es keine Regel mehr, von der nur abgewichen würde: Jede Fahrt nennt ihre Linie.
+  rerender(<Fahrplantabelle tabelle={tabelle([linie('S1', true), linie('S2', true)])} startZeit={null} schrift={1} />);
+  expect(knopf('8:00').textContent).toContain('S1');
+});
+
 test('Mit mehreren Linien öffnet das Liniensignet im Spaltenkopf die Einzelheiten der Fahrt', async () => {
   Element.prototype.scrollTo = () => {};
   vi.stubGlobal('fetch', async () =>

@@ -53,7 +53,7 @@ function leseZusatz(roh: unknown): KursbuchZusatz | undefined {
       if (!istObjekt(s) || typeof s.name !== 'string' || s.name === '' || !vm || (s.unternehmen !== undefined && s.unternehmen !== null && typeof s.unternehmen !== 'string')) {
         throw new Error(`"kursbuch.signete[${i}]" braucht einen Namen, ein bekanntes Verkehrsmittel und höchstens ein Unternehmen als Text`);
       }
-      return { name: s.name, verkehrsmittel: vm, unternehmen: (s.unternehmen as string | null | undefined) ?? '' };
+      return { name: s.name, verkehrsmittel: vm, unternehmen: (s.unternehmen as string | null | undefined) ?? '', ...(s.haupt === true ? { haupt: true as const } : {}) };
     });
   };
   const anschluesse = (): Anschlussleiste[] | undefined => {

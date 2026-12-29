@@ -511,11 +511,14 @@ export function oeffneVerzeichnis(
     : null;
   const signeteVon = (e: VorlagenEintrag, bekannt: (LinienSignet & { unternehmen: string })[]): LinienSignet[] | null => {
     if (!e.signete) return null;
+    // Nennt die Wahl Hauptlinien, stehen die übrigen Signets kleiner.
+    const mitHaupt = e.signete.some((w) => w.haupt);
     return e.signete.map((w) => {
+      const neben = mitHaupt && !w.haupt ? { neben: true as const } : {};
       const l = bekannt.find((b) => b.name === w.name && b.verkehrsmittel === w.verkehrsmittel && b.unternehmen === w.unternehmen);
-      if (l) return { name: l.name, verkehrsmittel: l.verkehrsmittel, farbe: l.farbe, textfarbe: l.textfarbe, form: l.form, rand: l.rand };
+      if (l) return { name: l.name, verkehrsmittel: l.verkehrsmittel, farbe: l.farbe, textfarbe: l.textfarbe, form: l.form, rand: l.rand, ...neben };
       const ausDb = sqlLinieNachName?.get(w.name, w.verkehrsmittel, w.unternehmen) as { farbe: string | null; textfarbe: string | null } | undefined;
-      return { name: w.name, verkehrsmittel: w.verkehrsmittel, ...mitSignet(linienfarben, w.unternehmen, w.name, ausDb?.farbe ?? null, ausDb?.textfarbe ?? null) };
+      return { name: w.name, verkehrsmittel: w.verkehrsmittel, ...mitSignet(linienfarben, w.unternehmen, w.name, ausDb?.farbe ?? null, ausDb?.textfarbe ?? null), ...neben };
     });
   };
 

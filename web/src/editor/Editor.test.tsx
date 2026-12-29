@@ -346,6 +346,23 @@ test('markierte Zeilen werden gemeinsam gelöscht; der Hinweis an der Stelle nim
   expect(screen.queryByRole('status')).toBeNull();
 });
 
+test('eine Hauptlinie unter den Signets: Nach dem Speichern trägt ihre Linie das Merkmal, die übrigen Signets stehen als Nebenlinien', async () => {
+  const nutzer = await oeffneEditor();
+  await nutzer.click(screen.getByRole('radio', { name: /selbst wählen/i }));
+  const gewaehlt = () => within(screen.getByRole('list', { name: /gewählte signets/i })).getAllByRole('listitem');
+  await nutzer.click(screen.getAllByRole('button', { name: /^Signet .+ hinzufügen$/ })[0]!);
+  const anzahl = gewaehlt().length;
+  // Das erste Signet ist das der eigenen Linie.
+  const schalter = () => within(gewaehlt()[0]!).getByRole('button', { name: /als Hauptlinie/i });
+  await nutzer.click(schalter());
+  expect(schalter().getAttribute('aria-pressed')).toBe('true');
+  await speichere(nutzer);
+
+  const tabelle = await ladeTabelle(id, 'mo-fr', false, false);
+  expect(tabelle.signete!.map((s) => s.neben === true)).toEqual([false, ...Array.from({ length: anzahl - 1 }, () => true)]);
+  expect(tabelle.linien.filter((l) => l.haupt).map((l) => l.name)).toEqual([tabelle.signete![0]!.name]);
+});
+
 test('selbst gewählte Signets stehen nach dem Speichern in gewählter Reihenfolge in der Tabelle', async () => {
   const nutzer = await oeffneEditor();
   await nutzer.click(screen.getByRole('radio', { name: /selbst wählen/i }));
