@@ -99,6 +99,12 @@ export interface ExportRowStation {
   inSortingArea: boolean;
   /** Bedienungsgruppen: gleiche Nummer = alle nötig, verschiedene Nummern = eine genügt. */
   requiredInGroups?: number[];
+  /**
+   * Ausschlussgruppen („−A“, „−B“ …): Eine Fahrt, die in der Tabelle nur zwischen der ersten und der letzten Zeile
+   * einer solchen Gruppe hält (beide eingeschlossen), bekommt keine Spalte. Die Nummern zählen für sich, unabhängig
+   * von `requiredInGroups`.
+   */
+  excludedInGroups?: number[];
 }
 
 export type ExportRow = ExportRowProperty | ExportRowStation;

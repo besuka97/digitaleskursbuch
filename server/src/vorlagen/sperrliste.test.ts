@@ -136,8 +136,12 @@ test('Linienfamilie steht in der Liste des Unternehmens einmal, hinter ihrer ers
   // Nach System gegliedert steht die Familie vor den einzelnen Linien ihres Verkehrsmittels.
   const gruppe = verzeichnis.linien({ gruppe: 'system', ...seite }).linien.filter((l) => l.unternehmen === 'Verkehrsbetriebe A' && l.verkehrsmittel === 'tram');
   expect(gruppe.map((l) => (l.familie ? 'Familie' : l.name)).slice(0, 2)).toEqual(['Familie', '1']);
-  // Die Suche nennt Gesamttabellen in ihrer eigenen Liste.
+  // Die Suche ohne Gliederung (Editor) nennt nur Linien; gegliedert steht die Familie in ihrer Gruppe, und die Gruppen stehen beisammen.
   expect(verzeichnis.linien({ suche: '1', ...seite }).familien).toBe(0);
+  const gesucht = verzeichnis.linien({ suche: '1', gruppe: 'unternehmen', ...seite });
+  expect(gesucht.familien).toBe(1);
+  const firmen = gesucht.linien.map((l) => l.unternehmen);
+  expect(firmen).toEqual([...firmen].sort((a, b) => a.localeCompare(b, 'de')));
 
   verzeichnis.setzeAusgeblendet(['gesamt-h'], true);
   expect(verzeichnis.linien(firma)).toEqual(vorher);

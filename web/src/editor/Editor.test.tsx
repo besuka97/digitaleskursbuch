@@ -473,3 +473,22 @@ test('ein Halt einer Anschlussleiste nimmt eine weitere Station auf und gibt sie
   await speichere(nutzer);
   expect(await gespeichert()).toEqual([{ stopRef: garten.ref }]);
 });
+
+test('der Gruppenknopf einer Zeile schaltet weiter: nötig, Ausschluss, aus – gespeichert wird je Stand das passende Feld', async () => {
+  const nutzer = await oeffneEditor();
+  const gruppen = () => screen.getAllByRole('group', { name: /^Bedienungsgruppen für / })[0]!;
+  const knopf = () => within(gruppen()).getAllByRole('button')[0]!;
+  const ersteZeile = async () => {
+    await speichere(nutzer);
+    const zeile = (await datei()).timetable.routeSections[0]!.rows[0] as { requiredInGroups?: number[]; excludedInGroups?: number[] };
+    return [zeile.requiredInGroups ?? null, zeile.excludedInGroups ?? null];
+  };
+  await nutzer.click(knopf());
+  expect(await ersteZeile()).toEqual([[1], null]);
+  await nutzer.click(knopf());
+  expect(knopf().getAttribute('aria-pressed')).toBe('true');
+  expect(await ersteZeile()).toEqual([null, [1]]);
+  await nutzer.click(knopf());
+  expect(knopf().getAttribute('aria-pressed')).toBe('false');
+  expect(await ersteZeile()).toEqual([null, null]);
+});

@@ -28,6 +28,8 @@ export type EditorZeile =
       trennlinie: boolean;
       /** Bedienungsgruppen, in der Datei Zahlen ab 1. */
       gruppen: number[];
+      /** Ausschlussgruppen („−A“ …), in der Datei Zahlen ab 1; eigene Zählung. */
+      ausschluss: number[];
       /** Zählt die Zeile für die Sortierung der Spalten? */
       sortierung: boolean;
     }
@@ -251,7 +253,8 @@ function alsEintrag(b: Zeile[]): EditorZeile {
   const schluessel = text(erste.rowId);
   if (!istHalt(erste)) return { art: 'eigenschaft', schluessel, typ: text(erste.rowType) };
   const modus: HaltModus = b.length === 2 ? 'getrennt' : erste.stationRowMode === 'ARRIVAL' ? 'an' : erste.stationRowMode === 'DEPARTURE' ? 'ab' : 'beide';
-  const gruppen = Array.isArray(erste.requiredInGroups) ? erste.requiredInGroups.filter((n): n is number => typeof n === 'number') : [];
+  const zahlen = (wert: unknown): number[] => (Array.isArray(wert) ? wert.filter((n): n is number => typeof n === 'number') : []);
+  const gruppen = zahlen(erste.requiredInGroups);
   return {
     art: 'halt', schluessel, stopRef: text(erste.stopRef), modus,
     name: text(erste.label),
@@ -259,6 +262,7 @@ function alsEintrag(b: Zeile[]): EditorZeile {
     grundsteig: text(erste.basePlatform) || null,
     trennlinie: b[b.length - 1]!.separatorAfter === true,
     gruppen,
+    ausschluss: zahlen(erste.excludedInGroups),
     sortierung: erste.inSortingArea !== false,
   };
 }
@@ -403,16 +407,25 @@ export function setzeTrennlinie(v: Roh, schluessel: string, an: boolean): Roh {
   return aendere(v, schluessel, (zeilen) => zeilen.map((z, i) => (i === zeilen.length - 1 ? { ...z, separatorAfter: an } : z)));
 }
 
-export function setzeGruppen(v: Roh, schluessel: string, gruppen: number[]): Roh {
+export function setzeGruppen(v: Roh, schluessel: string, gruppen: number[], feld: 'requiredInGroups' | 'excludedInGroups' = 'requiredInGroups'): Roh {
   const sortiert = [...new Set(gruppen)].sort((a, b) => a - b);
   return aendere(v, schluessel, (zeilen) =>
     zeilen.map((z) => {
       if (!istHalt(z)) return z;
-      if (sortiert.length > 0) return { ...z, requiredInGroups: sortiert };
-      const { requiredInGroups: _weg, ...rest } = z;
+      if (sortiert.length > 0) return { ...z, [feld]: sortiert };
+      const { [feld]: _weg, ...rest } = z;
       return rest;
     }),
   );
+}
+
+/** Stand einer Zeile in der Gruppe `nr`: nötig („A“), Ausschluss („−A“) oder keins von beiden. */
+export type GruppenStand = 'aus' | 'noetig' | 'ausschluss';
+
+/** Setzt den Stand einer Zeile in der Gruppe `nr`; „A“ und „−A“ sind verschiedene Gruppen, eine Zeile hat je Buchstabe nur eine davon. */
+export function setzeGruppenStand(v: Roh, z: { schluessel: string; gruppen: number[]; ausschluss: number[] }, nr: number, stand: GruppenStand): Roh {
+  const mit = (liste: number[], an: boolean) => (an ? [...liste, nr] : liste.filter((g) => g !== nr));
+  return setzeGruppen(setzeGruppen(v, z.schluessel, mit(z.gruppen, stand === 'noetig')), z.schluessel, mit(z.ausschluss, stand === 'ausschluss'), 'excludedInGroups');
 }
 
 export function setzeSortierung(v: Roh, schluessel: string, an: boolean): Roh {

@@ -705,3 +705,24 @@ test('eine Spalte nennt ihre Fahrten: gleiche Fahrten nur einmal, außerhalb der
   expect(d.fahrt('gibt-es-nicht')).toBeNull();
   v.schliessen();
 });
+
+test('Ausschlussgruppe: Fahrten, die nur zwischen ihrer ersten und letzten Zeile halten, bekommen keine Spalte', () => {
+  const roh = verzeichnis.ladeVerwaltet(id1h)!.roh as { timetable: { routeSections: { rows: Record<string, unknown>[] }[] } };
+  const mit = (ausschluss: (zeile: number, anzahl: number) => boolean): Tabelle => {
+    const kopie = structuredClone(roh);
+    const zeilen = kopie.timetable.routeSections.flatMap((a) => a.rows);
+    zeilen.forEach((z, i) => {
+      if (ausschluss(i, zeilen.length)) z.excludedInGroups = [1];
+    });
+    return dienst.tabelleAus(pruefeVorlage(kopie), { art: 'mo-fr' }, { alleZeilen: true }) as Tabelle;
+  };
+  const alle = mit(() => false);
+  expect(alle.zeilen.length).toBeGreaterThan(3);
+  const haeltAb = (s: Tabelle['spalten'][number], ab: number) => s.zellen.some((z, i) => i >= ab && typeof z === 'number');
+  // „−A“ an den ersten beiden Zeilen und an der vierten: Die dritte liegt dazwischen und zählt mit. Es bleibt, wer auch danach hält.
+  const bleibt = alle.spalten.filter((s) => haeltAb(s, 4));
+  expect(bleibt.length).toBeGreaterThan(0);
+  expect(mit((i) => i < 2 || i === 3).spalten.map((s) => s.zellen)).toEqual(bleibt.map((s) => s.zellen));
+  // Reicht die Gruppe von der ersten bis zur letzten Zeile, bleibt keine Fahrt.
+  expect(mit((i, n) => i === 0 || i === n - 1).spalten).toEqual([]);
+});

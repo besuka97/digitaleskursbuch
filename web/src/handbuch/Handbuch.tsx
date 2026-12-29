@@ -393,7 +393,7 @@ export default function Handbuch() {
         <Liste
           zeilen={[
             ['Zeiten setzen …', 'Setzt die Zeiten-Einstellung aller markierten Zeilen.'],
-            ['A, B, …', 'Schaltet die Bedienungsgruppe für alle markierten Zeilen.'],
+            ['A, B, …', 'Schaltet die Bedienungsgruppe für alle markierten Zeilen weiter: nötig, Ausschluss (−), aus.'],
             ['Markierte löschen', 'Löscht alle markierten Zeilen; „Rückgängig“ am Hinweis holt sie zurück.'],
             ['Auswahl aufheben', 'Hebt die Markierung auf.'],
           ]}
@@ -414,6 +414,13 @@ export default function Handbuch() {
           Beispiel: Gruppe A an den Halten des Stammabschnitts lässt nur Fahrten zu, die den ganzen Stammabschnitt befahren; Kurzläufer, die nur zwei Randhalte
           berühren, fallen heraus. Eine zweite Gruppe B an den Halten eines Asts holt zusätzlich die Fahrten, die diesen Ast ganz befahren. Zur Wahl steht immer
           ein Buchstabe mehr, als schon verwendet ist.
+        </p>
+        <p>
+          <strong>Ausschlussgruppen</strong> sind das Gegenstück: Ein zweiter Klick auf den Buchstaben macht aus „A“ ein „−A“, ein dritter schaltet die
+          Gruppe wieder aus. Eine Fahrt, die in der Tabelle nur zwischen der ersten und der letzten Zeile einer Ausschlussgruppe hält, bekommt keine Spalte.
+          Beispiel: „−A“ an Hamburg-Altona und Hamburg Hbf nimmt aus einer Tabelle Flensburg – Hamburg alle Züge heraus, die nur zwischen Altona und
+          Hauptbahnhof unterwegs sind; die Halte dazwischen müssen nicht eigens markiert werden. „A“ und „−A“ sind verschiedene Gruppen und beeinflussen
+          einander nicht.
         </p>
 
         <H2 k="anschluesse" />

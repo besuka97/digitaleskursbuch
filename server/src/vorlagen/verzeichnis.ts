@@ -1019,10 +1019,12 @@ export function oeffneVerzeichnis(
     linien: (f) => {
       const ab = abTag();
       const suche = f.suche?.trim().toLowerCase();
-      // Die Suche nennt Gesamttabellen in einer eigenen Liste; hier kämen sie doppelt.
+      // Eine Suche ohne Gliederung (Editor) nennt nur Linien. Gegliedert stehen die Linienfamilien wie in der Übersicht
+      // in ihren Gruppen.
+      const ohneFamilien = suche !== undefined && suche !== '' && f.gruppe === undefined;
       // Nach System gegliedert oder auf ein System beschränkt: Dort steht eine Linie je System einmal.
       const nachSystem = f.gruppe === 'system' || f.system !== undefined;
-      let treffer = (nachSystem ? (suche ? linienNachSystem.filter((l) => !l.familie) : linienNachSystem) : suche ? linien : linienMitFamilien).filter((l) => l.letzterTag >= ab);
+      let treffer = (nachSystem ? (ohneFamilien ? linienNachSystem.filter((l) => !l.familie) : linienNachSystem) : ohneFamilien ? linien : linienMitFamilien).filter((l) => l.letzterTag >= ab);
       if (f.system !== undefined) treffer = treffer.filter((l) => l.system === f.system);
       if (f.land !== undefined) treffer = treffer.filter((l) => l.land === f.land);
       if (f.verkehrsmittel) treffer = treffer.filter((l) => l.verkehrsmittel === f.verkehrsmittel);

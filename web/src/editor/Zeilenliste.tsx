@@ -6,8 +6,8 @@ import { ladeAuskunft, ladeVorlage, sucheHalte } from './editorApi';
 import type { EditorKontext } from './kontext';
 import {
   abschnitte, AM_ANFANG, dupliziere, entferneHalt, fuegeAbschnittEin, fuegeHaltEin, fuegeHaltHinzu, fuegeZeilenEin, haltfolge, loescheAbschnitt, loescheMehrere,
-  setzeAbschnitt, setzeGrundsteig, setzeGruppen, setzeHalt, setzeModus, setzeSortierung, setzeTrennlinie, setzeZeilenname, teileAbschnitt, verbindeAbschnitte,
-  verschiebeAbschnitt, verschiebeMehrere, verschiebeUm, type EditorZeile, type HaltModus, type Roh,
+  setzeAbschnitt, setzeGrundsteig, setzeGruppenStand, setzeHalt, setzeModus, setzeSortierung, setzeTrennlinie, setzeZeilenname, teileAbschnitt, verbindeAbschnitte,
+  verschiebeAbschnitt, verschiebeMehrere, verschiebeUm, type EditorZeile, type GruppenStand, type HaltModus, type Roh,
 } from './modell';
 import { Teilstueck, type Haltfolge } from './Teilstueck';
 import { zielStelle, type AbschnittLage } from './ziehen';
@@ -27,6 +27,10 @@ const EIGENSCHAFTEN: Record<string, string> = {
 };
 
 const buchstabe = (nr: number) => String.fromCharCode(64 + nr);
+/** Ein Klick auf den Gruppenknopf schaltet weiter: aus → nötig („A“) → Ausschluss („−A“) → aus. */
+const NAECHSTER_STAND: Record<GruppenStand, GruppenStand> = { aus: 'noetig', noetig: 'ausschluss', ausschluss: 'aus' };
+const standIn = (z: { gruppen: number[]; ausschluss: number[] }, nr: number): GruppenStand => (z.ausschluss.includes(nr) ? 'ausschluss' : z.gruppen.includes(nr) ? 'noetig' : 'aus');
+const gruppenName = (nr: number, stand: GruppenStand) => `${stand === 'ausschluss' ? '−' : ''}${buchstabe(nr)}`;
 
 /** Ein Treffer der Haltsuche steht für den ganzen Bahnhof, bei mehreren Steigen zusätzlich für jeden Steig. */
 export interface HaltWahl {
@@ -136,7 +140,7 @@ export function Zeilenliste({ k }: { k: EditorKontext }) {
   };
   const nameVon = (z: EditorZeile): string => (z.art === 'halt' ? (k.namen.get(z.stopRef)?.name ?? '') : `Eigenschaftszeile ${EIGENSCHAFTEN[z.typ] ?? z.typ}`);
   const gezeigterName = (z: EditorZeile): string => (z.art === 'halt' && z.name) || nameVon(z);
-  const hoechsteGruppe = Math.max(0, ...alle.flatMap((a) => a.zeilen.flatMap((z) => (z.art === 'halt' ? z.gruppen : []))));
+  const hoechsteGruppe = Math.max(0, ...alle.flatMap((a) => a.zeilen.flatMap((z) => (z.art === 'halt' ? [...z.gruppen, ...z.ausschluss] : []))));
   const gruppenZurWahl = Array.from({ length: Math.min(hoechsteGruppe + 1, 26) }, (_, i) => i + 1);
 
   /** Löscht ohne Rückfrage; an der Stelle bleibt ein Hinweis, der das Löschen zurücknimmt. */
@@ -265,23 +269,19 @@ export function Zeilenliste({ k }: { k: EditorKontext }) {
           <span className={stil.gruppen} role="group" aria-label="Bedienungsgruppen der markierten Zeilen">
             {markierteHalte.length > 0 &&
               gruppenZurWahl.map((nr) => {
-                const an = markierteHalte.every((s) => halte.get(s)!.gruppen.includes(nr));
+                // Gemeinsamer Stand der markierten Zeilen; sind sie sich nicht einig, gilt die Gruppe als aus.
+                const erster = standIn(halte.get(markierteHalte[0]!)!, nr);
+                const stand = markierteHalte.every((s) => standIn(halte.get(s)!, nr) === erster) ? erster : 'aus';
                 return (
                   <button
                     key={nr}
                     type="button"
-                    aria-pressed={an}
-                    aria-label={`Gruppe ${buchstabe(nr)} für die markierten Zeilen`}
-                    onClick={() =>
-                      k.aendere(
-                        markierteHalte.reduce((v, s) => {
-                          const bisher = halte.get(s)!.gruppen;
-                          return setzeGruppen(v, s, an ? bisher.filter((g) => g !== nr) : bisher.includes(nr) ? bisher : [...bisher, nr]);
-                        }, k.vorlage),
-                      )
-                    }
+                    aria-pressed={stand !== 'aus'}
+                    data-ausschluss={stand === 'ausschluss' || undefined}
+                    aria-label={`Gruppe ${gruppenName(nr, stand)} für die markierten Zeilen`}
+                    onClick={() => k.aendere(markierteHalte.reduce((v, s) => setzeGruppenStand(v, halte.get(s)!, nr, NAECHSTER_STAND[stand]), k.vorlage))}
                   >
-                    {buchstabe(nr)}
+                    {gruppenName(nr, stand)}
                   </button>
                 );
               })}
@@ -443,16 +443,18 @@ export function Zeilenliste({ k }: { k: EditorKontext }) {
                       </label>
                       <span className={stil.gruppen} role="group" aria-label={`Bedienungsgruppen für ${name}`}>
                         {gruppenZurWahl.map((nr) => {
-                          const an = z.gruppen.includes(nr);
+                          const stand = standIn(z, nr);
                           return (
                             <button
                               key={nr}
                               type="button"
-                              aria-pressed={an}
-                              aria-label={`Gruppe ${buchstabe(nr)}`}
-                              onClick={() => k.aendere(setzeGruppen(k.vorlage, z.schluessel, an ? z.gruppen.filter((g) => g !== nr) : [...z.gruppen, nr]))}
+                              aria-pressed={stand !== 'aus'}
+                              data-ausschluss={stand === 'ausschluss' || undefined}
+                              aria-label={`Gruppe ${gruppenName(nr, stand)}`}
+                              title="Klick schaltet weiter: nötig, Ausschluss (−), aus"
+                              onClick={() => k.aendere(setzeGruppenStand(k.vorlage, z, nr, NAECHSTER_STAND[stand]))}
                             >
-                              {buchstabe(nr)}
+                              {gruppenName(nr, stand)}
                             </button>
                           );
                         })}
@@ -634,7 +636,7 @@ export function Zeilenliste({ k }: { k: EditorKontext }) {
         </button>
       </p>
       <p className={stil.leise}>
-        Bedienungsgruppen (A, B, …): Eine Fahrt erscheint, wenn sie alle Halte mindestens einer Gruppe bedient. Ohne Gruppen genügen zwei beliebige Halte der Vorlage.
+        Bedienungsgruppen (A, B, …): Eine Fahrt erscheint, wenn sie alle Halte mindestens einer Gruppe bedient. Ohne Gruppen genügen zwei beliebige Halte der Vorlage. Ein zweiter Klick macht daraus eine Ausschlussgruppe (−A, −B, …): Fahrten, die nur zwischen ihrer ersten und letzten Zeile halten, entfallen.
       </p>
       <p className={stil.leise}>Tasten in einer Zeile: Alt+↑/↓ verschiebt, Strg+D dupliziert, Entf löscht.</p>
     </div>

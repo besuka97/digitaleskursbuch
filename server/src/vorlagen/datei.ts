@@ -175,9 +175,11 @@ export function pruefeGroesse(datei: VorlagenDatei): string | null {
   const gruppenOk = (n: number) => Number.isInteger(n) && n >= 1 && n <= VORLAGE_HOECHSTENS.gruppen;
   for (const a of abschnitte) {
     for (const z of a.rows) {
-      const g = (z as { requiredInGroups?: number[] | null }).requiredInGroups;
-      if (g && (g.length > VORLAGE_HOECHSTENS.gruppen || !g.every(gruppenOk))) {
-        return `Bedienungsgruppen müssen Nummern von 1 bis ${VORLAGE_HOECHSTENS.gruppen} sein.`;
+      const { requiredInGroups, excludedInGroups } = z as { requiredInGroups?: number[] | null; excludedInGroups?: number[] | null };
+      for (const g of [requiredInGroups, excludedInGroups]) {
+        if (g && (g.length > VORLAGE_HOECHSTENS.gruppen || !g.every(gruppenOk))) {
+          return `Bedienungsgruppen müssen Nummern von 1 bis ${VORLAGE_HOECHSTENS.gruppen} sein.`;
+        }
       }
       // Jeder weitere Halt einer Zeile kostet Rechenzeit je Fahrt.
       const zeile = z as { stops?: string[] | null; label?: string | null };
@@ -216,9 +218,11 @@ export function pruefeVorlage(roh: unknown): VorlagenDatei {
         throw new Error(`Abschnitt ${i + 1}: Haltzeile ohne stopRef`);
       }
       if (z.kind === 'station') {
-        const g = z.requiredInGroups;
-        if (g !== undefined && g !== null && (!Array.isArray(g) || g.some((n) => typeof n !== 'number'))) {
-          throw new Error(`Abschnitt ${i + 1}: "requiredInGroups" ist keine Liste von Zahlen`);
+        for (const feld of ['requiredInGroups', 'excludedInGroups'] as const) {
+          const g = z[feld];
+          if (g !== undefined && g !== null && (!Array.isArray(g) || g.some((n) => typeof n !== 'number'))) {
+            throw new Error(`Abschnitt ${i + 1}: "${feld}" ist keine Liste von Zahlen`);
+          }
         }
         const leerOderText = (wert: unknown) => wert === undefined || wert === null || typeof wert === 'string';
         if (!leerOderText(z.label)) throw new Error(`Abschnitt ${i + 1}: "label" ist kein Text`);

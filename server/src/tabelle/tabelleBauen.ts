@@ -659,6 +659,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
     const zeilen: TabellenZeile[] = [];
     const sortierZeilen: SortierZeile[] = [];
     const gruppenJeZeile: number[][] = [];
+    const ausschlussJeZeile: number[][] = [];
     const plaetzeRoh: PlatzRoh[] = [];
     let letzteStation: string | null = null;
     const zeileVonRowId = new Map<string, number>();
@@ -702,6 +703,7 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
           });
           sortierZeilen.push({ art: teil, platz, inSortierung: zeile.inSortingArea !== false });
           gruppenJeZeile.push(zeile.requiredInGroups ?? []);
+          ausschlussJeZeile.push(zeile.excludedInGroups ?? []);
         }
       }
     }
@@ -752,6 +754,20 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
         const s = gruppen.get(nr) ?? new Set<number>();
         s.add(sortierZeilen[zeile].platz);
         gruppen.set(nr, s);
+      }
+    });
+
+    // Ausschlussgruppen: Nummer → erster und letzter Platz. Wer nur dazwischen hält, bekommt keine Spalte.
+    const ausschluss = new Map<number, { von: number; bis: number }>();
+    ausschlussJeZeile.forEach((nummern, zeile) => {
+      const platz = sortierZeilen[zeile].platz;
+      for (const nr of nummern) {
+        const b = ausschluss.get(nr);
+        if (!b) ausschluss.set(nr, { von: platz, bis: platz });
+        else {
+          b.von = Math.min(b.von, platz);
+          b.bis = Math.max(b.bis, platz);
+        }
       }
     });
 
@@ -879,6 +895,10 @@ const sortierung = new Intl.Collator('de', { numeric: true, sensitivity: 'base' 
             const zuordnungFest = zuordnung;
             const erfuellt = [...gruppen.values()].some((noetig) => [...noetig].every((p) => zuordnungFest[p] >= 0));
             if (!erfuellt) continue;
+          }
+          if (ausschluss.size > 0) {
+            const zuordnungFest = zuordnung;
+            if ([...ausschluss.values()].some((b) => zuordnungFest.every((h, platz) => h < 0 || (platz >= b.von && platz <= b.bis)))) continue;
           }
           const zuordnungFest = zuordnung;
           // Wechselt das Fahrzeug unterwegs zwischen Linien der Vorlage, gilt die Spalte als Fahrt der Linie,

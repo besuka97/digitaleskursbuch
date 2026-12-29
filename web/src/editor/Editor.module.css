@@ -425,6 +425,11 @@ ol.marken {
   color: var(--papier);
 }
 
+.gruppen button[data-ausschluss] {
+  background: var(--fehler);
+  border-color: var(--fehler);
+}
+
 .gruppen button[aria-pressed='false'] {
   color: var(--tinte-leise);
 }

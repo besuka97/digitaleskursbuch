@@ -23,6 +23,9 @@ const EIGENE_AUF_START = 12;
 const EINGEKLAPPT_SCHLUESSEL = 'kursbuch.eingeklappt';
 /** Der Abschnitt der eigenen Tabellen in der Liste der eingeklappten; daneben stehen dort die Verkehrsmittel. */
 const EIGENE_ABSCHNITT = 'eigene';
+/** So viele Streckentabellen nennt die Startseite, der Rest steht in deren Liste. */
+const STRECKEN_AUF_START = 12;
+const STRECKEN_ABSCHNITT = 'strecken';
 
 function liesEingeklappt(): string[] {
   try {
@@ -55,6 +58,9 @@ export function Start() {
     ladeUebersicht(land).then(setUebersicht, (f) => setFehler(f instanceof ApiFehler ? f.meldung : 'Die Daten konnten nicht geladen werden.'));
   }, [land, bereit]);
 
+  // Gegliedert wird nach System, auf Wunsch nach Unternehmen; die Wahl bleibt beim nächsten Besuch.
+  const [gruppe, setGruppe] = useState<Gruppierung>(liesGruppierung);
+
   useEffect(() => {
     const text = suche.trim();
     if (text === '' || !bereit) {
@@ -66,7 +72,7 @@ export function Start() {
     setSucheLaeuft(true);
     const abbruch = new AbortController();
     const wecker = setTimeout(() => {
-      Promise.all([ladeLinien({ land, suche: text }, abbruch.signal), ladeGesamt({ land, suche: text }, abbruch.signal)]).then(
+      Promise.all([ladeLinien({ land, suche: text, gruppe }, abbruch.signal), ladeGesamt({ land, art: 'strecke', suche: text }, abbruch.signal)]).then(
         ([s, g]) => {
           setTreffer(s);
           setGesamtTreffer(g);
@@ -84,14 +90,21 @@ export function Start() {
       clearTimeout(wecker);
       abbruch.abort();
     };
-  }, [suche, land, bereit]);
+  }, [suche, land, bereit, gruppe]);
 
-  const mehrereUnternehmen = (uebersicht?.unternehmen.length ?? 0) > 1;
   // Eingeklappte Verkehrsmittel bleiben es beim nächsten Besuch.
   const [eingeklappt, setEingeklappt] = useState<string[]>(liesEingeklappt);
   const eigeneOffen = !eingeklappt.includes(EIGENE_ABSCHNITT);
-  // Gegliedert wird nach System, auf Wunsch nach Unternehmen; die Wahl bleibt beim nächsten Besuch.
-  const [gruppe, setGruppe] = useState<Gruppierung>(liesGruppierung);
+  // Streckentabellen: mehrere Linien vieler Systeme und Unternehmen, deshalb ein eigener Abschnitt vor den Linien.
+  const streckenOffen = !eingeklappt.includes(STRECKEN_ABSCHNITT);
+  const streckenAnzahl = uebersicht?.gesamt.strecken ?? 0;
+  const [strecken, setStrecken] = useState<GesamtSeite | null>(null);
+  useEffect(() => {
+    if (streckenAnzahl === 0 || !streckenOffen) return;
+    const abbruch = new AbortController();
+    ladeGesamt({ land, art: 'strecke' }, abbruch.signal).then(setStrecken, () => {});
+    return () => abbruch.abort();
+  }, [land, streckenAnzahl, streckenOffen]);
   const waehleGruppe = (g: Gruppierung) => {
     setGruppe(g);
     merkeGruppierung(g);
@@ -107,6 +120,18 @@ export function Start() {
     }
   };
 
+  const gliederung = hatSysteme && (
+    <div className={stil.gliederung} role="group" aria-label="Gliederung der Linien">
+      <span className={stil.zeilenTitel}>Linien</span>
+      <button type="button" aria-pressed={gruppe === 'system'} onClick={() => waehleGruppe('system')}>
+        nach System
+      </button>
+      <button type="button" aria-pressed={gruppe === 'unternehmen'} onClick={() => waehleGruppe('unternehmen')}>
+        nach Unternehmen
+      </button>
+    </div>
+  );
+
   return (
     <>
       <Kopf />
@@ -115,24 +140,25 @@ export function Start() {
         {fehler && <Hinweis titel={fehler} />}
         {suche.trim() !== '' ? (
           <section aria-live="polite">
-            {treffer && treffer.linien.length > 0 && (
-              <>
-                <p className={stil.anzahl}>
-                  {treffer.gesamt === 1 ? '1 Linie' : `${treffer.gesamt} Linien`}
-                  {treffer.gesamt > treffer.linien.length && `, die ersten ${treffer.linien.length} werden angezeigt`}
-                </p>
-                <LinienListe linien={treffer.linien} mitUnternehmen={mehrereUnternehmen} />
-              </>
-            )}
             {gesamtTreffer && gesamtTreffer.eintraege.length > 0 && (
               <>
-                <h2 className={stil.zwischen}>Mehrere Linien in einer Tabelle</h2>
+                <h2 className={stil.zwischen}>Strecken</h2>
                 <GesamtListe eintraege={gesamtTreffer.eintraege.slice(0, GESAMT_IN_SUCHE)} />
                 {gesamtTreffer.gesamt > GESAMT_IN_SUCHE && (
                   <p className={stil.alle}>
-                    <Link to={`${wurzel}/gesamt?suche=${encodeURIComponent(suche.trim())}`}>Alle {gesamtTreffer.gesamt} Gesamttabellen anzeigen</Link>
+                    <Link to={`${wurzel}/gesamt?art=strecke&suche=${encodeURIComponent(suche.trim())}`}>Alle {gesamtTreffer.gesamt} Strecken anzeigen</Link>
                   </p>
                 )}
+              </>
+            )}
+            {treffer && treffer.linien.length > 0 && (
+              <>
+                <p className={stil.anzahl}>
+                  {treffer.verschieden === 1 ? '1 Linie' : `${treffer.verschieden} Linien`}
+                  {treffer.gesamt > treffer.linien.length && `, die ersten ${treffer.linien.length} Einträge werden angezeigt`}
+                </p>
+                {gliederung}
+                <LinienListe linien={treffer.linien} mitUnternehmen={false} gruppiert firmaLink={(u) => `${wurzel}/u/${encodeURIComponent(u)}`} systemLink={(s) => `${wurzel}/s/${encodeURIComponent(s)}`} />
               </>
             )}
             {treffer && treffer.linien.length === 0 && (gesamtTreffer?.eintraege.length ?? 0) === 0 && !sucheLaeuft && (
@@ -187,17 +213,43 @@ export function Start() {
                   )}
                 </section>
               )}
-              {hatSysteme && (
-                <div className={stil.gliederung} role="group" aria-label="Gliederung der Linien">
-                  <span className={stil.zeilenTitel}>Linien</span>
-                  <button type="button" aria-pressed={gruppe === 'system'} onClick={() => waehleGruppe('system')}>
-                    nach System
-                  </button>
-                  <button type="button" aria-pressed={gruppe === 'unternehmen'} onClick={() => waehleGruppe('unternehmen')}>
-                    nach Unternehmen
-                  </button>
-                </div>
+              {streckenAnzahl > 0 && (
+                <section className={stil.abschnitt} aria-label="Strecken">
+                  <h2 className={stil.abschnittKopf}>
+                    <Link to={`${wurzel}/gesamt?art=strecke`} className={stil.vmLink}>
+                      <span className={`${stil.vmFarbe} ${stil.eigeneFarbe}`} aria-hidden="true" />
+                      <span className={stil.vmName}>Strecken</span>
+                    </Link>
+                    <button type="button" aria-expanded={streckenOffen} aria-label={`Strecken ${streckenOffen ? 'einklappen' : 'ausklappen'}`} onClick={() => schalte(STRECKEN_ABSCHNITT)}>
+                      <span className={stil.vmAnzahl}>{streckenAnzahl === 1 ? '1 Tabelle' : `${streckenAnzahl} Tabellen`}</span>
+                      <span className={stil.pfeil} aria-hidden="true" />
+                    </button>
+                  </h2>
+                  {streckenOffen && strecken && (
+                    <div className={stil.abschnittInhalt}>
+                      <ul className={stil.eigene}>
+                        {[...strecken.eintraege]
+                          .sort((a, b) => a.titel.localeCompare(b.titel, 'de'))
+                          .slice(0, STRECKEN_AUF_START)
+                          .map((g) => (
+                            <li key={g.id}>
+                              <Link to={`/tabelle/${encodeURIComponent(g.id)}`}>
+                                <Signete linien={g.linien} max={5} />
+                                <span className={stil.eigeneTitel}>{g.titel.replace(' → ', ' – ')}</span>
+                              </Link>
+                            </li>
+                          ))}
+                      </ul>
+                      {strecken.gesamt > STRECKEN_AUF_START && (
+                        <p className={stil.eigeneFuss}>
+                          <Link to={`${wurzel}/gesamt?art=strecke`}>Alle {strecken.gesamt} anzeigen</Link>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </section>
               )}
+              {gliederung}
               {uebersicht.verkehrsmittel.map((v) => (
                 <VerkehrsmittelAbschnitt key={`${land ?? ''}|${v.id}|${gruppe}`} land={land} vm={v} gruppe={gruppe} offen={!eingeklappt.includes(v.id)} onUmschalten={() => schalte(v.id)} />
               ))}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import type { Tabelle } from '../../../shared/src/index';
 import { Fahrplantabelle, type Rand } from './Fahrplantabelle';
 
@@ -242,6 +242,7 @@ test('Mit mehreren Linien öffnet das Liniensignet im Spaltenkopf die Einzelheit
   const knopf = screen.getByRole('button', { name: /Fahrt um 8:10/ });
   expect(knopf.textContent).toContain('S2');
   fireEvent.click(knopf);
-  expect((await screen.findByRole('dialog')).textContent).toContain('AVG');
+  // Der Dialog steht sofort da, sein Inhalt erst nach dem Laden.
+  await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('AVG'));
   vi.unstubAllGlobals();
 });
