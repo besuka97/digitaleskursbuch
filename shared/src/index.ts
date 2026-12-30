@@ -55,6 +55,9 @@ export function verkehrsmittelVon(routeType: number, kurzname: string): Verkehrs
 /** Zugnummern stehen ohne eigene Angabe der Vorlage nur in Tabellen der Eisenbahn. */
 export const zugnummernUeblich = (verkehrsmittel: VerkehrsmittelId): boolean => verkehrsmittel === 'fernverkehr' || verkehrsmittel === 'regionalverkehr' || verkehrsmittel === 'sbahn';
 
+/** Taktverkehr zusammenfassen (`KursbuchZusatz.takt`) ist die Vorgabe erzeugter Vorlagen: im dichten Stadtverkehr, nicht bei der Eisenbahn. */
+export const taktUeblich = (verkehrsmittel: VerkehrsmittelId): boolean => verkehrsmittel === 'ubahn' || verkehrsmittel === 'tram' || verkehrsmittel === 'bus';
+
 // ---- Vorlagen-Modell (Format aus FaspuleWeb) ----
 
 export type LineFilterMode = 'positive' | 'negative';

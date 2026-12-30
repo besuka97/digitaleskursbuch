@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { VerkehrsmittelId, VorlagenDatei } from '@kursbuch/shared';
+import { taktUeblich, type VerkehrsmittelId, type VorlagenDatei } from '@kursbuch/shared';
 import type { Db } from '../gtfs/db.js';
 import { lageInFolge, titelAus, vereinigeLaufwege, zeilenAus, type LaufwegDaten } from './generator.js';
 import { istBearbeitet } from './datei.js';
@@ -285,6 +285,7 @@ export function erzeugeGesamtvorlagen(
         linien: v.mitglieder.map((m) => stammVon.get(m)!),
         // Trägerlinie: nach ihr richten sich Feiertags- und Schulferienregeln der Tabelle.
         linie: stamm,
+        ...(taktUeblich(traeger.verkehrsmittel) ? { takt: true } : {}),
       },
     };
     mkdirSync(unterordner, { recursive: true });

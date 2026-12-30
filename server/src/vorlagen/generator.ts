@@ -2,7 +2,7 @@ import type { ErzeugeAuftrag, ErzeugeErgebnis } from '@kursbuch/shared';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { abgeleiteteGegenrichtung, type ExportRowStation, type VerkehrsmittelId, type VorlagenDatei } from '@kursbuch/shared';
+import { abgeleiteteGegenrichtung, taktUeblich, type ExportRowStation, type VerkehrsmittelId, type VorlagenDatei } from '@kursbuch/shared';
 import type { Db } from '../gtfs/db.js';
 import { ordneZu, type HaltDerFahrt } from '../tabelle/zuordnung.js';
 import { erzeugeGesamtvorlagen } from './gesamt.js';
@@ -461,6 +461,7 @@ export function erzeugeVorlagen(
           routeIds: routen.map((r) => r.route_id),
           gegenrichtungId: gegen !== undefined ? idVon(gegen) : undefined,
           linie: stamm,
+          ...(taktUeblich(linie.verkehrsmittel) ? { takt: true } : {}),
         },
       };
       neu.push({ richtung, pfad, datei });
